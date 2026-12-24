@@ -1,4 +1,5 @@
-import type { Activity, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
+import type { ActivityItem, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
+import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -20,18 +21,17 @@ export function inventedPlayers(now: number): Player[] {
 }
 
 /** Cómo llegaron a estar así esos jugadores. */
-export function inventedActivity(now: number, startedAt: number, players: Player[]): Activity[] {
-  const past: Omit<Activity, "id">[] = [
+export function inventedActivity(startedAt: number, players: Player[]): ActivityItem[] {
+  const past: Omit<ActivityItem, "id">[] = [
     { at: startedAt, kind: "started" },
-    ...players.filter(({ status }) => status === "online").map(({ name, since }) => ({ at: since, kind: "join" as const, player: name })),
-    { at: now - 3 * HOUR, kind: "join", player: "Cactus_7" },
-    { at: now - HOUR, kind: "leave", player: "Cactus_7" },
+    ...players.filter(({ since }) => since > startedAt).flatMap(({ name: player, status, since }): Omit<ActivityItem, "id">[] =>
+      status === "online" ? [{ at: since, kind: "join", player }] : [{ at: since - 2 * HOUR, kind: "join", player }, { at: since, kind: "leave", player }]),
   ];
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
 }
 
-const SAMPLE_EVERY: Record<MetricsRange, number> = { "1h": MINUTE / 2, "24h": 5 * MINUTE, "7d": HOUR, "30d": 4 * HOUR };
-const LENGTH: Record<MetricsRange, number> = { "1h": HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY };
+const SAMPLE_EVERY: Record<MetricsRange, number> = { "1h": KEEP_EVERY_MS, "24h": 5 * MINUTE, "7d": HOUR, "30d": 4 * HOUR };
+const LENGTH: Record<MetricsRange, number> = { "1h": RECENT_MS, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY };
 
 export function inventedHistory(range: MetricsRange, now: number, seed: number): MetricsSample[] {
   const samples: MetricsSample[] = [];

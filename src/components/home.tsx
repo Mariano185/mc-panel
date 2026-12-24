@@ -30,7 +30,7 @@ function LiveHome({ snapshot: { status, players, console: lines, activity, metri
       <Usage status={status} samples={metrics} now={now} />
       <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-2">
         <PlayersOnline players={online} running={status.state === "running"} now={now} />
-        <RecentActivity activity={activity} now={now} />
+        <RecentActivity activity={activity} players={online.length} now={now} />
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 import { ActionError } from "./action-error.ts";
 import type {
-  Activity, ActivityKind, ConsoleLine, ConsoleLineKind, MetricsRange, MetricsSample, MinecraftServer, Player, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
+  ActivityItem, ActivityKind, ConsoleLine, ConsoleLineKind, MetricsRange, MetricsSample, MinecraftServer, Player, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
 } from "./minecraft-server.ts";
 import { addActivity, addSample } from "./recent.ts";
 import { CHAT, inventedActivity, inventedHistory, inventedLastHour, inventedPlayers, inventedSample, seededRandom } from "./simulated-world.ts";
@@ -33,7 +33,7 @@ export class SimulatedServer implements MinecraftServer {
   #whitelist: Whitelist = { enabled: false, names: [] };
   #console: ConsoleLine[] = [];
   #nextLineId = 1;
-  #activity: Activity[];
+  #activity: ActivityItem[];
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
 
@@ -43,7 +43,7 @@ export class SimulatedServer implements MinecraftServer {
     this.#now = options.now ?? Date.now();
     this.#since = this.#now - 4 * HOUR - 56 * MINUTE;
     this.#players = inventedPlayers(this.#now);
-    this.#activity = inventedActivity(this.#now, this.#since, this.#players);
+    this.#activity = inventedActivity(this.#since, this.#players);
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
   }
 
@@ -276,9 +276,9 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   #record(kind: ActivityKind, player?: string) {
-    const latest: Activity = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...(player && { player }) };
+    const latest: ActivityItem = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...(player && { player }) };
     this.#activity = addActivity(this.#activity, latest);
-    this.#emit({ type: "activity", activity: latest });
+    this.#emit({ type: "activity", item: latest });
   }
 
   #boot() {
@@ -290,23 +290,19 @@ export class SimulatedServer implements MinecraftServer {
     if (this.#state === "starting" && this.#nextStartFails) {
       this.#nextStartFails = false;
       this.#enter("problem", 0, "start_failed");
-      this.#record("start_failed");
     } else if (this.#state === "stopping" && this.#nextStopHangs) {
       this.#nextStopHangs = false;
       this.#restarting = false;
       this.#enter("problem", 0, "stop_stuck");
-      this.#record("stop_stuck");
     } else if (this.#state === "starting") {
       this.#print("info", 'Done (5.932s)! For help, type "help"');
       this.#enter("running");
-      this.#record("started");
     } else if (this.#restarting) {
       this.#restarting = false;
       this.#record("stopped");
       this.#boot();
     } else {
       this.#enter("stopped");
-      this.#record("stopped");
     }
   }
 
@@ -316,6 +312,9 @@ export class SimulatedServer implements MinecraftServer {
     this.#since = this.#now;
     this.#countdown = seconds;
     this.#emit({ type: "status", status: this.#status() });
+    if (problem) this.#record(problem);
+    else if (state === "running") this.#record("started");
+    else if (state === "stopped") this.#record("stopped");
   }
 
   #requireRunning() {

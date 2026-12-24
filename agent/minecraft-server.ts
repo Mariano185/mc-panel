@@ -22,7 +22,7 @@ export interface MinecraftServer {
   removeFromWhitelist(name: string): Promise<void>;
 
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */
-  activity(): Promise<Activity[]>;
+  activity(): Promise<ActivityItem[]>;
 
   /** Muestras de uso, de la más vieja a la más nueva. */
   metricsHistory(range: MetricsRange): Promise<MetricsSample[]>;
@@ -80,7 +80,7 @@ export interface Player {
 export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" | ServerProblem;
 
 /** Algo que pasó en el server. El chat no cuenta. */
-export interface Activity {
+export interface ActivityItem {
   id: number;
   at: number;
   kind: ActivityKind;
@@ -109,5 +109,5 @@ export type ServerEvent =
   | { type: "status"; status: ServerStatus }
   | { type: "console"; line: ConsoleLine }
   | { type: "players"; players: Player[] }
-  | { type: "activity"; activity: Activity }
+  | { type: "activity"; item: ActivityItem }
   | { type: "metrics"; sample: MetricsSample };

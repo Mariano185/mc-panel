@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Activity, ActivityKind } from "../agent/minecraft-server.ts";
+import type { ActivityItem, ActivityKind } from "../agent/minecraft-server.ts";
 import { describeActivity } from "../src/lib/activity.ts";
 
-const activity = (...kinds: [ActivityKind, string?][]): Activity[] => kinds.map(([kind, player], i) => ({ id: i + 1, at: i * 1000, kind, ...(player && { player }) }));
-const texts = (list: Activity[]) => describeActivity(list).map(({ text }) => text);
+const activity = (...kinds: [ActivityKind, string?][]): ActivityItem[] => kinds.map(([kind, player], i) => ({ id: i + 1, at: i * 1000, kind, ...(player && { player }) }));
+const texts = (list: ActivityItem[]) => describeActivity(list).map(({ text }) => text);
 
 test("lo más nuevo va primero, en palabras", () => {
   assert.deepEqual(texts(activity(["started"], ["join", "MateAmargo"], ["leave", "MateAmargo"], ["stopped"])), ["Se apagó", "Salió MateAmargo", "Entró MateAmargo", "Se prendió"]);

@@ -1,7 +1,8 @@
 import type { MetricsSample } from "../../agent/minecraft-server.ts";
+import { KEEP_EVERY_MS } from "../../agent/recent.ts";
 
 /** Si entre dos muestras pasó más que esto, ahí falta algo: el server estaba apagado o el agente no medía. */
-export const GAP_MS = 75 * 1000;
+export const GAP_MS = 1.5 * KEEP_EVERY_MS;
 
 /** De 0 a 1: `x` de izquierda a derecha, `y` de abajo hacia arriba. */
 export interface Point {

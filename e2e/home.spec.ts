@@ -21,6 +21,9 @@ test("los números son los del agente y cambian solos", async ({ page, server })
     await expect(indicator(page, "Memoria")).toHaveText(new RegExp(`^Memoria${es(Math.round((memoryMb / 1024) * 10) / 10)} ?de 4 GB`));
     await expect(indicator(page, "Procesador")).toHaveText(new RegExp(`^Procesador${cpuPercent} ?%`));
     await expect(indicator(page, "Jugadores")).toHaveText(new RegExp(`^Jugadores${playersOnline} ?de 20`));
+    // El punto del gráfico marca lo mismo que el número, aunque el reloj del navegador venga atrasado.
+    const dot = indicator(page, "Procesador").locator("[data-now]");
+    await expect.poll(() => dot.evaluate((element) => Math.round(100 - Number.parseFloat(element.style.top)))).toBe(cpuPercent);
     if (i === 0) server.join("Cactus_7");
     wait(server, 2);
   }
@@ -74,23 +77,29 @@ test("la actividad se va sumando arriba y no se pierde al recargar", async ({ pa
   await expect(items.first()).toContainText(new Date(at).toLocaleTimeString("es-AR", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
 });
 
-test("lo nuevo no mueve el resto de golpe", async ({ page, server }) => {
+for (const width of [1360, 360]) test(`lo nuevo no mueve el resto de golpe a ${width} px`, async ({ page, server }) => {
+  await page.setViewportSize({ width, height: 800 });
   await page.goto("/");
   const item = activity(page).getByRole("listitem").filter({ hasText: "Entró ElZorro" });
   await expect(item).toBeVisible();
-  // Dónde está ese renglón en el primer cuadro después de cada cambio de la lista.
+  // Lo más rápido que se movió ese renglón, en píxeles por milisegundo.
   await item.evaluate((element) => {
-    const seen: number[] = [];
-    Object.assign(window, { seen });
-    seen.push(element.getBoundingClientRect().top);
-    new MutationObserver(() => requestAnimationFrame(() => seen.push(element.getBoundingClientRect().top))).observe(element.parentElement!, { childList: true });
+    const watched = Object.assign(window, { topSpeed: 0 });
+    let last = { time: performance.now(), top: element.getBoundingClientRect().top };
+    const look = (time: number) => {
+      const { top } = element.getBoundingClientRect();
+      if (time > last.time) watched.topSpeed = Math.max(watched.topSpeed, Math.abs(top - last.top) / (time - last.time));
+      last = { time, top };
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
   });
   const top = async () => (await item.boundingBox())!.y;
   const start = await top();
   server.join("Cactus_7");
+  // Baja un renglón de la lista y, si está abajo de los jugadores, también el que se sumó ahí.
+  await expect.poll(top).toBeCloseTo(start + (width === 360 ? 40 + 53 : 40), -1);
   await server.kick("Cactus_7");
-  await expect.poll(top).toBeGreaterThan(start + 60);
-  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
-  expect(seen.length).toBeGreaterThan(1);
-  expect(seen[1]! - seen[0]!).toBeLessThan(15);
+  await expect.poll(top).toBeCloseTo(start + 80, -1);
+  expect(await page.evaluate(() => (window as unknown as { topSpeed: number }).topSpeed)).toBeLessThan(1.5);
 });

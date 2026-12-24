@@ -27,6 +27,15 @@ test("donde faltan muestras la línea se corta: no se inventa lo que no se midi�
   assert.equal(lines[1]!.at(-1)!.x, 0.525);
 });
 
+test("también se ve un corte de un minuto, que es lo que tarda en volver de una caída", () => {
+  let samples: MetricsSample[] = [];
+  for (let at = NOON; at <= NOON + 20 * MINUTE; at += 2 * SECOND) {
+    if (at > NOON + 10 * MINUTE && at < NOON + 11 * MINUTE) continue;
+    samples = addSample(samples, sample(at));
+  }
+  assert.equal(chartLines(samples, players, { from: NOON, to: NOON + 20 * MINUTE, max: 1 }).length, 2);
+});
+
 test("sin muestras no hay línea, y una sola suelta también se ve", () => {
   const range = { from: NOON, to: NOON + 60 * MINUTE, max: 20 };
   assert.deepEqual(chartLines([], players, range), []);

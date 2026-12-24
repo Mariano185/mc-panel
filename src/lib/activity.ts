@@ -1,4 +1,4 @@
-import type { Activity, ActivityKind } from "../../agent/minecraft-server.ts";
+import type { ActivityItem, ActivityKind } from "../../agent/minecraft-server.ts";
 
 const TEXTS: Record<ActivityKind, string> = {
   join: "Entró",
@@ -18,7 +18,7 @@ export interface ActivityEntry {
 }
 
 /** La actividad en palabras, con lo más nuevo primero. Una caída y el arranque que le sigue son una sola cosa. */
-export function describeActivity(activity: Activity[]): ActivityEntry[] {
+export function describeActivity(activity: ActivityItem[]): ActivityEntry[] {
   const entries: ActivityEntry[] = [];
   let previous: ActivityKind | undefined;
   for (const { id, at, kind, player } of activity) {

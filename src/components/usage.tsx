@@ -1,7 +1,7 @@
 import type { MetricsSample, ServerStatus } from "../../agent/minecraft-server.ts";
+import { RECENT_MS } from "../../agent/recent.ts";
 import { chartLines, GAP_MS, type Point } from "@/lib/chart";
 
-const HOUR = 60 * 60 * 1000;
 const MB_PER_GB = 1024;
 /** Con poca gente, un gráfico hasta el máximo del server sería una línea pegada al piso. */
 const FEW_PLAYERS = 5;
@@ -44,6 +44,8 @@ function currentSample(status: ServerStatus, samples: MetricsSample[], now: numb
 /** Cómo anda el server: cada número de ahora, con su gráfico de la última hora. */
 export function Usage({ status, samples, now }: { status: ServerStatus; samples: MetricsSample[]; now: number }) {
   const current = currentSample(status, samples, now);
+  // `now` avanza de a un segundo: la última muestra puede ser más nueva, y tiene que verse.
+  const to = Math.max(now, samples.at(-1)?.at ?? 0);
   return (
     <section aria-labelledby="usage" className="bg-card border-b px-4 py-6 md:px-8">
       <h2 id="usage" className="text-muted-foreground mb-4">Uso en la última hora</h2>
@@ -63,7 +65,7 @@ export function Usage({ status, samples, now }: { status: ServerStatus; samples:
                 </>
               )}
             </p>
-            <Chart lines={chartLines(samples, value, { from: now - HOUR, to: now, max: max(status, samples) })} live={current !== null} />
+            <Chart lines={chartLines(samples, value, { from: to - RECENT_MS, to, max: max(status, samples) })} live={current !== null} />
           </div>
         ))}
       </div>
@@ -87,7 +89,7 @@ function Chart({ lines, live }: { lines: Point[][]; live: boolean }) {
           </g>
         ))}
       </svg>
-      {live && end && <span className="bg-chart ring-card absolute -mt-1 -ml-1 size-2 rounded-full ring-2" style={{ left: `${end.x * 100}%`, top: `${(1 - end.y) * 100}%` }} />}
+      {live && end && <span data-now className="bg-chart ring-card absolute -mt-1 -ml-1 size-2 rounded-full ring-2" style={{ left: `${end.x * 100}%`, top: `${(1 - end.y) * 100}%` }} />}
     </div>
   );
 }

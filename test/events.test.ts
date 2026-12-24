@@ -88,7 +88,7 @@ test("manda primero la foto completa y después los cambios", async (t) => {
   await tab.next("console", (event) => event.line.text === "[Server] después");
   await server.kick("ElZorro");
   await tab.next("players", (event) => event.players.some((player: any) => player.name === "ElZorro" && player.status === "offline"));
-  await tab.next("activity", ({ activity }) => activity.kind === "leave" && activity.player === "ElZorro");
+  await tab.next("activity", ({ item }) => item.kind === "leave" && item.player === "ElZorro");
   wait(server, 2);
   await tab.next("metrics");
 });
