@@ -13,8 +13,10 @@ const RCON_COMMAND = /^(?:\[[^\]]+\] )?Rcon issued server command: /;
 const WARNING_LEVELS = new Set(["WARN", "ERROR", "FATAL"]);
 /** Lo primero que escribe el server al arrancar: los que estaban conectados ya no están. */
 const STARTING = /^Starting minecraft server version /;
-/** Lo que escribe el server cuando alguien le pide `stop`, desde el juego, la consola o RCON. */
-const STOPPING = "Stopping the server";
+/** Lo que escribe el server cuando le piden `stop`: tal cual desde su consola, y con quién lo pidió desde el juego o por RCON. */
+const STOPPING = new RegExp(String.raw`^(?:Stopping the server|\[(?:${NAME}|Rcon): Stopping the server\])$`);
+/** Las líneas de un error que algunos plugins escriben con el prefijo en cada una. */
+const TRACE = /^(?:\tat |\t\.\.\. \d+ more|Caused by: |Suppressed: )/;
 
 /** Un jugador que apareció en el registro: si sigue conectado y desde cuándo, o desde cuándo no está. */
 export interface LoggedPlayer {
@@ -30,24 +32,31 @@ const SECRET_COMMANDS = new Set([
 ]);
 /** El comando, con o sin el plugin adelante (`/authme:login`). */
 const ISSUED = /issued server command: \/?(?:[\w-]+:)?(\w+)/i;
-/** La primera palabra de un mensaje, aunque tenga signos adelante (`./login`). */
-const FIRST_WORD = /^[^\p{L}]*(\p{L}+)/u;
+/** Un comando de cuentas que, por un error de tipeo, terminó en el chat con la contraseña (`./login clave`). */
+const SECRET_IN_CHAT = /^[^\p{L}]*(?:login|l|register|reg|changepassword|changepass|unregister)\s+\S/iu;
 
 /** Una IPv4 o IPv6, con el puerto si lo tiene. Paper les pone una barra adelante, y a las IPv6 a veces corchetes. */
 const HEX = "[0-9a-f]{1,4}";
 const IPV4 = String.raw`(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])`;
 const IPV6_FULL = `(?<![0-9a-f:])(?:${HEX}:){7}${HEX}(?![0-9a-f])`;
 const IPV6_SHORT = `(?<![0-9a-f:])(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*)?(?![0-9a-f])`;
-const ADDRESS = new RegExp(String.raw`/?(?:\[(?:${IPV6_FULL}|${IPV6_SHORT})\]|${IPV4}|${IPV6_FULL}|${IPV6_SHORT})(?::\d{1,5}(?!\d))?`, "gi");
+/** Una IPv4 escrita como IPv6: `::ffff:203.0.113.8`. */
+const IPV6_WITH_IPV4 = `(?<![0-9a-f:])(?:${HEX}(?::${HEX})*)?::(?:${HEX}:)*${IPV4}`;
+const IPV6 = `${IPV6_WITH_IPV4}|${IPV6_FULL}|${IPV6_SHORT}`;
+const ADDRESS = new RegExp(String.raw`/?(?:\[(?:${IPV6})\]|${IPV6_WITH_IPV4}|${IPV4}|${IPV6_FULL}|${IPV6_SHORT})(?::\d{1,5}(?!\d))?`, "gi");
 const HIDDEN_ADDRESS = "(IP oculta)";
 /** Al entrar, Paper muestra la IP pegada al nombre: `Fulano[/203.0.113.7:50312] logged in`. Ahí se saca entera. */
 const LOGIN_ADDRESS = new RegExp(String.raw`^(${NAME})\[\(IP oculta\)\]( logged in )`);
 
-/** Una entrada del registro: la línea con el prefijo y las que la siguen sin él. */
-interface Entry {
-  time: [number, number, number];
+/** Quién escribió una línea: el hilo y el nivel. */
+interface Source {
   thread: string;
   level: string;
+}
+
+/** Una entrada del registro: la línea con el prefijo y las que la continúan. */
+interface Entry extends Source {
+  time: [number, number, number];
   message: string;
   more: string[];
 }
@@ -63,30 +72,34 @@ export class ServerLog {
   #nextId = 1;
   /** La última línea, que espera a ver si las siguientes son parte de ella. SECRET si se descartó: lo que sigue se descarta con ella. */
   #pending: ConsoleLine | typeof SECRET | null = null;
+  /** Quién escribió la última entrada, por si las siguientes la continúan. */
+  #lastSource: Source | null = null;
   #players = new Map<string, LoggedPlayer>();
   #stopAskedAt: number | null = null;
 
-  constructor(onLine: (line: ConsoleLine) => void = () => {}) {
+  constructor(onLine: (line: ConsoleLine) => void) {
     this.#onLine = onLine;
   }
 
   /** Las líneas que se leyeron juntas, y cuándo se escribió el archivo. Sin líneas, cierra la que quedó esperando. */
   add(lines: string[], writtenAt: number) {
     if (lines.length === 0) return this.#flush();
-    // Las líneas sin prefijo son la continuación de la anterior, como los errores de varias líneas.
+    // Un error de varias líneas viene sin prefijo en las que siguen, o con el mismo prefijo y la forma de un error.
     const entries: Entry[] = [];
     for (const raw of lines) {
       const entry = parseEntry(raw);
-      if (entry) entries.push(entry);
-      else if (entries.length > 0) entries.at(-1)!.more.push(raw);
-      else this.#continuePending(raw, writtenAt);
+      const last = entries.at(-1);
+      if (entry && !continues(entry, last ?? this.#lastSource)) entries.push(entry);
+      else if (last) last.more.push(entry?.message ?? raw);
+      else this.#continuePending(entry?.message ?? raw, writtenAt);
     }
     const dates = datesOf(entries, writtenAt);
     entries.forEach((entry, i) => {
       this.#flush();
+      this.#lastSource = entry;
       if (mayHaveSecret(entry)) return void (this.#pending = SECRET);
       const line = toLine(entry, dates[i]!, this.#nextId++);
-      this.#follow(line, entry);
+      this.#learnFrom(line, entry);
       this.#pending = line;
     });
   }
@@ -101,23 +114,19 @@ export class ServerLog {
     return [...this.#players.values()].map((player) => ({ ...player }));
   }
 
-  /** Los da a todos por desconectados, por ejemplo si el server se cayó sin despedirlos. */
-  leaveAll(at: number) {
-    for (const player of this.#players.values()) if (player.online) Object.assign(player, { online: false, since: Math.max(player.since, at) });
-  }
-
   /** Deja conectados solo a los `count` que entraron último. */
   keepLatest(count: number, at: number) {
     const online = [...this.#players.values()].filter((player) => player.online).sort((a, b) => b.since - a.since);
-    for (const player of online.slice(count)) Object.assign(player, { online: false, since: Math.max(player.since, at) });
+    for (const player of online.slice(count)) leave(player, at);
   }
 
-  #follow({ kind, player, at }: ConsoleLine, { thread, message }: Entry) {
+  /** Lo que una línea dice del server, además de lo que muestra: quién entró o salió, si arrancó o si le pidieron `stop`. */
+  #learnFrom({ kind, player, at }: ConsoleLine, { thread, message }: Entry) {
     if (thread === "Server thread" && STARTING.test(message)) {
-      this.leaveAll(at);
+      for (const other of this.#players.values()) if (other.online) leave(other, at);
       this.#stopAskedAt = null;
     }
-    if (thread === "Server thread" && message === STOPPING) this.#stopAskedAt = at;
+    if (thread === "Server thread" && STOPPING.test(message)) this.#stopAskedAt = at;
     if (player && (kind === "join" || kind === "leave")) {
       this.#players.delete(player);
       this.#players.set(player, { name: player, online: kind === "join", since: at });
@@ -141,6 +150,14 @@ export class ServerLog {
     this.#history = addConsoleLine(this.#history, line);
     this.#onLine(line);
   }
+}
+
+function leave(player: LoggedPlayer, at: number) {
+  Object.assign(player, { online: false, since: Math.max(player.since, at) });
+}
+
+function continues(entry: Entry, previous: Source | null): boolean {
+  return previous !== null && TRACE.test(entry.message) && entry.thread === previous.thread && entry.level === previous.level;
 }
 
 function parseEntry(raw: string): Entry | null {
@@ -179,12 +196,16 @@ function joinLines(text: string, next: string): string {
 }
 
 /** Si puede traer una contraseña no sale del agente, ni siquiera tapada. */
-function mayHaveSecret({ thread, message }: Entry): boolean {
-  const command = ISSUED.exec(message)?.[1];
+function mayHaveSecret(entry: Entry): boolean {
+  const command = ISSUED.exec(entry.message)?.[1];
   if (command && SECRET_COMMANDS.has(command.toLowerCase())) return true;
-  const chat = thread.startsWith("Async Chat Thread") && CHAT.exec(message);
-  const word = chat && FIRST_WORD.exec(chat[2]!)?.[1];
-  return !!word && SECRET_COMMANDS.has(word.toLowerCase());
+  return SECRET_IN_CHAT.test(chatOf(entry)?.text ?? "");
+}
+
+/** Lo que escriben los jugadores sale de un hilo propio: el texto no puede hacerse pasar por otra cosa. */
+function chatOf({ thread, message }: Entry): { player: string; text: string } | null {
+  const chat = thread.startsWith("Async Chat Thread") ? CHAT.exec(message) : null;
+  return chat && { player: chat[1]!, text: chat[2]! };
 }
 
 /** Sin IPs, sin colores de terminal y sin caracteres de control, salvo la tabulación de los errores. */
@@ -196,12 +217,11 @@ function clean(text: string): string {
     .replace(LOGIN_ADDRESS, "$1$2");
 }
 
-/** Lo que escriben los jugadores sale de un hilo propio: el texto no puede hacerse pasar por otra cosa. */
-function classify({ thread, level, message }: Entry): [ConsoleLineKind, string, string?] {
-  if (thread.startsWith("Async Chat Thread")) {
-    const chat = CHAT.exec(message);
-    return chat ? ["chat", chat[2]!, chat[1]!] : ["info", message];
-  }
+function classify(entry: Entry): [ConsoleLineKind, string, string?] {
+  const { thread, level, message } = entry;
+  const chat = chatOf(entry);
+  if (chat) return ["chat", chat.text, chat.player];
+  if (thread.startsWith("Async Chat Thread")) return ["info", message];
   if (thread.startsWith("RCON ") || RCON_COMMAND.test(message)) return ["rcon", message];
   if (thread === "Server thread") {
     for (const [kind, pattern] of [["join", JOIN], ["leave", LEAVE], ["command", COMMAND]] as const) {

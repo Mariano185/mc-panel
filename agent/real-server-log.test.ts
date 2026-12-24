@@ -117,13 +117,14 @@ test("ninguna línea muestra una IP", async (t) => {
     "[21:00:18] [Server thread/INFO]: Disconnecting com.mojang.authlib.GameProfile@1a2b (/2001:db8:0:0:0:0:0:9:50312): Took too long to log in",
     "[21:00:19] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started",
     "[21:00:20] [Async Chat Thread - #0/INFO]: <MateAmargo> entren a 192.0.2.44 que está mejor",
-    "[21:00:21] [Server thread/INFO]: Starting minecraft server version 26.4.1",
+    "[21:00:20] [Server thread/INFO]: /[::ffff:203.0.113.9]:50977 lost connection: Disconnected",
+    "[21:00:21] [Server thread/INFO]: Starting minecraft server version 1.2.3",
     "",
   ].join("\n"));
-  assert.doesNotMatch(sent, /\d{1,3}(?:\.\d{1,3}){3}|2001:db8/);
+  assert.doesNotMatch(sent, /\d{1,3}(?:\.\d{1,3}){3}|2001:db8|113\.9/);
   assert.equal(lines[0]!.text, "Lunita22 logged in with entity id 391 at ([world]-88.1, 64.0, 15.7)");
   assert.equal(lines[2]!.text, "ElZorro logged in with entity id 392 at ([world]0.5, 70.0, 0.5)");
-  assert.equal(lines.at(-1)!.text, "Starting minecraft server version 26.4.1");
+  assert.equal(lines.at(-1)!.text, "Starting minecraft server version 1.2.3");
   assert.match(lines[5]!.text, /^entren a .+ que está mejor$/);
 });
 
@@ -135,7 +136,7 @@ test("ninguna línea que pueda traer una contraseña sale del agente, ni siquier
     "[21:00:18] [Server thread/INFO]: ElZorro issued server command: /REG hunter2 hunter2",
     "[21:00:19] [Server thread/INFO]: ElZorro issued server command: /changepassword viejo hunter2",
     "[21:00:20] [Server thread/INFO]: ElZorro issued server command: /authme:login hunter2",
-    "[21:00:21] [Server thread/INFO]: [Essentials] Rcon issued server command: /authme register ElZorro hunter2",
+    "[21:00:21] [Server thread/INFO]: [UnPlugin] Rcon issued server command: /authme register ElZorro hunter2",
     // Con un error de tipeo, el comando termina en el chat.
     "[21:00:22] [Async Chat Thread - #0/INFO]: [Not Secure] <Lunita22> ./login hunter2",
     "[21:00:23] [Async Chat Thread - #0/INFO]: <Lunita22> login hunter2",
@@ -143,10 +144,13 @@ test("ninguna línea que pueda traer una contraseña sale del agente, ni siquier
     "\tdetalle con hunter2",
     "[21:00:25] [Server thread/INFO]: Lunita22 issued server command: /home",
     "[21:00:26] [Async Chat Thread - #0/INFO]: <Lunita22> listo, entré",
+    // Lo que solo empieza parecido sigue siendo chat.
+    "[21:00:27] [Async Chat Thread - #0/INFO]: <ElZorro> log de madera, alguien tiene?",
+    "[21:00:28] [Async Chat Thread - #0/INFO]: <ElZorro> pass",
     "",
   ].join("\n"));
   assert.doesNotMatch(sent, /hunter2/);
-  assert.deepEqual(lines.map(({ text }) => text), ["Lunita22 issued server command: /home", "listo, entré"]);
+  assert.deepEqual(lines.map(({ text }) => text), ["Lunita22 issued server command: /home", "listo, entré", "log de madera, alguien tiene?", "pass"]);
 });
 
 test("un error de varias líneas queda agrupado, aunque llegue en partes", async (t) => {
@@ -160,6 +164,23 @@ test("un error de varias líneas queda agrupado, aunque llegue en partes", async
   await read();
   assert.deepEqual((await history()).map(({ kind, text }) => [kind, text]), [
     ["warning", "Could not pass event PlayerJoinEvent to UnPlugin v1.0\njava.lang.NullPointerException: null\n\tat un.plugin.Main.onJoin(Main.java:42)\n\tat org.bukkit.plugin.java.JavaPluginLoader$1.execute(JavaPluginLoader.java:300)"],
+    ["leave", "Lunita22 left the game"],
+  ]);
+});
+
+test("un error que un plugin escribe con prefijo en cada línea también queda agrupado", async (t) => {
+  const { write, read, history } = await watchLog(t);
+  write([
+    "[21:02:10] [Server thread/WARN]: java.lang.IllegalStateException: algo salió mal",
+    "[21:02:10] [Server thread/WARN]: \tat un.plugin.Main.onJoin(Main.java:42)",
+    "[21:02:10] [Server thread/WARN]: Caused by: java.io.IOException: sin lugar",
+    "[21:02:10] [Server thread/WARN]: \t... 12 more",
+    "[21:02:11] [Server thread/INFO]: Lunita22 left the game",
+    "",
+  ].join("\n"));
+  await read();
+  assert.deepEqual((await history()).map(({ kind, text }) => [kind, text]), [
+    ["warning", "java.lang.IllegalStateException: algo salió mal\n\tat un.plugin.Main.onJoin(Main.java:42)\nCaused by: java.io.IOException: sin lugar\n\t... 12 more"],
     ["leave", "Lunita22 left the game"],
   ]);
 });
@@ -215,7 +236,7 @@ test("si el registro todavía no existe, espera a que aparezca", async (t) => {
 
 test("cientos de líneas de RCON no desplazan a las demás", async (t) => {
   const { write, read, history } = await watchLog(t);
-  const rcon = (i: number) => `[21:${String(i % 60).padStart(2, "0")}:00] [Server thread/INFO]: [Essentials] Rcon issued server command: /list ${i}`;
+  const rcon = (i: number) => `[21:${String(i % 60).padStart(2, "0")}:00] [Server thread/INFO]: [UnPlugin] Rcon issued server command: /list ${i}`;
   const chat = (i: number) => `[21:${String(i % 60).padStart(2, "0")}:00] [Async Chat Thread - #0/INFO]: <MateAmargo> mensaje ${i}`;
   const lines = [];
   for (let i = 0; i < 600; i++) lines.push(chat(i), rcon(i), rcon(i));
@@ -268,6 +289,15 @@ test("si el registro que encuentra al arrancar es de un server que ya no está p
   assert.deepEqual(await online(), []);
 });
 
+test("si el juego no contesta un momento, los conectados no se pierden", async (t) => {
+  const { write, read, look, online } = await watchLog(t, { game: null });
+  write(ENTERED, at("21:00:35"));
+  await read();
+  assert.deepEqual(await online(), []);
+  await look(2 * S, { game: { ...GAME, playersOnline: 2 } });
+  assert.equal((await online()).length, 2);
+});
+
 test("si el juego cuenta menos conectados que el registro por un rato, manda el juego", async (t) => {
   const { write, read, look, online } = await watchLog(t, { game: { ...GAME, playersOnline: 1 } });
   write(ENTERED, at("21:00:35"));
@@ -295,6 +325,15 @@ test("un stop escrito en el juego queda como apagado, y una caída como caída",
   await look(30 * S, { game: GAME });
   assert.deepEqual([(await status()).state, (await status()).crashedAt], ["running", null]);
   assert.deepEqual(await activity(), [["stopped", 11 * S], ["started", 58 * S]]);
+
+  // Si lo pide un jugador o llega por RCON, el server lo anota con quién lo pidió.
+  for (const [i, line] of ["[MateAmargo: Stopping the server]", "[Rcon: Stopping the server]"].entries()) {
+    const { write: writeOther, read: readOther, look: lookOther, activity: activityOther } = await watchLog(t);
+    writeOther(`[20:58:05] [Server thread/INFO]: ${line}\n`, at("20:58:05"));
+    await readOther();
+    await lookOther(6 * S, { service: systemctlShow("esperando para volver", fell), game: null });
+    assert.deepEqual(await activityOther(), [["stopped", 11 * S]], `caso ${i}`);
+  }
 
   // Que alguien lo escriba en el chat no cuenta: esto sí es una caída.
   write("[20:59:10] [Async Chat Thread - #0/INFO]: <MateAmargo> Stopping the server\n", at("20:59:10"));

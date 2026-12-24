@@ -58,7 +58,7 @@ export class RealServer implements ReadOnlyServer {
   #nextActivityId = 1;
   readonly #log = new ServerLog((line) => this.#emit({ type: "console", line }));
   /** Cuándo terminó la última vez que se apagó por un `stop` escrito en el juego: si después vuelve solo, no es una caída. */
-  #askedEnd: number | null = null;
+  #endedAfterStop: number | null = null;
   /** Desde cuándo el registro dice que hay más conectados que el juego. */
   #mismatchSince: number | null = null;
 
@@ -71,7 +71,7 @@ export class RealServer implements ReadOnlyServer {
   async readLog() {
     if (!this.#sources.log) return;
     const { lines, writtenAt } = await this.#sources.log.read();
-    this.#tellPlayers(() => this.#log.add(lines, writtenAt));
+    this.#updatePlayers(() => this.#log.add(lines, writtenAt));
   }
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
@@ -79,7 +79,7 @@ export class RealServer implements ReadOnlyServer {
     const service = parseService(await this.#sources.showService());
     const game = service.state === "active" ? await this.#sources.askGame() : null;
     this.#lookedAt = this.#now();
-    this.#tellPlayers(() => this.#update(service, game));
+    this.#updatePlayers(() => this.#update(service, game));
   }
 
   async status() {
@@ -114,22 +114,30 @@ export class RealServer implements ReadOnlyServer {
     return () => void this.#listeners.delete(listener);
   }
 
-  /** Quién está conectado sale del registro. Si el server no está prendido no hay nadie, y si la cuenta no coincide, manda el juego. */
-  #tellPlayers(change: () => void) {
+  /**
+   * Hace un cambio y avisa si cambiaron los jugadores. Quién está conectado sale del registro;
+   * si durante un rato el juego cuenta menos, manda el juego y quedan los que entraron último.
+   */
+  #updatePlayers(change: () => void) {
     const before = JSON.stringify(this.#players());
     change();
     const now = this.#now();
-    if (!this.#run) this.#log.leaveAll(this.#situation?.since ?? now);
-    const counted = this.#run ? this.#game!.playersOnline : 0;
-    if (this.#log.players().filter((player) => player.online).length <= counted) this.#mismatchSince = null;
+    const counted = this.#run ? this.#game!.playersOnline : null;
+    if (counted === null || this.#log.players().filter((player) => player.online).length <= counted) this.#mismatchSince = null;
     else if (now - (this.#mismatchSince ??= now) >= MISMATCH_LIMIT) this.#log.keepLatest(counted, now);
     const players = this.#players();
     if (JSON.stringify(players) !== before) this.#emit({ type: "players", players });
   }
 
+  /** Si el server no está prendido no hay nadie conectado, diga lo que diga el registro: puede haberse caído sin despedirlos. */
   #players(): Player[] {
+    const down = this.#run === null;
+    const downSince = this.#situation?.since ?? this.#now();
     return this.#log.players().map(({ name, online, since }) => ({
-      name, status: online ? "online" : "offline", since, ipBanned: false, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0,
+      name,
+      status: online && !down ? "online" : "offline",
+      since: online && down ? Math.max(since, downSince) : since,
+      ipBanned: false, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0,
     }));
   }
 
@@ -171,12 +179,12 @@ export class RealServer implements ReadOnlyServer {
     let crashed = false;
     if (wasOn && !sameRun && !stopping) {
       crashed = askedAt === null && (service.state === "failed" ? !service.timedOut : service.state !== "inactive" && service.revived);
-      if (askedAt !== null) this.#askedEnd = service.endedAt;
+      if (askedAt !== null) this.#endedAfterStop = service.endedAt;
       if (crashed) news.push(["crashed", service.endedAt ?? now]);
       else if (service.state !== "failed") news.push(["stopped", service.offAt ?? now]);
     }
     // Si se rindió después de una caída, el aviso queda.
-    const revivedAfterCrash = service.revived && service.endedAt !== this.#askedEnd;
+    const revivedAfterCrash = service.revived && service.endedAt !== this.#endedAfterStop;
     if (stopping || service.state === "inactive" || (service.state === "failed" && service.timedOut)) this.#crashedAt = null;
     else if (revivedAfterCrash || crashed) this.#crashedAt = service.endedAt;
     else if (service.state !== "failed") this.#crashedAt = null;
@@ -190,7 +198,7 @@ export class RealServer implements ReadOnlyServer {
 
     // Lo que espera systemd cuenta dos veces: para el programa que lo apaga y, si no alcanza, para el proceso.
     this.#stopLimitMs = service.stopTimeoutMs === null ? null : 2 * service.stopTimeoutMs;
-    this.#situation = this.#judge(service, stopping ? (systemStopping ? service.endedAt : askedAt) : undefined, active);
+    this.#situation = this.#judge(service, stopping ? { since: systemStopping ? service.endedAt : askedAt } : null, active);
     const { problem, since } = this.#situation;
     if (before && problem && problem !== before.problem) news.push([problem, since]);
 
@@ -206,8 +214,8 @@ export class RealServer implements ReadOnlyServer {
     return at !== null && this.#run !== null && at >= this.#run.since - SECOND ? at : null;
   }
 
-  /** El estado que corresponde a lo que se acaba de ver. `stoppingSince` está si se está apagando, y es null si no se sabe desde cuándo. */
-  #judge(service: Service, stoppingSince: number | null | undefined, active: boolean): Situation {
+  /** El estado que corresponde a lo que se acaba de ver. `stopping` es desde cuándo se está apagando, si se sabe. */
+  #judge(service: Service, stopping: { since: number | null } | null, active: boolean): Situation {
     const now = this.#lookedAt;
     const as = (state: ServerState, since: number | null, problem: ServerProblem | null = null): Situation => {
       const before = this.#situation;
@@ -216,9 +224,10 @@ export class RealServer implements ReadOnlyServer {
     };
     if (service.state === "inactive") return as("stopped", service.offAt);
     if (service.state === "failed") return as("problem", service.offAt, service.timedOut ? "stop_forced" : "start_failed");
-    if (stoppingSince !== undefined) {
-      const late = stoppingSince !== null && this.#stopLimitMs !== null ? stoppingSince + this.#stopLimitMs : Infinity;
-      return now > late + STOP_MARGIN ? as("problem", late, "stop_stuck") : as("stopping", stoppingSince);
+    if (stopping) {
+      const { since } = stopping;
+      const late = since !== null && this.#stopLimitMs !== null ? since + this.#stopLimitMs : Infinity;
+      return now > late + STOP_MARGIN ? as("problem", late, "stop_stuck") : as("stopping", since);
     }
     if (active && this.#run) {
       const { since, answeredAt } = this.#run;

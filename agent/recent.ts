@@ -6,9 +6,9 @@ export const RECENT_MS = 60 * 60 * 1000;
 export const KEEP_EVERY_MS = 30 * 1000;
 const ACTIVITY_ITEMS = 50;
 /** Las líneas útiles de la consola que se conservan. */
-export const CONSOLE_LINES = 500;
+const CONSOLE_LINES = 500;
 /** Las de RCON van aparte y son menos: si no, las consultas automáticas taparían lo importante. */
-export const RCON_LINES = 100;
+const RCON_LINES = 100;
 
 /** Suma una muestra a las de la última hora. Guarda una cada tanto, y siempre la más nueva. */
 export function addSample(samples: MetricsSample[], sample: MetricsSample): MetricsSample[] {
