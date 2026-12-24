@@ -160,14 +160,14 @@ test("muchos intentos a la vez no esquivan el bloqueo", async (t) => {
 test("el bloqueo dura 15 minutos y entrar bien borra los fallos", () => {
   const MINUTE = 60_000;
   const attempts = new LoginAttempts();
-  for (let i = 0; i < 5; i++) assert.equal(attempts.begin("a", 0), 0);
-  assert.equal(attempts.begin("a", 1 * MINUTE), 14 * MINUTE);
-  assert.equal(attempts.begin("a", 15 * MINUTE), 0);
+  for (let i = 0; i < 5; i++) assert.equal(attempts.count("a", 0), 0);
+  assert.equal(attempts.count("a", 1 * MINUTE), 14 * MINUTE);
+  assert.equal(attempts.count("a", 15 * MINUTE), 0);
 
-  for (let i = 0; i < 4; i++) attempts.begin("b", 0);
+  for (let i = 0; i < 4; i++) attempts.count("b", 0);
   attempts.succeed("b");
-  for (let i = 0; i < 5; i++) assert.equal(attempts.begin("b", 0), 0);
-  assert.equal(attempts.begin("b", 0), 15 * MINUTE);
+  for (let i = 0; i < 5; i++) assert.equal(attempts.count("b", 0), 0);
+  assert.equal(attempts.count("b", 0), 15 * MINUTE);
 });
 
 test("rechaza lo que viene de otro origen y acepta el nombre con el que se abri√≥ el panel", async (t) => {
@@ -178,7 +178,7 @@ test("rechaza lo que viene de otro origen y acepta el nombre con el que se abri√
   const { cookie } = await logIn("demo");
   assert.equal((await post("/logout", { headers: { cookie: cookie!, origin: "http://otro.example" } })).status, 403);
 
-  const host = { host: "panel.lan:8080", origin: "http://panel.lan:8080" };
+  const host = { host: "panel.example:1234", origin: "http://panel.example:1234" };
   assert.equal((await logIn("demo", { headers: host })).status, 303);
 });
 

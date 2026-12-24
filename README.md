@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Por ahora están el agente simulado y una página mínima que muestra el estado.
+> En construcción. Por ahora están el agente simulado, el login y una página mínima que muestra el estado.
 
 ## Probarlo
 
@@ -35,7 +35,7 @@ El panel tiene un solo usuario y no arranca sin una contraseña configurada. Par
 npm run password
 ```
 
-Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí queda solo un hash (scrypt), y con otra contraseña se cierran todas las sesiones abiertas. La sesión dura 30 días, y 5 intentos fallidos bloquean esa IP durante 15 minutos.
+Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí queda solo un hash (scrypt), y con otra contraseña se cierran todas las sesiones abiertas. La sesión dura 30 días, y 5 intentos fallidos bloquean esa IP durante 15 minutos. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 
 ## Comandos
 

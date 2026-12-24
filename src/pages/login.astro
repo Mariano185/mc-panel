@@ -2,7 +2,7 @@
 import "../styles/global.css";
 import { configuredPasswordHash, DEMO_PASSWORD_HASH, verifyPassword } from "../lib/password";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../lib/session";
-import { loginAttempts } from "../lib/login-attempts";
+import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
 
 if (Astro.locals.sessionExpiresAt !== null) return Astro.redirect("/", 303);
 
@@ -13,7 +13,7 @@ let blockedMs = loginAttempts.blockedFor(Astro.clientAddress, Date.now());
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData().catch(() => null);
   const password = form?.get("password");
-  blockedMs = loginAttempts.begin(Astro.clientAddress, Date.now());
+  blockedMs = loginAttempts.count(Astro.clientAddress, Date.now());
   if (blockedMs === 0) {
     if (typeof password === "string" && (await verifyPassword(password, hash))) {
       loginAttempts.succeed(Astro.clientAddress);
@@ -61,13 +61,13 @@ if (blockedMs > 0) {
               aria-invalid={error ? "true" : undefined}
               class="h-12 min-w-0 flex-1 px-3.5 text-lg"
             />
-            <button type="button" id="reveal" aria-pressed="false" class="text-link px-3.5 font-semibold" hidden>Mostrar</button>
+            <button type="button" id="reveal" class="text-link px-3.5 font-semibold" hidden>Mostrar</button>
           </div>
         </div>
         {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
         <button class="bg-primary text-primary-foreground min-h-13 rounded-md text-lg font-bold">Entrar</button>
         {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}
-        <p class="text-paper-muted text-sm">Después de 5 intentos fallidos se bloquea por 15 minutos.</p>
+        <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
       </form>
     </main>
     <script>
@@ -77,7 +77,7 @@ if (blockedMs > 0) {
       reveal.addEventListener("click", () => {
         const visible = input.type === "password";
         input.type = visible ? "text" : "password";
-        reveal.setAttribute("aria-pressed", String(visible));
+        reveal.textContent = visible ? "Ocultar" : "Mostrar";
       });
     </script>
   </body>

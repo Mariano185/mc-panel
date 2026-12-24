@@ -14,6 +14,7 @@ export function ServerState({ initial }: { initial: ServerStatus | null }) {
   useEffect(() => {
     const timer = setInterval(async () => {
       const response = await fetch("/api/status").catch(() => null);
+      if (response?.status === 401) return location.assign("/login");
       setStatus(response?.ok ? await response.json() : null);
     }, 2000);
     return () => clearInterval(timer);

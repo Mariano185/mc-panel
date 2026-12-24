@@ -1,5 +1,5 @@
-const MAX_FAILURES = 5;
-const BLOCK_MS = 15 * 60 * 1000;
+export const MAX_FAILURES = 5;
+export const BLOCK_MINUTES = 15;
 
 /**
  * Cuenta los intentos fallidos de cada IP. Es por IP y no general para que otro equipo de la red
@@ -18,12 +18,12 @@ export class LoginAttempts {
    * Anota el intento como fallido antes de revisar la contraseña, así muchos pedidos
    * a la vez no esquivan el límite. Devuelve lo mismo que `blockedFor`.
    */
-  begin(ip: string, now: number): number {
+  count(ip: string, now: number): number {
     for (const [other, { forgetAt }] of this.#failures) if (forgetAt <= now) this.#failures.delete(other);
     const blocked = this.blockedFor(ip, now);
     if (blocked === 0) {
-      const count = (this.#failures.get(ip)?.count ?? 0) + 1;
-      this.#failures.set(ip, { count, forgetAt: now + BLOCK_MS });
+      const previous = this.#failures.get(ip)?.count ?? 0;
+      this.#failures.set(ip, { count: previous + 1, forgetAt: now + BLOCK_MINUTES * 60_000 });
     }
     return blocked;
   }
