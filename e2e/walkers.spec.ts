@@ -57,7 +57,8 @@ test("caminan sin pisarse ni salirse de la pantalla", async ({ page, server }) =
   await page.goto("/");
   await expect(walkers(page)).toHaveCount(5);
   const { left: floorLeft, right: floorRight } = await page.locator(".landscape").evaluate((element) => element.getBoundingClientRect());
-  const starts = new Set<number>();
+  // Uno solo puede pasarse casi todo este rato descansando: se mira entre todos.
+  const places = new Set<number>();
   for (let i = 0; i < 25; i++) {
     const boxes = await walkers(page).evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
     boxes.sort((a, b) => a.left - b.left);
@@ -66,10 +67,10 @@ test("caminan sin pisarse ni salirse de la pantalla", async ({ page, server }) =
       expect(right).toBeLessThanOrEqual(floorRight);
       if (boxes[j + 1]) expect(boxes[j + 1]!.left).toBeGreaterThan(right);
     });
-    starts.add(Math.round(boxes[0]!.left));
+    for (const { left } of boxes) places.add(Math.round(left));
     await page.waitForTimeout(200);
   }
-  expect(starts.size).toBeGreaterThan(3);
+  expect(places.size).toBeGreaterThan(15);
 });
 
 test("si no entran todos, un cartel dice cuántos faltan", async ({ page, server }) => {
@@ -104,7 +105,13 @@ test("al hacerles clic, saltan", async ({ page }) => {
   const button = walker(page, "MateAmargo");
   await expect(button).toBeVisible();
   await settle(page);
-  const ground = (await button.boundingBox())!.y;
+  // Si justo está saltando solo, un salto dura menos que estas miradas: la más baja es el piso.
+  const heights: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    heights.push((await button.boundingBox())!.y);
+    await page.waitForTimeout(100);
+  }
+  const ground = Math.max(...heights);
   await button.click({ force: true });
   await expect.poll(async () => (await button.boundingBox())!.y, { intervals: [30] }).toBeLessThan(ground - 15);
   await expect.poll(async () => Math.abs((await button.boundingBox())!.y - ground)).toBeLessThan(4);
