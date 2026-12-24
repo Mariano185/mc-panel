@@ -20,14 +20,16 @@ export function ServerState({ initial }: { initial: ServerStatus | null }) {
     return () => clearInterval(timer);
   }, []);
 
-  if (!status) return <p>El agente no responde. Fijate que esté corriendo.</p>;
+  if (!status) return <p className="p-4 md:p-8">El agente no responde. Fijate que esté corriendo.</p>;
   return (
     <>
-      <h1 className="font-display text-5xl font-semibold">{TITLES[status.state]}</h1>
-      <p className="text-muted-foreground mt-2">
-        {status.playersOnline} de {status.maxPlayers} jugadores, {status.version}
-      </p>
-      {status.simulated && <p className="text-muted-foreground mt-6 text-sm">Modo demo: los datos son inventados.</p>}
+      {status.simulated && <p className="bg-muted px-4 py-2 text-sm md:px-8">Modo demo: los datos son inventados.</p>}
+      <div className="p-4 md:p-8">
+        <h1 className="font-display text-5xl font-semibold">{TITLES[status.state]}</h1>
+        <p className="text-muted-foreground mt-2">
+          {status.playersOnline} de {status.maxPlayers} jugadores, {status.version}
+        </p>
+      </div>
     </>
   );
 }

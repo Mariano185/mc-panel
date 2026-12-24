@@ -1,0 +1,20 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+}
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="robots" content="noindex" />
+    <title>{Astro.props.title}</title>
+  </head>
+  <body class="font-sans">
+    <slot />
+  </body>
+</html>

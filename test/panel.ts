@@ -9,9 +9,9 @@ import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
 const START_TIMEOUT_MS = 15_000;
 
-/** Corre el panel compilado hasta que escucha, o hasta que termina sin haber arrancado. */
-export async function runPanel(env: Record<string, string | undefined>) {
-  const child = spawn(process.execPath, ["scripts/start.ts"], {
+/** Corre el panel compilado, o la demo, hasta que escucha o hasta que termina sin haber arrancado. */
+export async function runPanel(env: Record<string, string | undefined>, args = ["scripts/start.ts"]) {
+  const child = spawn(process.execPath, args, {
     env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PANEL_PASSWORD_HASH: undefined, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -40,7 +40,7 @@ export async function runPanel(env: Record<string, string | undefined>) {
     output: () => output,
     exited,
     close: async () => {
-      child.kill("SIGKILL");
+      child.kill("SIGTERM");
       await exited;
     },
   };
