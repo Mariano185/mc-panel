@@ -101,7 +101,7 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
         </div>
         <PlayersTable players={players} view={view} now={now} onPick={pick} />
       </div>
-      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} now={now} />
+      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} now={now} />
     </div>
   );
 }
