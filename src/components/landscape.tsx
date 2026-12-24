@@ -14,6 +14,8 @@ const NIGHT: Palette = {
   far: "#2c3a52", grass: "#3d5a3a", dirt: "#3e3029", leaf: "#2a4632", trunk: "#2e241c", wall: "#4d4a4c", roof: "#3a2a2c", window: "#262b3a", yellow: "#8c8152", pink: "#7d4a5c",
 };
 
+const WINDOWS = "M1580 220h20v20h-20zM1660 220h20v20h-20z";
+
 /** Algo que se mueve o aparece solo. Va en su propio SVG para que el navegador mueva la capa sin volver a pintar el resto. */
 function Sprite({ x, y, width, height, style, ...props }: ComponentProps<"svg"> & { x: number; y: number; width: number; height: number }) {
   return (
@@ -51,12 +53,13 @@ function Scenery({ palette, className }: { palette: Palette; className?: string 
       </Sprite>
       <Tree x={560} y={180} palette={palette} delay={-1.2} />
       <Tree x={800} y={180} palette={palette} delay={0} />
+      <Tree x={1370} y={180} palette={palette} delay={-1.8} />
       <Tree x={1860} y={180} palette={palette} delay={-0.6} />
       <Sprite className="house" x={1540} y={120} width={180} height={160}>
         <path fill={palette.trunk} d="M1650 120h20v24h-20z" />
         <path fill={palette.wall} d="M1560 200h140v80h-140z" />
         <path fill={palette.roof} d="M1540 180h20v-20h20v-20h100v20h20v20h20v20h-180z" />
-        <path fill={palette.window} d="M1580 220h20v20h-20zM1660 220h20v20h-20z" />
+        <path fill={palette.window} d={WINDOWS} />
         <path fill={palette.trunk} d="M1620 230h20v50h-20z" />
       </Sprite>
       <Sprite x={0} y={260} width={2400} height={80}>
@@ -78,7 +81,7 @@ function Scenery({ palette, className }: { palette: Palette; className?: string 
 function Stars({ className, d }: { className?: string; d: string }) {
   return (
     <Sprite className={className} x={0} y={-560} width={2400} height={700}>
-      <path fill="#ffffff" d={d} />
+      <path fill="#aeb8d6" d={d} />
     </Sprite>
   );
 }
@@ -104,7 +107,7 @@ function Pig() {
         <path className="leg leg-back" fill="#d98f8f" d="M14 13h3v7h-3z" />
         <path fill="#f2b5b5" d="M18 2h8v8h-8z" />
         <path fill="#c97a7a" d="M25 5h3v3h-3z" />
-        <path fill="#2a2018" d="M22 4h1.5v2h-1.5z" />
+        <path className="pig-eye" fill="#2a2018" d="M22 4h1.5v2h-1.5z" />
       </svg>
     </div>
   );
@@ -124,7 +127,7 @@ export function Landscape({ state, className, children }: { state: ServerState; 
         <div className="stage">
           <div className="layer stars">
             <Stars className="twinkle" d="M660 30h5v5h-5zM940 70h5v5h-5zM1180 20h5v5h-5zM1390 90h5v5h-5zM1700 40h5v5h-5zM780 -60h5v5h-5zM1010 -210h5v5h-5zM1420 -150h5v5h-5zM1790 -320h5v5h-5zM420 -120h5v5h-5zM2040 -80h5v5h-5zM1240 -400h5v5h-5z" />
-            <Stars d="M760 90h5v5h-5zM1060 40h5v5h-5zM1290 60h5v5h-5zM1560 10h5v5h-5zM1640 90h5v5h-5zM860 10h5v5h-5zM640 -330h5v5h-5zM900 -410h5v5h-5zM1160 -90h5v5h-5zM1540 -300h5v5h-5zM1860 -190h5v5h-5zM700 -200h5v5h-5zM1600 -70h5v5h-5zM360 -260h5v5h-5zM2100 -240h5v5h-5z" />
+            <Stars d="M760 90h5v5h-5zM1060 40h5v5h-5zM1290 60h5v5h-5zM1560 10h5v5h-5zM1640 90h5v5h-5zM640 -330h5v5h-5zM900 -410h5v5h-5zM1160 -90h5v5h-5zM1540 -300h5v5h-5zM1860 -190h5v5h-5zM700 -200h5v5h-5zM1600 -70h5v5h-5zM360 -260h5v5h-5zM2100 -240h5v5h-5z" />
           </div>
           <Sprite className="orb sun" x={1400} y={20} width={60} height={60}>
             <path fill="#ffe07a" d="M1400 20h60v60h-60z" />
@@ -136,7 +139,7 @@ export function Landscape({ state, className, children }: { state: ServerState; 
           </Sprite>
           <div className="layer clouds">
             <Cloud x={980} y={40} d="M40 40h160v20h40v20h-240v-20h40z" seconds={110} delay={-52} />
-            <Cloud x={1640} y={90} d="M40 90h100v20h60v20h-200v-20h40z" seconds={140} delay={-96} />
+            <Cloud x={1230} y={90} d="M40 90h100v20h60v20h-200v-20h40z" seconds={140} delay={-96} />
             <Cloud x={640} y={0} d="M40 0h90v20h40v20h-170v-20h40z" seconds={90} delay={-28} />
           </div>
           <div className="layer storm">
@@ -145,18 +148,18 @@ export function Landscape({ state, className, children }: { state: ServerState; 
               <path fill="#3a404d" d="M1240 40h140v20h60v30h-260v-30h60z" />
             </Sprite>
             <Sprite className="bolt" x={1560} y={50} width={40} height={90}>
-              <path fill="#ffd95e" d="M1575 50h20v30h-10v10h15v10h-10v10h-10v10h-10v10h-10v-20h5v-10h-5v-20h10z" />
+              <path fill="#ffd95e" d="M1575 50h20v30h-10v10h15v10h-10v10h-10v10h-10v10h-10v-20h5v-10h5v-20h5z" />
             </Sprite>
           </div>
           <Sprite className="layer-day bird" x={0} y={0} width={64} height={32}>
-            <path className="wing" fill="#33475a" d="M0 0h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
-            <path className="wing" fill="#33475a" style={{ animationDelay: "-.15s" }} d="M36 16h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
+            <path className="wing" fill="#f4fbff" d="M0 0h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
+            <path className="wing" fill="#f4fbff" style={{ animationDelay: "-.15s" }} d="M36 16h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
           </Sprite>
           <Scenery palette={DAY} />
           <Scenery palette={NIGHT} className="scenery-night" />
           <div className="layer lights">
             <Sprite x={1580} y={220} width={100} height={20}>
-              <path fill="#ffd98a" d="M1580 220h20v20h-20zM1660 220h20v20h-20z" />
+              <path fill="#ffd98a" d={WINDOWS} />
             </Sprite>
           </div>
           <div className="layer layer-day">
@@ -166,11 +169,10 @@ export function Landscape({ state, className, children }: { state: ServerState; 
               </Sprite>
             ))}
           </div>
-          <Sprite className="sign" x={1330} y={206} width={64} height={74}>
-            <path fill="#5f4329" d="M1356 250h12v30h-12z" />
-            <path fill="#5f4329" d="M1330 206h64v48h-64z" />
-            <path fill="#c9a877" d="M1334 210h56v40h-56z" />
-            <path fill="#a93420" d="M1358 214h8v20h-8zM1358 238h8v8h-8z" />
+          <Sprite className="sign" x={1472} y={206} width={64} height={74}>
+            <path fill="#5f4329" d="M1498 250h12v30h-12zM1472 206h64v48h-64z" />
+            <path fill="#c9a877" d="M1476 210h56v40h-56z" />
+            <path fill="#a93420" d="M1500 214h8v20h-8zM1500 238h8v8h-8z" />
           </Sprite>
           <Pig />
         </div>

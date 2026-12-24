@@ -8,6 +8,21 @@
     isolation: isolate;
     background: #5b6f95;
     color: #ffffff;
+    /* El color del texto cambia de una vez, cuando el cielo ya va por la mitad. */
+    transition: color 1ms 0.3s;
+    /* Cuánto se corren el sol y la luna para no quedar detrás del texto. */
+    --orb-x: 60px;
+    --orb-y: 60px;
+
+    @media (width >= 80rem) {
+      --orb-x: 0px;
+      --orb-y: 0px;
+    }
+
+    &:is([data-state="running"], [data-state="starting"]) {
+      color: #13212b;
+      transition-delay: 0.6s;
+    }
   }
 }
 
@@ -19,24 +34,14 @@
   inset: 0;
 }
 
-/* El escenario mide siempre lo mismo y se ve la parte del medio. En pantallas angostas mira hacia la casa. */
+/* El escenario mide siempre lo mismo y se ve la parte del medio, corrida lo justo para que la casa entre entera. */
 .stage {
   position: absolute;
   bottom: 0;
   left: 50%;
   width: 2400px;
   height: 340px;
-  margin-left: -1480px;
-  --orb-x: 90px;
-  --orb-y: 60px;
-}
-
-@media (width >= 64rem) {
-  .stage {
-    margin-left: -1200px;
-    --orb-x: 0px;
-    --orb-y: 0px;
-  }
+  margin-left: min(-1200px, 50% - 1740px);
 }
 
 /* Cómo se ve cada estado */
@@ -112,12 +117,6 @@
   --height: 0px;
 }
 
-:is([data-state="running"], [data-state="starting"]) {
-  &.landscape {
-    color: #13212b;
-  }
-}
-
 /* Lo que se mueve */
 
 .sway {
@@ -141,6 +140,14 @@
 }
 .smoke {
   opacity: 0.9;
+  &:nth-child(2) {
+    transform: translate(9px, -25px);
+    opacity: 0.6;
+  }
+  &:nth-child(3) {
+    transform: translate(17px, -49px);
+    opacity: 0.3;
+  }
   animation: rise 4.5s linear infinite;
 }
 .bolt {
@@ -148,8 +155,7 @@
 }
 .pig {
   top: 240px;
-  left: 1040px;
-  transform: translateX(400px);
+  left: 1410px;
   animation: wander 46s linear infinite;
 }
 .pig-body {
@@ -163,9 +169,23 @@
 .leg-back {
   animation-direction: alternate-reverse;
 }
-/* De noche el chanchito duerme. */
-[data-state="stopped"] :is(.pig, .pig-body, .leg) {
-  animation-play-state: paused;
+/* De noche el chanchito duerme donde quedó, echado y con los ojos cerrados. */
+[data-state="stopped"] {
+  & :is(.pig, .pig-body) {
+    animation-play-state: paused;
+  }
+  & .pig {
+    margin-top: 8px;
+  }
+  & .leg {
+    animation: none;
+    transform: scaleY(0.4);
+  }
+  & .pig-eye {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transform: scaleY(0.3);
+  }
 }
 
 @keyframes sway {
@@ -187,6 +207,7 @@
   to { transform: scaleY(0.2); }
 }
 @keyframes rise {
+  from { transform: translate(0, 0); opacity: 0.9; }
   to { transform: translate(26px, -74px); opacity: 0; }
 }
 @keyframes strike {
@@ -195,11 +216,11 @@
 }
 @keyframes wander {
   from, to { transform: translateX(0); }
-  50% { transform: translateX(440px); }
+  50% { transform: translateX(-440px); }
 }
 @keyframes turn {
-  from, 49.9% { transform: scaleX(1); }
-  50%, to { transform: scaleX(-1); }
+  from, 49.9% { transform: scaleX(-1); }
+  50%, to { transform: scaleX(1); }
 }
 @keyframes step {
   from { transform: rotate(-28deg); }
@@ -212,6 +233,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .landscape,
   .landscape * {
     animation: none !important;
     transition: none !important;
