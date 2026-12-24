@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { SHUTDOWN_NOTICE_SECONDS, type ServerStatus } from "../../agent/minecraft-server.ts";
+import { type ServerProblem, type ServerStatus, SHUTDOWN_NOTICE_SECONDS } from "../../agent/minecraft-server.ts";
 import { useAction } from "@/hooks/use-action";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { BlockButton } from "./ui/block-button";
@@ -7,12 +7,20 @@ import { ConfirmDialog } from "./ui/confirm-dialog";
 
 type PowerAction = "start" | "restart" | "stop";
 
+/** Cómo se sale de cada problema. */
+const WAYS_OUT: Record<ServerProblem, PowerAction[]> = {
+  start_failed: ["start"],
+  stop_stuck: ["stop"],
+  stop_forced: ["start"],
+  not_responding: ["restart", "stop"],
+};
+
 /** Los botones que tienen sentido ahora. Mientras algo está en marcha, ninguno. */
 function available({ state, problem, shutdown }: ServerStatus): PowerAction[] {
   if (shutdown) return [];
   if (state === "running") return ["restart", "stop"];
-  if (state === "stopped" || problem === "start_failed") return ["start"];
-  return problem === "stop_stuck" ? ["stop"] : [];
+  if (state === "stopped") return ["start"];
+  return problem ? WAYS_OUT[problem] : [];
 }
 
 function consequence(players: number, verb: "apaga" | "reinicia") {

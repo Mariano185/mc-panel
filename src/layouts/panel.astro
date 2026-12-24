@@ -30,7 +30,7 @@ const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors 
       </form>
     </nav>
     <main class="min-w-0 flex-1">
-      <LiveNotice client:load initiallySimulated={status?.simulated ?? false} />
+      <LiveNotice client:load initialMode={status && { simulated: status.simulated, readOnly: status.readOnly }} />
       <slot />
     </main>
   </div>

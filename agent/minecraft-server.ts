@@ -1,29 +1,17 @@
-/** Lo que el agente sabe hacer con un server de Minecraft, sea real o simulado. */
-export interface MinecraftServer {
+/** Lo que el agente puede mirar de un server de Minecraft, sea real o simulado. */
+export interface ReadableServer {
+  /** Si es true, el agente rechaza todo lo que cambie algo. */
+  readonly readOnly: boolean;
+
   status(): Promise<ServerStatus>;
-  start(): Promise<void>;
-  /**
-   * Guarda el mundo y apaga. Si hay alguien jugando, antes avisa en el chat y espera
-   * SHUTDOWN_NOTICE_SECONDS. La promesa termina enseguida: cómo sigue lo cuenta el estado.
-   */
-  stop(): Promise<void>;
-  /** Igual que apagar, y después vuelve a prender. */
-  restart(): Promise<void>;
 
   /** Las últimas líneas de la consola, de la más vieja a la más nueva. */
   consoleHistory(): Promise<ConsoleLine[]>;
-  sendCommand(command: string): Promise<void>;
 
   /** Todos los que jugaron alguna vez, conectados o no. */
   players(): Promise<Player[]>;
-  kick(name: string): Promise<void>;
-  ban(name: string, options: { withIp: boolean }): Promise<void>;
-  unban(name: string): Promise<void>;
 
   whitelist(): Promise<Whitelist>;
-  setWhitelistEnabled(enabled: boolean): Promise<void>;
-  addToWhitelist(name: string): Promise<void>;
-  removeFromWhitelist(name: string): Promise<void>;
 
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */
   activity(): Promise<ActivityItem[]>;
@@ -35,13 +23,42 @@ export interface MinecraftServer {
   subscribe(listener: (event: ServerEvent) => void): () => void;
 }
 
+/** Un server que solo se puede mirar: no tiene cómo cambiar nada. */
+export interface ReadOnlyServer extends ReadableServer {
+  readonly readOnly: true;
+}
+
+/** Un server que además se puede manejar. */
+export interface MinecraftServer extends ReadableServer {
+  start(): Promise<void>;
+  /**
+   * Guarda el mundo y apaga. Si hay alguien jugando, antes avisa en el chat y espera
+   * SHUTDOWN_NOTICE_SECONDS. La promesa termina enseguida: cómo sigue lo cuenta el estado.
+   */
+  stop(): Promise<void>;
+  /** Igual que apagar, y después vuelve a prender. */
+  restart(): Promise<void>;
+
+  sendCommand(command: string): Promise<void>;
+
+  kick(name: string): Promise<void>;
+  ban(name: string, options: { withIp: boolean }): Promise<void>;
+  unban(name: string): Promise<void>;
+
+  setWhitelistEnabled(enabled: boolean): Promise<void>;
+  addToWhitelist(name: string): Promise<void>;
+  removeFromWhitelist(name: string): Promise<void>;
+}
+
+export type AnyServer = MinecraftServer | ReadOnlyServer;
+
 /** Lo que tienen los que juegan para terminar lo que estén haciendo. No se cancela. */
 export const SHUTDOWN_NOTICE_SECONDS = 10;
 
 export type ServerState = "stopped" | "starting" | "running" | "stopping" | "problem";
 
-/** No logró arrancar, o un apagado no termina. */
-export type ServerProblem = "start_failed" | "stop_stuck";
+/** No logró arrancar, un apagado no termina, el sistema lo cortó a la fuerza, o está prendido y el juego no contesta. */
+export type ServerProblem = "start_failed" | "stop_stuck" | "stop_forced" | "not_responding";
 
 export interface ServerStatus {
   state: ServerState;
@@ -55,12 +72,19 @@ export interface ServerStatus {
   crashedAt: number | null;
   /** Cuándo se apaga, si ya avisó a los que juegan y está esperando. */
   shutdown: { at: number; restart: boolean } | null;
-  version: string;
+  /** null hasta que el juego la informa. */
+  version: string | null;
   playersOnline: number;
+  /** 0 hasta que el juego lo informa. */
   maxPlayers: number;
-  memoryLimitMb: number;
+  /** null si no se sabe. */
+  memoryLimitMb: number | null;
+  /** Lo más que puede tardar en guardar y apagarse, antes de que el sistema lo corte. null si no hay un límite. */
+  stopLimitMs: number | null;
   /** true si los datos son inventados. */
   simulated: boolean;
+  /** true si el agente rechaza todo lo que cambie algo. */
+  readOnly: boolean;
 }
 
 export type ConsoleLineKind = "command" | "chat" | "join" | "leave" | "warning" | "info";

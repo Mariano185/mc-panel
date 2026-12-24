@@ -8,6 +8,8 @@ const TEXTS: Record<ActivityKind, string> = {
   crashed: "Se cayó",
   start_failed: "No logró arrancar",
   stop_stuck: "El apagado no terminó",
+  stop_forced: "Se cortó a la fuerza",
+  not_responding: "Dejó de contestar",
 };
 const BACK_FROM_CRASH = "Se cayó y volvió a prender";
 

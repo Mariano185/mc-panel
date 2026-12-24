@@ -1,6 +1,7 @@
 export type ActionErrorCode =
   | "invalid_request"
   | "unknown_action"
+  | "read_only"
   | "invalid_params"
   | "invalid_state"
   | "needs_confirmation"

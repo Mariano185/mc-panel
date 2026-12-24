@@ -1,0 +1,43 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { startAgent } from "../agent/agent.ts";
+import type { AnyServer } from "../agent/minecraft-server.ts";
+
+/** Un agente para un test. Se le habla por su socket, igual que el panel. */
+export async function serve<S extends AnyServer>(t: TestContext, server: S) {
+  const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
+  const socketPath = join(dir, "agent.sock");
+  const agent = await startAgent({ server, socketPath });
+  t.after(async () => {
+    await agent.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  return { server, socketPath };
+}
+
+/** Manda líneas crudas y devuelve la primera respuesta. */
+export function raw(socketPath: string, text: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(socketPath);
+    let buffer = "";
+    socket.setEncoding("utf8");
+    socket.on("connect", () => socket.write(text));
+    socket.on("data", (chunk) => {
+      buffer += chunk;
+      const end = buffer.indexOf("\n");
+      if (end === -1) return;
+      socket.destroy();
+      resolve(JSON.parse(buffer.slice(0, end)));
+    });
+    socket.on("error", reject);
+    socket.setTimeout(1000, () => { socket.destroy(); reject(new Error("El agente no contestó")); });
+  });
+}
+
+export const ask = (socketPath: string, action: string, params: object = {}) =>
+  raw(socketPath, JSON.stringify({ id: 1, action, params }) + "\n");
+
+export const statusOf = async (socketPath: string) => (await ask(socketPath, "server.status")).data;

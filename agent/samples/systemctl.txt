@@ -1,0 +1,167 @@
+# nunca se prendió
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+InactiveExitTimestamp=
+ActiveEnterTimestamp=
+ActiveExitTimestamp=
+InactiveEnterTimestamp=
+Job=
+
+# prendido
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=active
+SubState=running
+InactiveExitTimestamp=@1798127068
+ActiveEnterTimestamp=@1798127068
+ActiveExitTimestamp=
+InactiveEnterTimestamp=
+Job=
+
+# terminó solo
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=deactivating
+SubState=stop
+InactiveExitTimestamp=@1798127068
+ActiveEnterTimestamp=@1798127068
+ActiveExitTimestamp=@1798127069
+InactiveEnterTimestamp=
+Job=
+
+# esperando para volver
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=activating
+SubState=auto-restart
+InactiveExitTimestamp=@1798127070
+ActiveEnterTimestamp=@1798127068
+ActiveExitTimestamp=@1798127069
+InactiveEnterTimestamp=@1798127070
+Job=
+
+# volvió solo
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=1
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=active
+SubState=running
+InactiveExitTimestamp=@1798127070
+ActiveEnterTimestamp=@1798127072
+ActiveExitTimestamp=@1798127069
+InactiveEnterTimestamp=@1798127070
+Job=
+
+# apagado pedido
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=1
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=deactivating
+SubState=stop
+InactiveExitTimestamp=@1798127070
+ActiveEnterTimestamp=@1798127072
+ActiveExitTimestamp=@1798127073
+InactiveEnterTimestamp=@1798127070
+Job=694
+
+# apagado
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+InactiveExitTimestamp=
+ActiveEnterTimestamp=
+ActiveExitTimestamp=
+InactiveEnterTimestamp=
+Job=
+
+# apagado con código 143
+TimeoutStopUSec=1min 30s
+Result=exit-code
+NRestarts=0
+ExecMainStatus=143
+LoadState=loaded
+ActiveState=failed
+SubState=failed
+InactiveExitTimestamp=@1798127074
+ActiveEnterTimestamp=@1798127074
+ActiveExitTimestamp=@1798127075
+InactiveEnterTimestamp=@1798127075
+Job=
+
+# no arranca
+TimeoutStopUSec=infinity
+Result=exit-code
+NRestarts=0
+ExecMainStatus=1
+LoadState=loaded
+ActiveState=failed
+SubState=failed
+InactiveExitTimestamp=@1798127075
+ActiveEnterTimestamp=@1798127075
+ActiveExitTimestamp=@1798127075
+InactiveEnterTimestamp=@1798127075
+Job=
+
+# apagado que se pasó una vez
+TimeoutStopUSec=2s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=loaded
+ActiveState=deactivating
+SubState=stop-sigterm
+InactiveExitTimestamp=@1798127076
+ActiveEnterTimestamp=@1798127076
+ActiveExitTimestamp=@1798127077
+InactiveEnterTimestamp=
+Job=730
+
+# cortado a la fuerza
+TimeoutStopUSec=2s
+Result=timeout
+NRestarts=0
+ExecMainStatus=9
+LoadState=loaded
+ActiveState=failed
+SubState=failed
+InactiveExitTimestamp=@1798127076
+ActiveEnterTimestamp=@1798127076
+ActiveExitTimestamp=@1798127077
+InactiveEnterTimestamp=@1798127080
+Job=
+
+# no existe
+TimeoutStopUSec=1min 30s
+Result=success
+NRestarts=0
+ExecMainStatus=0
+LoadState=not-found
+ActiveState=inactive
+SubState=dead
+InactiveExitTimestamp=
+ActiveEnterTimestamp=
+ActiveExitTimestamp=
+InactiveEnterTimestamp=
+Job=

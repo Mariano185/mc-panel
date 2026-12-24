@@ -5,43 +5,13 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { actions } from "./actions.ts";
 import { startAgent } from "./agent.ts";
+import { ask, raw, serve, statusOf } from "../test/agent.ts";
 import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 
-// Todos los tests hablan con el agente por su socket, igual que el panel.
-async function agentWith(t: TestContext, server = new SimulatedServer({ seed: 1 })) {
-  const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
-  const socketPath = join(dir, "agent.sock");
-  const agent = await startAgent({ server, socketPath });
-  t.after(async () => {
-    await agent.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  return { server, socketPath };
-}
-
-/** Manda líneas crudas y devuelve la primera respuesta. */
-function raw(socketPath: string, text: string): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const socket = connect(socketPath);
-    let buffer = "";
-    socket.setEncoding("utf8");
-    socket.on("connect", () => socket.write(text));
-    socket.on("data", (chunk) => {
-      buffer += chunk;
-      const end = buffer.indexOf("\n");
-      if (end === -1) return;
-      socket.destroy();
-      resolve(JSON.parse(buffer.slice(0, end)));
-    });
-    socket.on("error", reject);
-    socket.setTimeout(1000, () => { socket.destroy(); reject(new Error("El agente no contestó")); });
-  });
-}
-
-const ask = (socketPath: string, action: string, params: object = {}) =>
-  raw(socketPath, JSON.stringify({ id: 1, action, params }) + "\n");
+const agentWith = (t: TestContext, server = new SimulatedServer({ seed: 1 })) => serve(t, server);
 
 test("informa el estado del server", async (t) => {
   const { socketPath } = await agentWith(t);
@@ -60,6 +30,30 @@ test("rechaza lo que no está en la lista cerrada", async (t) => {
     assert.equal(reply.ok, false, action);
     assert.equal(reply.error.code, "unknown_action", action);
   }
+});
+
+/** Las que solo miran. Una acción nueva que no esté acá tiene que declarar que cambia algo. */
+const READS = ["server.status", "console.history", "players.list", "whitelist.get", "activity.list", "metrics.history"];
+
+test("cada acción declara si mira o cambia", () => {
+  for (const [name, { changes }] of Object.entries(actions)) assert.equal(changes, !READS.includes(name), name);
+});
+
+test("en solo lectura, todo lo que cambia algo contesta lo mismo y no hace nada", async (t) => {
+  const { server, socketPath } = await agentWith(t, new SimulatedServer({ seed: 1, readOnly: true }));
+  const picture = async () => JSON.stringify([await server.status(), await server.players(), await server.whitelist(), await server.consoleHistory(), await server.activity()]);
+  const before = await picture();
+  // Con parámetros buenos, malos y sin confirmar: el motivo es siempre el mismo.
+  for (const params of [{}, { name: "ElZorro" }, { command: "stop", confirmed: true }, { command: "stop" }, { nada: 1 }]) {
+    for (const action of Object.keys(actions).filter((name) => !READS.includes(name))) {
+      const { ok, error } = await ask(socketPath, action, params);
+      assert.deepEqual([ok, error], [false, { code: "read_only", message: "El agente está en solo lectura: puede mirar el server, pero no cambiar nada." }], action);
+    }
+  }
+  assert.equal(await picture(), before);
+
+  assert.equal((await statusOf(socketPath)).readOnly, true);
+  for (const action of READS) assert.equal((await ask(socketPath, action, action === "metrics.history" ? { range: "1h" } : {})).ok, true, action);
 });
 
 test("rechaza pedidos mal formados sin caerse", async (t) => {
@@ -209,8 +203,6 @@ test("el motivo de un rechazo se entiende", async (t) => {
   await ask(socketPath, "server.start");
   assert.equal(await reason("server.stop"), "El server todavía está prendiendo.");
 });
-
-const statusOf = async (socketPath: string) => (await ask(socketPath, "server.status")).data;
 
 test("una caída se distingue de un apagado, y el server vuelve solo", async (t) => {
   const { server, socketPath } = await emptyAgent(t);

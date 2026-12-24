@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startAgent, type Agent } from "../agent/agent.ts";
-import { SHUTDOWN_NOTICE_SECONDS, type MinecraftServer } from "../agent/minecraft-server.ts";
+import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
@@ -63,7 +63,7 @@ export async function runPanel(env: Record<string, string | undefined>, args = [
 }
 
 /** El panel compilado con un agente simulado propio. La contraseña es `demo`. */
-export async function startPanel(options: { server?: MinecraftServer; env?: Record<string, string> } = {}) {
+export async function startPanel(options: { server?: AnyServer; env?: Record<string, string> } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
   const socketPath = join(dir, "agent.sock");
   const server = options.server ?? new SimulatedServer({ seed: 1 });
@@ -78,7 +78,7 @@ export async function startPanel(options: { server?: MinecraftServer; env?: Reco
     url: panel.url,
     stopAgent,
     /** Vuelve a levantar el agente, con el mismo server o con otro. */
-    startAgent: async (next: MinecraftServer = server) => void (agent = await startAgent({ server: next, socketPath })),
+    startAgent: async (next: AnyServer = server) => void (agent = await startAgent({ server: next, socketPath })),
     close: async () => {
       await panel.close();
       await stopAgent();

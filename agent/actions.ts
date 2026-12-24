@@ -1,47 +1,62 @@
 import { ActionError } from "./action-error.ts";
-import { METRICS_RANGES, type MinecraftServer } from "./minecraft-server.ts";
+import { type AnyServer, METRICS_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
 import { flag, line, oneOf, params, playerName } from "./params.ts";
 import { isRiskyCommand } from "./risky-commands.ts";
 
-function action<P, R>(check: (value: unknown) => P, run: (server: MinecraftServer, params: P) => Promise<R>) {
-  return { check, handle: async (server: MinecraftServer, value: unknown) => run(server, check(value)) };
+type ParamsCheck<P> = (value: unknown) => P;
+
+/** Una acción que solo mira. */
+function reads<P, R>(check: ParamsCheck<P>, run: (server: ReadableServer, params: P) => Promise<R>) {
+  return { changes: false, check, handle: async (server: AnyServer, value: unknown) => run(server, check(value)) };
 }
 
-/** La lista cerrada: el agente no hace nada que no esté acá. */
-export const actions = {
-  "server.status": action(params({}), (server) => server.status()),
-  "server.start": action(params({}), (server) => server.start()),
-  "server.stop": action(params({}), (server) => server.stop()),
-  "server.restart": action(params({}), (server) => server.restart()),
+/** Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. */
+function changes<P, R>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<R>) {
+  return {
+    changes: true,
+    check,
+    handle: async (server: AnyServer, value: unknown) => {
+      if (server.readOnly) throw new ActionError("read_only", "El agente está en solo lectura: puede mirar el server, pero no cambiar nada.");
+      return run(server, check(value));
+    },
+  };
+}
 
-  "console.history": action(params({}), (server) => server.consoleHistory()),
-  "console.send": action(params({ command: line(256), confirmed: flag }), (server, { command, confirmed }) => {
+/** La lista cerrada: el agente no hace nada que no esté acá. Cada una declara si mira o cambia. */
+export const actions = {
+  "server.status": reads(params({}), (server) => server.status()),
+  "server.start": changes(params({}), (server) => server.start()),
+  "server.stop": changes(params({}), (server) => server.stop()),
+  "server.restart": changes(params({}), (server) => server.restart()),
+
+  "console.history": reads(params({}), (server) => server.consoleHistory()),
+  "console.send": changes(params({ command: line(256), confirmed: flag }), (server, { command, confirmed }) => {
     if (isRiskyCommand(command) && !confirmed) {
       throw new ActionError("needs_confirmation", "Este comando puede afectar a los que están jugando.");
     }
     return server.sendCommand(command);
   }),
 
-  "players.list": action(params({}), (server) => server.players()),
-  "players.kick": action(params({ name: playerName }), (server, { name }) => server.kick(name)),
-  "players.ban": action(params({ name: playerName, withIp: flag }), (server, { name, withIp = false }) => server.ban(name, { withIp })),
-  "players.unban": action(params({ name: playerName }), (server, { name }) => server.unban(name)),
+  "players.list": reads(params({}), (server) => server.players()),
+  "players.kick": changes(params({ name: playerName }), (server, { name }) => server.kick(name)),
+  "players.ban": changes(params({ name: playerName, withIp: flag }), (server, { name, withIp = false }) => server.ban(name, { withIp })),
+  "players.unban": changes(params({ name: playerName }), (server, { name }) => server.unban(name)),
 
-  "whitelist.get": action(params({}), (server) => server.whitelist()),
-  "whitelist.enable": action(params({ confirmed: flag }), async (server, { confirmed }) => {
+  "whitelist.get": reads(params({}), (server) => server.whitelist()),
+  "whitelist.enable": changes(params({ confirmed: flag }), async (server, { confirmed }) => {
     const { names } = await server.whitelist();
     if (names.length === 0 && !confirmed) {
       throw new ActionError("needs_confirmation", "La lista blanca está vacía: si la prendés así, no entra nadie.");
     }
     return server.setWhitelistEnabled(true);
   }),
-  "whitelist.disable": action(params({}), (server) => server.setWhitelistEnabled(false)),
-  "whitelist.add": action(params({ name: playerName }), (server, { name }) => server.addToWhitelist(name)),
-  "whitelist.remove": action(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name)),
+  "whitelist.disable": changes(params({}), (server) => server.setWhitelistEnabled(false)),
+  "whitelist.add": changes(params({ name: playerName }), (server, { name }) => server.addToWhitelist(name)),
+  "whitelist.remove": changes(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name)),
 
-  "activity.list": action(params({}), (server) => server.activity()),
+  "activity.list": reads(params({}), (server) => server.activity()),
 
-  "metrics.history": action(params({ range: oneOf(METRICS_RANGES) }), (server, { range }) => server.metricsHistory(range)),
+  "metrics.history": reads(params({ range: oneOf(METRICS_RANGES) }), (server, { range }) => server.metricsHistory(range)),
 };
 
 export type ActionName = keyof typeof actions;

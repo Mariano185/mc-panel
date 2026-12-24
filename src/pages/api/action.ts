@@ -5,6 +5,7 @@ import { AgentError, askAgent } from "../../lib/agent.ts";
 const HTTP_STATUS: Record<AgentError["code"], number> = {
   invalid_request: 400,
   invalid_params: 400,
+  read_only: 403,
   unknown_action: 404,
   not_found: 404,
   invalid_state: 409,
