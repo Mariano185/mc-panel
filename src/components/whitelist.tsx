@@ -1,10 +1,12 @@
 import { type FormEvent, useId, useRef, useState } from "react";
 import type { Player, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
-import { PLAYER_NAME_MAX_LENGTH } from "../../agent/params.ts";
+import { PLAYER_NAME_MAX_LENGTH, sameName } from "../../agent/params.ts";
 import { useAction } from "@/hooks/use-action";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
-import { addProblem, enableSummary, outsiders, outsidersWarning, removeConsequence, whyNoWhitelistChanges } from "@/lib/whitelist";
+import {
+  addProblem, enableSummary, lastNameWarning, outsiders, outsidersWarning, removeConsequence, whyNoWhitelistChanges,
+} from "@/lib/whitelist";
 import { BlockButton } from "./ui/block-button";
 import { ConfirmDialog, openerProps } from "./ui/confirm-dialog";
 import { WalkerFace } from "./walker-drawing";
@@ -30,7 +32,8 @@ export function WhitelistSection({ whitelist: { enabled, names }, players, statu
   const hydrated = useHydrated();
   const disabled = !hydrated || busy || blocked !== null;
   const opener = openerProps(disabled);
-  const playing = (name: string) => players.some((player) => player.status === "online" && player.name.toLowerCase() === name.toLowerCase());
+  const known = (name: string) => players.find((player) => sameName(player.name, name));
+  const lastName = lastNameWarning({ enabled, names });
   // Prendida, los que juegan sin figurar se quedan hasta que salen. Apagada, la confirmación avisa lo mismo antes de prenderla.
   const outside = outsiders(players, names);
   const changes = !status.readOnly;
@@ -83,7 +86,8 @@ export function WhitelistSection({ whitelist: { enabled, names }, players, statu
                   confirmLabel="Sacar"
                   onConfirm={() => void send("whitelist.remove", { name })}
                 >
-                  <p>{removeConsequence({ enabled, online: playing(name) })}</p>
+                  <p>{removeConsequence({ enabled, player: known(name) })}</p>
+                  {lastName && <p className="mt-2 font-semibold">{lastName}</p>}
                 </ConfirmDialog>
               )}
             </li>

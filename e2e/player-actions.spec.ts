@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { kickEveryone, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
+import { consoleTexts, recordActions } from "./helpers.ts";
 
 const row = (page: Page, name: string) =>
   page.getByRole("table", { name: "Jugadores" }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
@@ -12,9 +13,6 @@ const dialog = (page: Page) => page.getByRole("alertdialog");
 const reason = (page: Page) => dialog(page).getByRole("textbox", { name: "Motivo (opcional)" });
 const withIp = (page: Page) => dialog(page).getByRole("checkbox", { name: "Banear también la IP" });
 const walker = (page: Page, name: string) => page.getByRole("button", { name: `Hacer saltar a ${name}` });
-/** El texto de cada línea de la consola, sin la hora ni la marca. */
-const consoleTexts = (page: Page) =>
-  page.getByRole("region", { name: "Líneas del registro" }).getByRole("listitem").evaluateAll((items) => items.map((item) => item.lastElementChild!.textContent!));
 /** Las IPs inventadas de la demo. No pueden llegar al navegador por ningún lado. */
 const DEMO_ADDRESS = /203\.0\.113\.\d+/;
 
@@ -193,17 +191,7 @@ test("si mientras tanto alguien ya lo baneó, explica qué pasó", async ({ page
 });
 
 test("con el server apagado no se puede banear ni sacar un ban, y dice por qué", async ({ page, server }) => {
-  // Anota cada pedido de una acción en el momento en que sale, sin esperar respuesta.
-  await page.addInitScript(() => {
-    const original = window.fetch;
-    const sent: unknown[] = [];
-    Object.assign(window, { sentActions: sent });
-    window.fetch = (input, init) => {
-      if (String(input).includes("/api/action")) sent.push(init?.body);
-      return original(input, init);
-    };
-  });
-  const sentActions = () => page.evaluate(() => (window as unknown as { sentActions: unknown[] }).sentActions);
+  const sentActions = await recordActions(page);
   await kickEveryone(server);
   await server.stop();
   wait(server, 3);

@@ -4,6 +4,7 @@ import {
   type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type Whitelist,
 } from "./minecraft-server.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
+import { sameName } from "./params.ts";
 import { addActivity, addConsoleLine, addSample } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
@@ -267,9 +268,9 @@ export class SimulatedServer implements MinecraftServer {
     return { enabled: this.#whitelist.enabled, names: [...this.#whitelist.names] };
   }
 
-  /** Como en Minecraft, la lista no distingue mayúsculas. Devuelve el nombre como quedó escrito en ella. */
+  /** Cómo figura en la lista, sin que cuenten las mayúsculas. */
   #whitelisted(name: string): string | undefined {
-    return this.#whitelist.names.find((other) => other.toLowerCase() === name.toLowerCase());
+    return this.#whitelist.names.find((other) => sameName(other, name));
   }
 
   /** Como lo haría el agente con el server verdadero: escribe el comando en la consola. A los que están jugando no los echa. */

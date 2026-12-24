@@ -1,6 +1,6 @@
 import { parseCommand } from "./console-command.ts";
 import type { Player } from "./minecraft-server.ts";
-import { isPlayerName } from "./params.ts";
+import { isPlayerName, sameName } from "./params.ts";
 import type { SimulatedServer } from "./simulated-server.ts";
 
 const MINUTE = 60 * 1000;
@@ -58,7 +58,7 @@ const itemName = (id: string) => id.replace(/^minecraft:/, "").split("_").map((w
 const isAddress = (text: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(text);
 
 /** En Minecraft los nombres no distinguen mayúsculas. */
-const named = (players: Player[], name = "") => players.find((player) => player.name.toLowerCase() === name.toLowerCase());
+const named = (players: Player[], name = "") => players.find((player) => sameName(player.name, name));
 const online = async (server: SimulatedServer) => (await server.players()).filter((player) => player.status === "online");
 
 /** Los comandos que entiende el server simulado, con las mismas palabras que usa Minecraft para contestar. */
@@ -156,7 +156,7 @@ const ANSWERS: Record<string, Answer> = {
     if ((what !== "add" && what !== "remove") || !name) return false;
     // Sirve cualquier nombre válido, aunque nunca haya entrado. Si ya jugó, queda escrito como él.
     if (!isPlayerName(name)) return reply("That player does not exist");
-    const listed = names.find((other) => other.toLowerCase() === name.toLowerCase());
+    const listed = names.find((other) => sameName(other, name));
     if (what === "add") {
       if (listed) return reply("Player is already whitelisted");
       const added = named(await server.players(), name)?.name ?? name;

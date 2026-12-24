@@ -13,8 +13,12 @@ export function useAction(moment: string) {
   const [error, setError] = useState<string | null>(null);
   const busy = sentDuring === moment;
 
-  // Si lo que informa el agente cambió, el motivo de antes ya no vale.
-  useEffect(() => setError(null), [moment]);
+  // Si lo que informa el agente cambió, el pedido ya tuvo efecto y el motivo de antes ya no vale. Hay que olvidar
+  // el pedido: si no, cuando lo informado vuelve a ser lo de antes (lo deshicieron desde otro lado), parecería en curso.
+  useEffect(() => {
+    setSentDuring(null);
+    setError(null);
+  }, [moment]);
   useEffect(() => {
     if (!error) return;
     const timer = setTimeout(() => setError(null), ERROR_MS);

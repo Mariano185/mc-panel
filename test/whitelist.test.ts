@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Player } from "../agent/minecraft-server.ts";
-import { addProblem, enableSummary, outsiders, outsidersWarning, removeConsequence, whyNoWhitelistChanges } from "../src/lib/whitelist.ts";
+import {
+  addProblem, enableSummary, lastNameWarning, mayReturn, outsiders, outsidersWarning, removeConsequence, whyNoWhitelistChanges,
+} from "../src/lib/whitelist.ts";
 
 const player = (name: string, status: Player["status"]): Player => ({
   name, status, since: 0, ipKnown: false, ipBan: null, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0,
@@ -43,9 +45,31 @@ test("prenderla dice cuántos nombres tiene, y si está vacía avisa que no entr
 });
 
 test("sacar a alguien dice qué le pasa", () => {
-  assert.equal(removeConsequence({ enabled: true, online: true }), "Está jugando: no se lo echa, pero si sale no va a poder volver a entrar.");
-  assert.equal(removeConsequence({ enabled: true, online: false }), "No va a poder entrar mientras la lista blanca esté prendida.");
-  assert.equal(removeConsequence({ enabled: false, online: true }), "Mientras la lista blanca esté apagada, puede entrar igual.");
+  const [online, offline, banned] = [player("ElZorro", "online"), player("Cactus_7", "offline"), player("RompeTodo99", "banned")];
+  const ipBanned = { ...offline, ipBan: "other" as const };
+  assert.equal(removeConsequence({ enabled: true, player: online }), "Está jugando: no se lo echa, pero si sale no va a poder volver a entrar.");
+  for (const who of [offline, banned, undefined]) {
+    assert.equal(removeConsequence({ enabled: true, player: who }), "No va a poder entrar mientras la lista blanca esté prendida.", who?.name);
+  }
+  // Nunca jugó, o no tiene nada que le impida entrar.
+  for (const who of [online, offline, undefined]) {
+    assert.equal(removeConsequence({ enabled: false, player: who }), "Mientras la lista blanca esté apagada, puede entrar igual.", who?.name);
+  }
+  assert.equal(removeConsequence({ enabled: false, player: banned }), "Mientras la lista blanca esté apagada, esto no le cambia nada: igual no puede entrar, porque está baneado.");
+  assert.equal(removeConsequence({ enabled: false, player: ipBanned }), "Mientras la lista blanca esté apagada, esto no le cambia nada: igual no puede entrar, porque su IP está baneada.");
+});
+
+test("prendida, si se saca el último nombre avisa que no va a poder entrar nadie", () => {
+  assert.equal(lastNameWarning({ enabled: true, names: ["MateAmargo"] }), "Es el último nombre de la lista: si lo sacás, no va a poder entrar nadie.");
+  assert.equal(lastNameWarning({ enabled: true, names: ["MateAmargo", "Nuevo_22"] }), null);
+  assert.equal(lastNameWarning({ enabled: false, names: ["MateAmargo"] }), null);
+});
+
+test("al echar a alguien, puede volver a entrar si la lista blanca está apagada o si figura en ella", () => {
+  assert.equal(mayReturn(null, "ElZorro"), true);
+  assert.equal(mayReturn({ enabled: false, names: [] }, "ElZorro"), true);
+  assert.equal(mayReturn({ enabled: true, names: ["elzorro"] }, "ElZorro"), true);
+  assert.equal(mayReturn({ enabled: true, names: ["MateAmargo"] }, "ElZorro"), false);
 });
 
 test("la lista blanca se cambia por la consola del server: si no está prendido, dice por qué", () => {

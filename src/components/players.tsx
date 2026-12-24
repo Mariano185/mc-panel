@@ -102,7 +102,7 @@ function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { 
         </div>
         <PlayersTable players={players} view={view} now={now} onPick={pick} />
       </div>
-      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} now={now} />
+      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} whitelist={whitelist} now={now} />
       {/* Abajo de la tabla, y en el celular después del detalle. Si no se sabe cómo está, como con el server verdadero por ahora, no se muestra. */}
       {whitelist && (
         <div className="px-4 pb-8 max-lg:pt-6 md:px-8 lg:col-start-1">

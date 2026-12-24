@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { REASON_MAX_LENGTH, reasonProblem } from "../../agent/console-command.ts";
-import type { Player, ServerStatus } from "../../agent/minecraft-server.ts";
+import type { Player, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
 import { useAction } from "@/hooks/use-action";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { whyNoPlayerActions } from "@/lib/players";
+import { mayReturn } from "@/lib/whitelist";
 import { BlockButton } from "./ui/block-button";
 import { ConfirmDialog, openerProps } from "./ui/confirm-dialog";
 
@@ -12,7 +13,7 @@ import { ConfirmDialog, openerProps } from "./ui/confirm-dialog";
  * Echar, banear y sacar el ban. Echar y banear preguntan antes, porque molestan a alguien; sacar el ban, no.
  * Lo que se ve sale de lo que informa el agente, no de lo que se apretó.
  */
-export function PlayerActions({ player, status }: { player: Player; status: ServerStatus }) {
+export function PlayerActions({ player, status, whitelist }: { player: Player; status: ServerStatus; whitelist: Whitelist | null }) {
   const { name, ipBan } = player;
   const moment = `${name} ${player.status} ${player.since} ${ipBan} ${status.state}`;
   const { send, busy, error } = useAction(moment);
@@ -28,7 +29,12 @@ export function PlayerActions({ player, status }: { player: Player; status: Serv
     <div {...group} role="group" aria-label="Echar o banear" className="flex flex-col gap-3 outline-none">
       <div className="flex flex-wrap items-center gap-2.5">
         {player.status === "online" && (
-          <KickButton name={name} opener={opener} onKick={(reason) => send("players.kick", { name, reason })} />
+          <KickButton
+            name={name}
+            mayReturn={mayReturn(whitelist, name)}
+            opener={opener}
+            onKick={(reason) => send("players.kick", { name, reason })}
+          />
         )}
         {!banned && (
           <BanButton player={player} opener={opener} onBan={(reason, withIp) => send("players.ban", { name, reason, withIp })} />
@@ -48,7 +54,8 @@ export function PlayerActions({ player, status }: { player: Player; status: Serv
 
 type Opener = ReturnType<typeof openerProps>;
 
-function KickButton({ name, opener, onKick }: { name: string; opener: Opener; onKick: (reason: string) => void }) {
+/** `mayReturn`: si después puede volver a entrar. Con la lista blanca prendida, si no figura, no puede. */
+function KickButton({ name, mayReturn, opener, onKick }: { name: string; mayReturn: boolean; opener: Opener; onKick: (reason: string) => void }) {
   const reason = useReason();
   return (
     <ConfirmDialog
@@ -59,7 +66,7 @@ function KickButton({ name, opener, onKick }: { name: string; opener: Opener; on
       onConfirm={() => reason.check() && void onKick(reason.text)}
       fields={<ReasonField {...reason} hint="Lo ve en su pantalla al salir." />}
     >
-      <p>Sale del server, pero puede volver a entrar cuando quiera.</p>
+      <p>{mayReturn ? "Sale del server, pero puede volver a entrar cuando quiera." : "Sale del server y no va a poder volver a entrar: no está en la lista blanca."}</p>
     </ConfirmDialog>
   );
 }

@@ -72,7 +72,7 @@ export function followAgent(send: (event: LiveEvent) => void): () => void {
 
 /**
  * Junta las respuestas hasta tener la foto y guarda los avisos que llegan mientras tanto.
- * Cada cambio de estado o de jugadores se avisa completo, así que repetirlos en orden
+ * Cada cambio de estado, de jugadores o de la lista blanca se avisa completo, así que repetirlos en orden
  * después de la foto siempre termina en lo último. Lo que se va sumando se filtra.
  */
 function startWithSnapshot(send: (event: LiveEvent) => void) {
