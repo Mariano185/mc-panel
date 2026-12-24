@@ -104,3 +104,15 @@ test("el panel sigue lo que se le hace al server por fuera", async ({ page, pane
   await expect(title(page)).toHaveText("Con problemas");
   await expect(landscape(page)).toContainText("El apagado no terminó y el sistema lo cortó. Puede faltar lo último que se jugó.");
 });
+
+test("en solo lectura la consola no deja mandar comandos, y dice por qué", async ({ page, panel, logIn }) => {
+  await watchRealServer(panel);
+  await logIn();
+  await page.goto("/consola");
+  const form = page.getByRole("form", { name: "Mandar un comando" });
+  const field = form.getByRole("textbox", { name: "Comando" });
+  await expect(field).toHaveAccessibleDescription("Solo lectura: desde acá podés mirar la consola, pero no mandar comandos.");
+  await expect(field).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Mandar" })).toBeDisabled();
+  for (const button of await page.getByRole("group", { name: "Comandos comunes" }).getByRole("button").all()) await expect(button).toBeDisabled();
+});

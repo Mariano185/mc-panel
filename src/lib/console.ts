@@ -1,4 +1,4 @@
-import type { ConsoleLine, ConsoleLineKind } from "../../agent/minecraft-server.ts";
+import type { ConsoleLine, ConsoleLineKind, ServerState, ServerStatus } from "../../agent/minecraft-server.ts";
 
 /** Qué se puede mostrar. "Todo" deja afuera lo de RCON, que tiene su propio interruptor. */
 export const CONSOLE_FILTERS = {
@@ -55,4 +55,19 @@ export function emptyMessage(lines: ConsoleLine[], view: ConsoleView): string {
     return searching ? "Hay líneas que coinciden, pero este filtro las oculta." : "No hay líneas de este tipo entre las cargadas.";
   }
   return searching ? `Solo coinciden líneas de RCON, ${WHERE_RCON}` : `Solo hay líneas de RCON, ${WHERE_RCON}`;
+}
+
+/** Por qué el server no recibe comandos en cada estado. Prendido, sí. */
+const NOT_RUNNING: Record<Exclude<ServerState, "running">, string> = {
+  stopped: "El server está apagado. Prendelo desde el Inicio para mandar comandos.",
+  starting: "El server todavía está prendiendo. Cuando termine, vas a poder mandar comandos.",
+  stopping: "El server está guardando el mundo: ahora no recibe comandos.",
+  problem: "El server tiene problemas y no está prendido: ahora no recibe comandos.",
+};
+
+/** Por qué no se pueden mandar comandos ahora, o null si se puede. Sin estado todavía, tampoco. */
+export function whyNoCommands(status: Pick<ServerStatus, "state" | "readOnly"> | null): string | null {
+  if (!status) return "Esperando al agente…";
+  if (status.readOnly) return "Solo lectura: desde acá podés mirar la consola, pero no mandar comandos.";
+  return status.state === "running" ? null : NOT_RUNNING[status.state];
 }

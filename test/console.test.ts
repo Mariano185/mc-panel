@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ConsoleLine } from "../agent/minecraft-server.ts";
-import { type ConsoleView, emptyMessage, visibleLines } from "../src/lib/console.ts";
+import type { ConsoleLine, ServerState } from "../agent/minecraft-server.ts";
+import { type ConsoleView, emptyMessage, visibleLines, whyNoCommands } from "../src/lib/console.ts";
 
 const LINES: ConsoleLine[] = [
   { id: 1, at: 1, kind: "info", text: 'Done (5.932s)! For help, type "help"' },
@@ -59,4 +59,18 @@ test("si no se ve ninguna línea, dice exactamente por qué", () => {
   assert.equal(empty(rconOnly, {}), "Solo hay líneas de RCON, que se ven en Todo con el interruptor prendido.");
   // El texto no repite lo buscado: así un lector de pantalla no lo vuelve a anunciar con cada tecla.
   assert.equal(empty(LINES, { search: "xyzz" }), empty(LINES, { search: "xyzzy" }));
+});
+
+test("dice por qué no se pueden mandar comandos, y solo con el server prendido se puede", () => {
+  const status = (state: ServerState, readOnly = false) => ({ state, readOnly });
+  assert.equal(whyNoCommands(status("running")), null);
+  assert.equal(whyNoCommands(status("stopped")), "El server está apagado. Prendelo desde el Inicio para mandar comandos.");
+  assert.equal(whyNoCommands(status("starting")), "El server todavía está prendiendo. Cuando termine, vas a poder mandar comandos.");
+  assert.equal(whyNoCommands(status("stopping")), "El server está guardando el mundo: ahora no recibe comandos.");
+  assert.equal(whyNoCommands(status("problem")), "El server tiene problemas y no está prendido: ahora no recibe comandos.");
+  // Solo lectura gana: aunque esté prendido, desde acá no se cambia nada.
+  for (const state of ["running", "stopped"] as const) {
+    assert.equal(whyNoCommands(status(state, true)), "Solo lectura: desde acá podés mirar la consola, pero no mandar comandos.");
+  }
+  assert.equal(whyNoCommands(null), "Esperando al agente…");
 });

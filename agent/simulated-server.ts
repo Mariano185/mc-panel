@@ -1,9 +1,10 @@
 import { ActionError } from "./action-error.ts";
 import {
   type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type MetricsRange, type MetricsSample, type MinecraftServer,
-  type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type Whitelist,
+  type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type Whitelist,
 } from "./minecraft-server.ts";
 import { addActivity, addConsoleLine, addSample } from "./recent.ts";
+import { answerCommand } from "./simulated-commands.ts";
 import {
   CHAT, inventedActivity, inventedConsole, inventedHistory, inventedLastHour, inventedPlayers, inventedSample, LAG_WARNING, RCON_EVERY_SECONDS,
   RCON_QUERY, seededRandom,
@@ -107,12 +108,12 @@ export class SimulatedServer implements MinecraftServer {
     this.#boot();
   }
 
-  async stop() {
-    this.#requestShutdown(false);
+  async stop(from?: TypedCommand) {
+    this.#requestShutdown(false, from);
   }
 
-  async restart() {
-    this.#requestShutdown(true);
+  async restart(from?: TypedCommand) {
+    this.#requestShutdown(true, from);
   }
 
   /** Hace entrar a un jugador conocido, sin esperar a que se le ocurra solo. */
@@ -158,27 +159,7 @@ export class SimulatedServer implements MinecraftServer {
   async sendCommand(command: string) {
     this.#requireRunning();
     this.#print("command", command);
-    const [name = "", ...rest] = command.replace(/^\//, "").split(" ");
-    switch (name.toLowerCase()) {
-      case "list": {
-        const names = this.#online().map((player) => player.name);
-        return this.#print("info", `There are ${names.length} of a max of ${MAX_PLAYERS} players online: ${names.join(", ")}`);
-      }
-      case "tps":
-        return this.#print("info", "TPS from last 1m, 5m, 15m: 19.9, 19.9, 20.0");
-      case "say":
-        return this.#print("info", `[Server] ${rest.join(" ")}`);
-      case "save-all":
-        return this.#print("info", "Saved the game");
-      case "stop":
-        return this.stop();
-      case "restart":
-        return this.restart();
-      case "simular":
-        return this.#simulate(rest.join(" "));
-      default:
-        return this.#print("info", "Unknown or incomplete command (este server es simulado)");
-    }
+    await answerCommand(command, { server: this, reply: (text) => this.#print("info", text) });
   }
 
   async players() {
@@ -232,22 +213,6 @@ export class SimulatedServer implements MinecraftServer {
   subscribe(listener: (event: ServerEvent) => void): () => void {
     this.#listeners.add(listener);
     return () => void this.#listeners.delete(listener);
-  }
-
-  /** Comandos que solo existen en la demo, para ver cómo muestra el panel lo que sale mal. */
-  #simulate(what: string) {
-    switch (what) {
-      case "caida":
-        return this.crash();
-      case "arranque fallido":
-        this.failNextStart();
-        return this.crash();
-      case "apagado trabado":
-        this.hangNextStop();
-        return this.#print("info", "El próximo apagado no va a terminar.");
-      default:
-        return this.#print("info", "Se puede simular: caida, arranque fallido, apagado trabado");
-    }
   }
 
   #emit(event: ServerEvent) {
@@ -310,9 +275,10 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   /** Con gente jugando avisa y espera; si no hay nadie, apaga en el momento. */
-  #requestShutdown(restart: boolean) {
+  #requestShutdown(restart: boolean, from?: TypedCommand) {
     this.#rejectDuringNotice();
     if (this.#problem !== "stop_stuck") this.#requireRunning();
+    if (from) this.#print("command", from.command);
     if (this.#online().length === 0) return this.#saveAndStop(restart);
     this.#print("info", `[Server] El server se ${restart ? "reinicia" : "apaga"} en ${SHUTDOWN_NOTICE_SECONDS} segundos.`);
     this.#pendingShutdown = { at: this.#now + SHUTDOWN_NOTICE_SECONDS * SECOND, restart };

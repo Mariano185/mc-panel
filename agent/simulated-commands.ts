@@ -1,0 +1,150 @@
+import { parseCommand } from "./console-command.ts";
+import type { Player } from "./minecraft-server.ts";
+import type { SimulatedServer } from "./simulated-server.ts";
+
+const MINUTE = 60 * 1000;
+
+/** Lo que tiene a mano un comando: el server simulado y cómo contestar en la consola. */
+export interface CommandContext {
+  server: SimulatedServer;
+  reply: (text: string) => void;
+}
+
+/** Lo que se escribió después del nombre del comando. */
+interface Input {
+  words: string[];
+  /** Desde la palabra `index` hasta el final, con sus espacios: el mensaje de `say` o el motivo de un ban. */
+  from: (index: number) => string;
+}
+
+/** Contesta y hace lo que pide el comando. `false` si no lo entiende o le falta algo. */
+type Answer = (input: Input, context: CommandContext) => Promise<boolean | void> | boolean | void;
+
+const TIMES: Record<string, number> = { day: 1000, noon: 6000, night: 13000, midnight: 18000 };
+const WEATHER: Record<string, string> = { clear: "clear", rain: "rain", thunder: "rain & thunder" };
+const GAME_MODES: Record<string, string> = { survival: "Survival Mode", creative: "Creative Mode", adventure: "Adventure Mode", spectator: "Spectator Mode" };
+
+/** Lo que dice una tabla para una palabra escrita. Sin lo heredado: "constructor" no es un modo de juego. */
+const lookUp = <T>(table: Record<string, T>, word = ""): T | undefined => (Object.hasOwn(table, word) ? table[word] : undefined);
+
+/** Cómo muestra Minecraft un objeto: `minecraft:oak_log` es "Oak Log". */
+const itemName = (id: string) => id.replace(/^minecraft:/, "").split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
+/** En Minecraft los nombres no distinguen mayúsculas. */
+const named = (players: Player[], name = "") => players.find((player) => player.name.toLowerCase() === name.toLowerCase());
+const online = async (server: SimulatedServer) => (await server.players()).filter((player) => player.status === "online");
+
+/** Los comandos que entiende el server simulado, con las mismas palabras que usa Minecraft para contestar. */
+const ANSWERS: Record<string, Answer> = {
+  list: async (_, { server, reply }) => {
+    const [{ maxPlayers }, players] = await Promise.all([server.status(), online(server)]);
+    reply(`There are ${players.length} of a max of ${maxPlayers} players online: ${players.map(({ name }) => name).join(", ")}`);
+  },
+  tps: async (_, { server, reply }) => {
+    const [{ now }, samples] = await Promise.all([server.status(), server.metricsHistory("1h")]);
+    const average = (minutes: number) => {
+      const recent = samples.filter(({ at, tps }) => at > now - minutes * MINUTE && tps !== null).map(({ tps }) => tps!);
+      return recent.length === 0 ? 20 : recent.reduce((sum, tps) => sum + tps, 0) / recent.length;
+    };
+    reply(`TPS from last 1m, 5m, 15m: ${[1, 5, 15].map((minutes) => average(minutes).toFixed(1)).join(", ")}`);
+  },
+  say: ({ words, from }, { reply }) => words.length > 0 && reply(`[Server] ${from(0)}`),
+  "save-all": (_, { reply }) => {
+    reply("Saving the game (this may take a moment!)");
+    reply("Saved the game");
+  },
+  time: ({ words: [what, value = ""] }, { reply }) => {
+    const time = what === "set" ? (lookUp(TIMES, value) ?? (/^\d+$/.test(value) ? Number(value) : undefined)) : undefined;
+    return time !== undefined && reply(`Set the time to ${time}`);
+  },
+  weather: ({ words: [kind] }, { reply }) => {
+    const weather = lookUp(WEATHER, kind);
+    return weather !== undefined && reply(`Set the weather to ${weather}`);
+  },
+  gamemode: async ({ words: [mode, target] }, { server, reply }) => {
+    const modeName = lookUp(GAME_MODES, mode);
+    if (!modeName || !target) return false;
+    const players = await online(server);
+    const targets = target === "@a" ? players : [named(players, target)].filter((player) => player !== undefined);
+    if (targets.length === 0) return reply("No player was found");
+    for (const { name } of targets) reply(`Set ${name}'s game mode to ${modeName}`);
+  },
+  give: async ({ words: [target, item, amount = "1"] }, { server, reply }) => {
+    const count = Number(amount);
+    if (!item || !Number.isInteger(count) || count < 1) return false;
+    const player = named(await online(server), target);
+    reply(player ? `Gave ${count} [${itemName(item)}] to ${player.name}` : "No player was found");
+  },
+  kick: async ({ words, from }, { server, reply }) => {
+    if (words.length === 0) return false;
+    const player = named(await online(server), words[0]);
+    if (!player) return reply("No player was found");
+    reply(`Kicked ${player.name}: ${words.length > 1 ? from(1) : "Kicked by an operator"}`);
+    await server.kick(player.name);
+  },
+  ban: async ({ words, from }, { server, reply }) => {
+    if (words.length === 0) return false;
+    const player = named(await server.players(), words[0]);
+    if (!player) return reply("That player does not exist");
+    if (player.status === "banned") return reply("Nothing changed. The player is already banned");
+    reply(`Banned ${player.name}: ${words.length > 1 ? from(1) : "Banned by an operator"}`);
+    await server.ban(player.name, { withIp: false });
+  },
+  pardon: async ({ words: [name] }, { server, reply }) => {
+    if (!name) return false;
+    const player = named(await server.players(), name);
+    if (!player) return reply("That player does not exist");
+    if (player.status !== "banned") return reply("Nothing changed. The player isn't banned");
+    reply(`Unbanned ${player.name}`);
+    await server.unban(player.name);
+  },
+  whitelist: async ({ words: [what, name] }, { server, reply }) => {
+    if (what === "on" || what === "off") {
+      await server.setWhitelistEnabled(what === "on");
+      return reply(`Whitelist is now turned ${what}`);
+    }
+    const { names } = await server.whitelist();
+    if (what === "list") return reply(names.length === 0 ? "There are no whitelisted players" : `There are ${names.length} whitelisted player(s): ${names.join(", ")}`);
+    if ((what !== "add" && what !== "remove") || !name) return false;
+    const player = named(await server.players(), name);
+    if (!player) return reply("That player does not exist");
+    const listed = names.includes(player.name);
+    if (what === "add") {
+      if (listed) return reply("Player is already whitelisted");
+      await server.addToWhitelist(player.name);
+      return reply(`Added ${player.name} to the whitelist`);
+    }
+    if (!listed) return reply("Player is not whitelisted");
+    await server.removeFromWhitelist(player.name);
+    reply(`Removed ${player.name} from the whitelist`);
+  },
+  help: (_, { reply }) => reply(`Este server es simulado. Entiende: ${new Intl.ListFormat("es").format(Object.keys(ANSWERS))}.`),
+  /** Solo existe en la demo, para ver cómo muestra el panel lo que sale mal. */
+  simular: ({ from }, { server, reply }) => {
+    switch (from(0)) {
+      case "caida":
+        return server.crash();
+      case "arranque fallido":
+        server.failNextStart();
+        return server.crash();
+      case "apagado trabado":
+        server.hangNextStop();
+        return reply("El próximo apagado no va a terminar.");
+      default:
+        return reply("Se puede simular: caida, arranque fallido, apagado trabado");
+    }
+  },
+};
+
+/** Lo que contesta el server simulado a un comando escrito en su consola. Lo que no entiende lo dice como Minecraft. */
+export async function answerCommand(command: string, context: CommandContext): Promise<void> {
+  const { name, rest } = parseCommand(command);
+  const words = rest === "" ? [] : rest.split(/\s+/);
+  const from = (index: number) => rest.replace(new RegExp(`^(?:\\S+\\s+){${index}}`), "");
+  const answer = lookUp(ANSWERS, name);
+  if (answer && (await answer({ words, from }, context)) !== false) return;
+  // Como Minecraft, de lo largo muestra solo el final.
+  const shown = command.length > 10 ? `...${command.slice(-10)}` : command;
+  context.reply("Unknown or incomplete command. See below for error");
+  context.reply(`${shown}<--[HERE]`);
+}

@@ -23,14 +23,6 @@ function invalid(message: string): never {
   throw new ActionError("invalid_params", message);
 }
 
-/** Una sola línea de texto: sin saltos ni caracteres de control que la consola pueda interpretar. */
-export const line = (maxLength: number): Check<string> => (value, name) => {
-  if (typeof value !== "string" || value.trim() === "") return invalid(`Falta completar "${name}".`);
-  if (value.length > maxLength) return invalid(`"${name}" es demasiado largo.`);
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) return invalid(`"${name}" tiene que ser una sola línea.`);
-  return value.trim();
-};
-
 export const flag: Check<boolean | undefined> = (value, name) =>
   value === undefined || typeof value === "boolean" ? value : invalid(`"${name}" tiene que ser sí o no.`);
 

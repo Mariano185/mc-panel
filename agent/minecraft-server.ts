@@ -35,9 +35,9 @@ export interface MinecraftServer extends ReadableServer {
    * Guarda el mundo y apaga. Si hay alguien jugando, antes avisa en el chat y espera
    * SHUTDOWN_NOTICE_SECONDS. La promesa termina enseguida: cómo sigue lo cuenta el estado.
    */
-  stop(): Promise<void>;
+  stop(from?: TypedCommand): Promise<void>;
   /** Igual que apagar, y después vuelve a prender. */
-  restart(): Promise<void>;
+  restart(from?: TypedCommand): Promise<void>;
 
   sendCommand(command: string): Promise<void>;
 
@@ -51,6 +51,11 @@ export interface MinecraftServer extends ReadableServer {
 }
 
 export type AnyServer = MinecraftServer | ReadOnlyServer;
+
+/** Si se apaga o reinicia porque lo escribieron en la consola: lo escrito se muestra antes del aviso, como cualquier comando. */
+export interface TypedCommand {
+  command: string;
+}
 
 /** Lo que tienen los que juegan para terminar lo que estén haciendo. No se cancela. */
 export const SHUTDOWN_NOTICE_SECONDS = 10;
