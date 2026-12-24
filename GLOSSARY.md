@@ -44,8 +44,12 @@ _Evitar_: terminal, shell
 Lo que el server va dejando escrito sobre lo que pasa.
 _Evitar_: log, consola
 
+**Espera**:
+Los 10 segundos que tienen los que juegan, desde el aviso en el chat hasta que el server empieza a guardar. No se cancela.
+_Evitar_: cuenta regresiva, demora
+
 **Guardando**:
-El tramo entre que se pide apagar el server y que queda apagado, mientras guarda el mundo.
+El tramo entre que el server empieza a apagarse y que queda apagado, mientras guarda el mundo.
 _Evitar_: apagando, deteniendo
 
 **Con problemas**:

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { startAgent } from "./agent.ts";
+import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 
 // Todos los tests hablan con el agente por su socket, igual que el panel.
@@ -93,7 +94,7 @@ const stateOf = async (socketPath: string) => (await ask(socketPath, "server.sta
 /** Un agente con un server prendido en el que no juega nadie: apaga en el momento. */
 async function emptyAgent(t: TestContext) {
   const agent = await agentWith(t);
-  for (const { name, status } of await agent.server.players()) if (status === "online") await agent.server.kick(name);
+  await kickEveryone(agent.server);
   return agent;
 }
 
@@ -155,6 +156,10 @@ test("durante la espera no se acepta otro pedido, y la hora no se corre", async 
     const { error } = await ask(socketPath, action);
     assert.deepEqual([error.code, error.message], ["invalid_state", "El server ya está por apagarse."], action);
   }
+  const other = await agentWith(t);
+  await ask(other.socketPath, "server.restart");
+  assert.equal((await ask(other.socketPath, "server.stop")).error.message, "El server ya está por reiniciarse.");
+
   assert.deepEqual((await statusOf(socketPath)).shutdown, shutdown);
   wait(server, 6);
   assert.equal(await stateOf(socketPath), "stopping");
@@ -179,14 +184,18 @@ test("apagar desde la consola avisa y espera igual", async (t) => {
   }
 });
 
-test("si se cae durante la espera, el apagado pendiente se olvida", async (t) => {
-  const { server, socketPath } = await agentWith(t);
-  await ask(socketPath, "server.stop");
-  wait(server, 3);
-  server.crash();
-  assert.equal((await statusOf(socketPath)).shutdown, null);
-  wait(server, 20);
-  assert.equal(await stateOf(socketPath), "running");
+test("si se cae durante la espera, igual termina como se pidió", async (t) => {
+  for (const [action, state] of [["server.stop", "stopped"], ["server.restart", "running"]] as const) {
+    const { server, socketPath } = await agentWith(t);
+    await ask(socketPath, action);
+    wait(server, 3);
+    server.crash();
+    assert.equal((await statusOf(socketPath)).shutdown, null);
+    wait(server, 20);
+    assert.equal(await stateOf(socketPath), state);
+    const kinds = (await ask(socketPath, "activity.list")).data.map((item: any) => item.kind);
+    assert.equal(kinds[kinds.indexOf("crashed") + 1], state === "running" ? "started" : "stopped");
+  }
 });
 
 test("el motivo de un rechazo se entiende", async (t) => {
@@ -194,7 +203,7 @@ test("el motivo de un rechazo se entiende", async (t) => {
   const reason = async (action: string) => (await ask(socketPath, action)).error.message;
   assert.equal(await reason("server.start"), "El server ya está prendido.");
   await ask(socketPath, "server.stop");
-  assert.equal(await reason("server.stop"), "El server ya se está apagando.");
+  assert.equal(await reason("server.stop"), "El server está guardando el mundo.");
   wait(server, 3);
   assert.equal(await reason("server.restart"), "El server está apagado.");
   await ask(socketPath, "server.start");
@@ -215,6 +224,7 @@ test("una caída se distingue de un apagado, y el server vuelve solo", async (t)
   assert.equal(back.state, "running");
   assert.equal(back.crashedAt, fallen.since);
 
+  await kickEveryone(server);
   await ask(socketPath, "server.restart");
   assert.equal((await statusOf(socketPath)).crashedAt, null);
 });

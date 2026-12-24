@@ -9,10 +9,12 @@ const ERROR_MS = 10_000;
  * hay que esperar a que cambie, y así un segundo clic no lo manda de nuevo.
  */
 export function useAction(moment: string) {
-  const [sentAt, setSentAt] = useState<string | null>(null);
+  const [sentDuring, setSentDuring] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const busy = sentAt === moment;
+  const busy = sentDuring === moment;
 
+  // Si lo que informa el agente cambió, el motivo de antes ya no vale.
+  useEffect(() => setError(null), [moment]);
   useEffect(() => {
     if (!error) return;
     const timer = setTimeout(() => setError(null), ERROR_MS);
@@ -21,12 +23,12 @@ export function useAction(moment: string) {
 
   const send = async <A extends ActionName>(action: A, params: ActionParams<A>) => {
     if (busy) return;
-    setSentAt(moment);
+    setSentDuring(moment);
     setError(null);
     try {
       await sendAction(action, params);
     } catch (reason) {
-      setSentAt(null);
+      setSentDuring(null);
       setError((reason as Error).message);
     }
   };

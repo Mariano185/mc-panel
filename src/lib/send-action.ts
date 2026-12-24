@@ -10,7 +10,7 @@ export async function sendAction<A extends ActionName>(action: A, params: Action
     body: JSON.stringify({ action, params }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => {
-    throw new Error("No se pudo hablar con el panel. Fijate si estás conectado.");
+    throw new Error("No se pudo hablar con el panel. Fijate si tenés red.");
   });
   if (response.ok) return;
   const { error } = await response.json().catch(() => ({}));

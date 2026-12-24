@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { SHUTDOWN_NOTICE_SECONDS, type ServerStatus } from "../../agent/minecraft-server.ts";
 import { useAction } from "@/hooks/use-action";
+import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { BlockButton } from "./ui/block-button";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 
@@ -23,15 +24,17 @@ function consequence(players: number, verb: "apaga" | "reinicia") {
 /** Prender, apagar y reiniciar. Lo que se ve sale de lo que informa el agente, no de lo que se apretó. */
 export function PowerControls({ status }: { status: ServerStatus }) {
   const { state, since, shutdown, playersOnline } = status;
-  const { send, busy, error } = useAction(`${state} ${since} ${shutdown?.at}`);
-  // Con `disabled` el botón perdería el foco: queda enfocable, pero no hace nada.
-  const waiting = { "aria-disabled": busy, onClick: (event: { preventDefault: () => void }) => busy && event.preventDefault() };
+  const moment = `${state} ${since} ${shutdown?.at}`;
+  const { send, busy, error } = useAction(moment);
+  const group = useKeptFocus<HTMLDivElement>(moment);
+  // Con `disabled` el botón perdería el foco: queda enfocable, pero no abre nada.
+  const opener = { "aria-disabled": busy, onClick: (event: { preventDefault: () => void }) => busy && event.preventDefault() };
   const buttons: Record<PowerAction, ReactElement> = {
-    start: <BlockButton key="start" {...waiting} onClick={() => send("server.start", {})}>Prender</BlockButton>,
+    start: <BlockButton key="start" aria-disabled={busy} onClick={() => send("server.start", {})}>Prender</BlockButton>,
     restart: (
       <ConfirmDialog
         key="restart"
-        trigger={<BlockButton variant="neutral" {...waiting}>Reiniciar</BlockButton>}
+        trigger={<BlockButton variant="neutral" {...opener}>Reiniciar</BlockButton>}
         title="¿Reiniciar el server?"
         confirmLabel="Reiniciar"
         onConfirm={() => send("server.restart", {})}
@@ -43,7 +46,7 @@ export function PowerControls({ status }: { status: ServerStatus }) {
     stop: (
       <ConfirmDialog
         key="stop"
-        trigger={<BlockButton variant="destructive" {...waiting}>Apagar</BlockButton>}
+        trigger={<BlockButton variant="destructive" {...opener}>Apagar</BlockButton>}
         title="¿Apagar el server?"
         confirmLabel="Apagar"
         onConfirm={() => send("server.stop", {})}
@@ -54,11 +57,9 @@ export function PowerControls({ status }: { status: ServerStatus }) {
     ),
   };
   return (
-    <div role="group" aria-label="Prender y apagar" className="flex max-w-sm flex-col gap-3 md:items-end">
+    <div {...group} role="group" aria-label="Prender y apagar" className="flex outline-none max-w-sm flex-col gap-3 md:items-end">
       <div className="flex flex-wrap gap-2.5">{available(status).map((action) => buttons[action])}</div>
       <p role="alert" className={error ? "bg-destructive text-destructive-foreground rounded-sm px-4 py-2 font-medium" : undefined}>{error}</p>
-      {/* La cuenta regresiva está a la vista; leída en voz alta, alcanza con decirlo una vez. */}
-      <p role="status" className="sr-only">{shutdown && `Ya se avisó en el chat: el server se ${shutdown.restart ? "reinicia" : "apaga"} en ${SHUTDOWN_NOTICE_SECONDS} segundos.`}</p>
     </div>
   );
 }

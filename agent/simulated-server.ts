@@ -20,7 +20,7 @@ const METRICS_EVERY = 2 * SECOND;
 const REASONS: Record<ServerState, string> = {
   running: "El server ya está prendido.",
   starting: "El server todavía está prendiendo.",
-  stopping: "El server ya se está apagando.",
+  stopping: "El server está guardando el mundo.",
   stopped: "El server está apagado.",
   problem: "El server tiene problemas y no está prendido.",
 };
@@ -37,7 +37,7 @@ export class SimulatedServer implements MinecraftServer {
   #restarting = false;
   #problem: ServerProblem | null = null;
   #crashedAt: number | null = null;
-  #shutdown: ServerStatus["shutdown"] = null;
+  #pendingShutdown: ServerStatus["shutdown"] = null;
   #nextStartFails = false;
   #nextStopHangs = false;
   #players: Player[];
@@ -62,7 +62,7 @@ export class SimulatedServer implements MinecraftServer {
   tick() {
     this.#now += SECOND;
     if (this.#countdown > 0 && --this.#countdown === 0) this.#finishTransition();
-    if (this.#shutdown && this.#now >= this.#shutdown.at) this.#shutDown(this.#shutdown.restart);
+    if (this.#pendingShutdown && this.#now >= this.#pendingShutdown.at) this.#saveAndStop(this.#pendingShutdown.restart);
     if (this.#state === "running") this.#live();
   }
 
@@ -77,7 +77,7 @@ export class SimulatedServer implements MinecraftServer {
       since: this.#since,
       problem: this.#problem,
       crashedAt: this.#crashedAt,
-      shutdown: this.#shutdown,
+      shutdown: this.#pendingShutdown,
       version: "Paper 26.4",
       playersOnline: this.#online().length,
       maxPlayers: MAX_PLAYERS,
@@ -115,14 +115,18 @@ export class SimulatedServer implements MinecraftServer {
     this.#print("chat", message, name);
   }
 
-  /** Se corta de golpe, sin guardar ni avisar. Igual que el verdadero, vuelve a prender solo. */
+  /** Se corta de golpe, sin guardar ni avisar. Igual que el verdadero, vuelve a prender solo, salvo que ya se hubiera pedido apagarlo. */
   crash() {
     this.#requireRunning();
-    this.#shutdown = null;
-    this.#crashedAt = this.#now;
-    this.#boot();
-    for (const player of this.#online()) this.#update(player, { status: "offline", since: this.#now });
+    const staysOff = this.#pendingShutdown?.restart === false;
+    this.#pendingShutdown = null;
     this.#record("crashed");
+    if (staysOff) this.#enter("stopped");
+    else {
+      this.#crashedAt = this.#now;
+      this.#boot();
+    }
+    for (const player of this.#online()) this.#update(player, { status: "offline", since: this.#now });
   }
 
   failNextStart() {
@@ -294,14 +298,14 @@ export class SimulatedServer implements MinecraftServer {
   #requestShutdown(restart: boolean) {
     this.#rejectDuringNotice();
     if (this.#problem !== "stop_stuck") this.#requireRunning();
-    if (this.#online().length === 0) return this.#shutDown(restart);
+    if (this.#online().length === 0) return this.#saveAndStop(restart);
     this.#print("info", `[Server] El server se ${restart ? "reinicia" : "apaga"} en ${SHUTDOWN_NOTICE_SECONDS} segundos.`);
-    this.#shutdown = { at: this.#now + SHUTDOWN_NOTICE_SECONDS * SECOND, restart };
+    this.#pendingShutdown = { at: this.#now + SHUTDOWN_NOTICE_SECONDS * SECOND, restart };
     this.#emit({ type: "status", status: this.#status() });
   }
 
-  #shutDown(restart: boolean) {
-    this.#shutdown = null;
+  #saveAndStop(restart: boolean) {
+    this.#pendingShutdown = null;
     this.#restarting = restart;
     this.#crashedAt = null;
     this.#print("info", "Stopping the server");
@@ -311,7 +315,8 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   #rejectDuringNotice() {
-    if (this.#shutdown) throw new ActionError("invalid_state", "El server ya está por apagarse.");
+    if (!this.#pendingShutdown) return;
+    throw new ActionError("invalid_state", `El server ya está por ${this.#pendingShutdown.restart ? "reiniciarse" : "apagarse"}.`);
   }
 
   #boot() {

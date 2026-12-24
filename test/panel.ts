@@ -18,6 +18,11 @@ export async function stopServer(server: SimulatedServer) {
   wait(server, SHUTDOWN_NOTICE_SECONDS);
 }
 
+/** Deja el server sin nadie jugando. */
+export async function kickEveryone(server: SimulatedServer) {
+  for (const { name, status } of await server.players()) if (status === "online") await server.kick(name);
+}
+
 const START_TIMEOUT_MS = 15_000;
 
 /** Corre el panel compilado, o la demo, hasta que escucha o hasta que termina sin haber arrancado. */

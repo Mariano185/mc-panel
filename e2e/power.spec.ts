@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { wait } from "../test/panel.ts";
+import { kickEveryone, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -38,7 +38,7 @@ test("el ciclo completo: apagar, prender y reiniciar", async ({ page, server }, 
   wait(server, 6);
   await shows("Prendido", ["Reiniciar", "Apagar"]);
 
-  for (const { name, status } of await server.players()) if (status === "online") await server.kick(name);
+  await kickEveryone(server);
   await button(page, "Reiniciar").click();
   await expect(dialog(page)).toContainText("No hay nadie jugando: se reinicia en el momento.");
   await dialog(page).getByRole("button", { name: "Reiniciar" }).click();
@@ -62,8 +62,8 @@ test("durante la espera se ve cuánto falta, segundo a segundo", async ({ page, 
 });
 
 test("el diálogo atrapa el foco, se cierra con Escape y lo devuelve al botón", async ({ page, server }) => {
-  const apagar = button(page, "Apagar");
-  await apagar.focus();
+  const stopButton = button(page, "Apagar");
+  await stopButton.focus();
   for (const close of ["Escape", "Cancelar"]) {
     await page.keyboard.press("Enter");
     await expect(dialog(page).getByRole("button", { name: "Cancelar" })).toBeFocused();
@@ -74,9 +74,33 @@ test("el diálogo atrapa el foco, se cierra con Escape y lo devuelve al botón",
     if (close === "Escape") await page.keyboard.press("Escape");
     else await dialog(page).getByRole("button", { name: close }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(apagar).toBeFocused();
+    await expect(stopButton).toBeFocused();
   }
   expect((await server.status()).shutdown).toBeNull();
+});
+
+test("cuando el botón desaparece, el foco queda en el mismo lugar", async ({ page, server }) => {
+  await button(page, "Apagar").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(landscape(page)).toContainText("Se apaga en");
+  await expect(controls(page)).toBeFocused();
+  wait(server, 13);
+  await expect(button(page, "Prender")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Prender")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toHaveText("Prendiendo…");
+  await expect(controls(page)).toBeFocused();
+
+  // También si el server cambia con la confirmación abierta.
+  wait(server, 6);
+  await button(page, "Reiniciar").click();
+  await expect(dialog(page)).toBeVisible();
+  server.crash();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(controls(page)).toBeFocused();
 });
 
 test("la cantidad de jugadores se actualiza con la confirmación abierta", async ({ page, server }) => {
@@ -115,6 +139,7 @@ test("si el agente rechaza la acción, se ve el motivo", async ({ page, server, 
   await page.route("**/api/action", async (route) => {
     // Justo antes, otra pestaña pidió lo mismo.
     await server.stop().catch(() => {});
+    await expect(landscape(page)).toContainText("Se apaga en");
     await route.continue();
   });
   await button(page, "Reiniciar").click();
@@ -123,7 +148,10 @@ test("si el agente rechaza la acción, se ve el motivo", async ({ page, server, 
   expect((await server.status()).shutdown?.restart).toBe(false);
 
   wait(server, 13);
+  // Cuando el server cambia, el motivo ya no vale.
+  await expect(controls(page).getByRole("alert")).toBeEmpty();
   await expect(button(page, "Prender")).toBeVisible();
+  await page.unroute("**/api/action");
   await panel.stopAgent();
   await button(page, "Prender").click();
   await expect(controls(page).getByRole("alert")).toHaveText("El agente no responde. Fijate que esté corriendo.");
@@ -136,7 +164,7 @@ test("con problemas ofrece volver a probar", async ({ page, server }) => {
   await expect(controls(page).getByRole("button")).toHaveText(["Prender"]);
   await server.start();
   wait(server, 6);
-  for (const { name, status } of await server.players()) if (status === "online") await server.kick(name);
+  await kickEveryone(server);
   server.hangNextStop();
   await server.stop();
   wait(server, 3);
