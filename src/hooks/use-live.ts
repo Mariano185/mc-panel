@@ -13,11 +13,19 @@ let live = NOTHING_YET;
 let source: EventSource | undefined;
 let silence: ReturnType<typeof setTimeout> | undefined;
 let retry: ReturnType<typeof setTimeout> | undefined;
+let frame: number | undefined;
 const listeners = new Set<() => void>();
 
+/**
+ * Pueden llegar cientos de cambios por segundo: se dibujan juntos, a lo sumo una vez por cuadro.
+ * Con la pestaña en segundo plano no se dibuja nada, pero lo último queda guardado.
+ */
 function update(next: Live) {
   live = next;
-  for (const listener of listeners) listener();
+  frame ??= requestAnimationFrame(() => {
+    frame = undefined;
+    for (const listener of listeners) listener();
+  });
 }
 
 function connect() {
