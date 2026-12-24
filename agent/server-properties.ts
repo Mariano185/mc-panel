@@ -3,23 +3,28 @@ import { join } from "node:path";
 
 /** Cómo hablarle al server por RCON. La clave no sale del agente: no se registra ni viaja al panel. */
 export interface RconSettings {
+  host: string;
   port: number;
   password: string;
 }
 
-/** Lee `server.properties` cada vez, para enterarse si cambió. null si RCON está apagado, sin clave o el archivo no está. */
+/**
+ * Lee `server.properties` cada vez, para enterarse si cambió. null si RCON está apagado, le falta la clave o el puerto,
+ * o el archivo no está. Minecraft escribe siempre las dos.
+ */
 export async function readRconSettings(dir: string): Promise<RconSettings | null> {
   const text = await readFile(join(dir, "server.properties"), "utf8").catch(() => null);
   if (text === null) return null;
-  const properties = parseProperties(text);
-  const port = Number(properties.get("rcon.port") ?? "25575");
+  const properties = parseJavaProperties(text);
+  const port = Number(properties.get("rcon.port") ?? "");
   const password = properties.get("rcon.password") ?? "";
   if (properties.get("enable-rcon") !== "true" || password === "" || !Number.isInteger(port) || port < 1 || port > 65535) return null;
-  return { port, password };
+  // RCON escucha en la dirección del server, o en todas si no tiene una.
+  return { host: properties.get("server-ip") || "127.0.0.1", port, password };
 }
 
 /** El formato de propiedades de Java: `clave=valor`, comentarios con `#` o `!`, y barras para escapar. */
-function parseProperties(text: string): Map<string, string> {
+function parseJavaProperties(text: string): Map<string, string> {
   const properties = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trimStart();

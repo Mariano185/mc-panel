@@ -1,6 +1,10 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { GameStatus } from "../agent/game-status.ts";
 import { RealServer } from "../agent/real-server.ts";
+import { readUsage } from "../agent/usage.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -34,11 +38,41 @@ test("con un server de verdad se ve que es solo lectura, y no hay botones para c
   await expect(title(page)).toHaveText("Prendido");
   await expect(landscape(page)).toContainText("Hace 2 h. Paper 26.4");
   await expect(landscape(page).getByRole("button")).toHaveCount(0);
-  // Todavía no se mide el uso ni se sabe quién juega, pero sí cuántos son.
+  // Sin registro ni uso no se sabe quién juega ni cuánto gasta, pero sí cuántos son.
   await expect(page.getByRole("group", { name: "Jugadores" })).toContainText("2 de 20");
   await expect(page.getByRole("group", { name: "TPS" })).toContainText("Sin datos");
   await expect(page.getByRole("region", { name: "Jugando ahora" })).toContainText("Hay 2 jugadores conectados, pero no se sabe quiénes son.");
   await page.screenshot({ path: testInfo.outputPath("inicio.png"), fullPage: true });
+});
+
+test("sin RCON el TPS queda sin datos, y la memoria y el procesador se ven igual", async ({ page, panel, logIn }) => {
+  const dir = mkdtempSync(join(tmpdir(), "mc-panel-"));
+  cpSync(new URL("../agent/samples/cgroup/", import.meta.url), dir, { recursive: true });
+  const start = Math.floor(Date.now() / SECOND) * SECOND;
+  const service = `${systemctlShow("prendido", { activeAt: start - 7200 * SECOND })}ControlGroup=/servicio\n`;
+  const server = new RealServer({
+    showService: async () => service,
+    askGame: async () => ({ version: "Paper 26.4", playersOnline: 2, maxPlayers: 20 }),
+    rconSettings: async () => null,
+    usage: () => readUsage(dir),
+    cpus: 4,
+  });
+  await server.look();
+  await server.measureUsage();
+  // Un segundo con medio procesador de los cuatro.
+  const cpu = join(dir, "cpu.stat");
+  writeFileSync(cpu, readFileSync(cpu, "utf8").replace(/^usage_usec (\d+)$/m, (_, usec) => `usage_usec ${Number(usec) + 500_000}`));
+  await new Promise((resolve) => setTimeout(resolve, SECOND));
+  await server.look();
+  await server.measureUsage();
+  await panel.stopAgent();
+  await panel.startAgent(server);
+  await logIn();
+  await page.goto("/");
+  await expect(page.getByRole("group", { name: "TPS" })).toContainText("Sin datos");
+  await expect(page.getByRole("group", { name: "Memoria" })).toContainText(/^Memoria2 ?GB/);
+  await expect(page.getByRole("group", { name: "Procesador" })).toContainText(/^Procesador\d+(,\d)? ?%/);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("el panel sigue lo que se le hace al server por fuera", async ({ page, panel, logIn }) => {

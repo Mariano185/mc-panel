@@ -82,6 +82,10 @@ export class RealServer implements ReadOnlyServer {
   /** Después de una falla se espera cada vez más para volver a probar, para no llenar el registro de intentos. */
   #rconFailures = 0;
   #rconRetryAt = 0;
+  /** La vez que está prendido a la que corresponden los reintentos. */
+  #rconRun: number | null = null;
+  /** Lo último que se supo del servicio. */
+  #service: Service | null = null;
   #lastUsage: { at: number; cpuUsec: number } | null = null;
   /** Las muestras de la última hora. */
   #samples: MetricsSample[] = [];
@@ -105,20 +109,33 @@ export class RealServer implements ReadOnlyServer {
     const service = parseService(await this.#sources.showService());
     const game = service.state === "active" ? await this.#sources.askGame() : null;
     this.#lookedAt = this.#now();
+    this.#service = service;
     this.#updatePlayers(() => this.#update(service, game));
-    await this.#measureUsage(service);
   }
 
-  /** Le pregunta el TPS al juego por RCON. Conviene una vez por minuto. Si falla, el TPS queda sin datos y avisa por qué. */
+  /**
+   * Le pregunta el TPS al juego por RCON, si está prendido. Conviene una vez por minuto. Si falla, el TPS queda sin datos
+   * y avisa por qué. Cada vez que el server arranca se empieza de cero con los reintentos.
+   */
   async measureTps() {
+    const run = this.#run?.since ?? null;
+    if (run !== this.#rconRun) {
+      this.#rconRun = run;
+      this.#rconFailures = 0;
+      this.#rconRetryAt = 0;
+    }
+    if (this.#situation?.state !== "running") {
+      this.#tps = null;
+      return;
+    }
     if (this.#now() < this.#rconRetryAt) return;
     const settings = (await this.#sources.rconSettings?.()) ?? null;
-    if (JSON.stringify(settings) !== JSON.stringify(this.#rcon?.settings ?? null)) {
+    if (!settings || !this.#rcon?.sameAs(settings)) {
       this.#rcon?.close();
       this.#rcon = settings && new Rcon(settings, this.#sources.rconTimeoutMs ?? RCON_TIMEOUT);
     }
     try {
-      this.#tps = this.#rcon ? parseTps(await this.#rcon.command("tps")) : null;
+      this.#tps = this.#rcon ? parseTps(await this.#rcon.tps()) : null;
       this.#rconFailures = 0;
     } catch (error) {
       this.#tps = null;
@@ -252,13 +269,19 @@ export class RealServer implements ReadOnlyServer {
     for (const [kind, at] of news) this.#record(kind, at);
   }
 
-  /** Lee lo que gasta el servicio y, si está prendido, guarda una muestra. El procesador se calcula entre dos lecturas. */
-  async #measureUsage(service: Service) {
-    const usage = service.controlGroup && this.#sources.usage ? await this.#sources.usage(service.controlGroup).catch(() => null) : null;
+  /**
+   * Lee lo que gasta el servicio y, si está prendido, guarda una muestra. Conviene cada vez que se mira el servicio:
+   * el procesador se calcula entre dos lecturas. Si no se puede leer, no hay muestra y avisa por qué.
+   */
+  async measureUsage() {
+    const controlGroup = this.#situation?.state === "running" ? this.#service?.controlGroup : null;
     const before = this.#lastUsage;
-    const now = this.#lookedAt;
-    this.#lastUsage = usage && { at: now, cpuUsec: usage.cpuUsec };
-    if (!usage || !before || now <= before.at || this.#situation?.state !== "running") return;
+    this.#lastUsage = null;
+    if (!controlGroup || !this.#sources.usage) return;
+    const usage = await this.#sources.usage(controlGroup);
+    const now = this.#now();
+    this.#lastUsage = { at: now, cpuUsec: usage.cpuUsec };
+    if (!before || now <= before.at) return;
     const cpus = this.#sources.cpus ?? 1;
     const sample: MetricsSample = {
       at: now,

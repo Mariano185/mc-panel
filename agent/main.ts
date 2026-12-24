@@ -56,6 +56,7 @@ async function watch({ dir, service, port }: Extract<Config, { mode: "real" }>):
   void server.measureTps().catch((error: Error) => console.error(`${cannotMeasure} ${error.message}`));
   const stops = [
     repeat(LOOK_EVERY_MS, () => server.look(), `No se puede mirar el servicio ${service}.`),
+    repeat(LOOK_EVERY_MS, () => server.measureUsage(), `No se puede leer lo que gasta el servicio ${service}.`),
     // El registro se lee mucho más seguido, para que el chat llegue enseguida.
     repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
     repeat(MEASURE_TPS_EVERY_MS, () => server.measureTps(), cannotMeasure),

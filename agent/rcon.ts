@@ -1,7 +1,6 @@
 import { connect, type Socket } from "node:net";
 import type { RconSettings } from "./server-properties.ts";
 
-const HOST = "127.0.0.1";
 const AUTH = 3;
 const COMMAND = 2;
 /** El largo de un paquete no puede pasar de esto: Minecraft parte las respuestas en pedazos de 4096. */
@@ -13,9 +12,11 @@ export class RconError extends Error {}
 /**
  * Una sola conexión RCON que queda abierta: abrir una por consulta llena el registro de líneas.
  * Si algo sale mal se cierra, y la próxima consulta vuelve a conectar.
+ * Solo sabe preguntar el TPS: los comandos van por la consola (ADR 0002).
  */
 export class Rcon {
-  readonly settings: RconSettings;
+  /** Tiene la clave: no se muestra ni sale de acá. */
+  readonly #settings: RconSettings;
   readonly #timeoutMs: number;
   #socket: Socket | null = null;
   #received = Buffer.alloc(0);
@@ -24,14 +25,20 @@ export class Rcon {
   #waiting: { resolve: (reply: Reply) => void; reject: (error: RconError) => void } | null = null;
 
   constructor(settings: RconSettings, timeoutMs: number) {
-    this.settings = settings;
+    this.#settings = settings;
     this.#timeoutMs = timeoutMs;
   }
 
-  /** Manda un comando y devuelve la respuesta. Uno a la vez. */
-  async command(text: string): Promise<string> {
+  /** Si se conecta igual que con estos datos, por ejemplo después de volver a leer la configuración. */
+  sameAs(settings: RconSettings): boolean {
+    const mine = this.#settings;
+    return settings.host === mine.host && settings.port === mine.port && settings.password === mine.password;
+  }
+
+  /** Lo que contesta el comando `tps`. Uno a la vez. */
+  async tps(): Promise<string> {
     if (!this.#socket) await this.#login();
-    return (await this.#ask(COMMAND, text)).body;
+    return (await this.#ask(COMMAND, "tps")).body;
   }
 
   close() {
@@ -39,19 +46,21 @@ export class Rcon {
   }
 
   async #login() {
-    const socket = connect({ host: HOST, port: this.settings.port });
+    const socket = connect({ host: this.#settings.host, port: this.#settings.port });
     this.#socket = socket;
     // Los avisos de una conexión vieja no pueden cerrar la nueva.
-    const mine = (handle: (...args: any[]) => void) => (...args: any[]) => void (this.#socket === socket && handle(...args));
-    socket.on("data", mine((chunk: Buffer) => this.#read(chunk)));
-    socket.on("error", mine((error: NodeJS.ErrnoException) => this.#fail(new RconError(`No se puede hablar con RCON (${error.code ?? "error"}).`))));
-    socket.on("close", mine(() => this.#fail(new RconError("RCON cortó la conexión."))));
+    const ifCurrent = (handle: (...args: any[]) => void) => (...args: any[]) => void (this.#socket === socket && handle(...args));
+    socket.on("data", ifCurrent((chunk: Buffer) => this.#read(chunk)));
+    // Del error de Node solo se usa el código: su mensaje trae la dirección.
+    socket.on("error", ifCurrent((error: NodeJS.ErrnoException) => this.#fail(new RconError(`No se puede hablar con RCON (${error.code ?? "error"}).`))));
+    socket.on("close", ifCurrent(() => this.#fail(new RconError("RCON cortó la conexión."))));
     const id = this.#nextId;
-    const reply = await this.#ask(AUTH, this.settings.password);
+    const reply = await this.#ask(AUTH, this.#settings.password);
     // Si la clave está mal, la respuesta llega con otro número de pedido.
     if (reply.id !== id) {
-      this.#fail(new RconError("RCON rechazó la clave."));
-      throw new RconError("RCON rechazó la clave.");
+      const refused = new RconError("RCON rechazó la clave.");
+      this.#fail(refused);
+      throw refused;
     }
   }
 

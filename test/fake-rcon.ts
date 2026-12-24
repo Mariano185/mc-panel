@@ -7,7 +7,7 @@ const COMMAND = 2;
 const RESPONSE = 0;
 
 /** Un paquete de RCON: largo, número de pedido, tipo, texto y dos ceros. Todo en little endian. */
-export function rconPacket(id: number, type: number, body: string): Buffer {
+function rconPacket(id: number, type: number, body: string): Buffer {
   const text = Buffer.from(body, "utf8");
   const packet = Buffer.alloc(14 + text.length);
   packet.writeInt32LE(10 + text.length, 0);

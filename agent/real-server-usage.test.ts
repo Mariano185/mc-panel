@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -34,9 +34,9 @@ async function watchUsage(t: TestContext, { answer = ((_, reply) => reply(tpsRep
   const group = join(dir, "cgroup", GROUP);
   mkdirSync(group, { recursive: true });
   cpSync(SAMPLES, group, { recursive: true });
-  const world = { now: T0, game: GAME as GameStatus | null };
+  const world = { now: T0, game: GAME as GameStatus | null, service: RUNNING };
   const server = new RealServer({
-    showService: async () => RUNNING,
+    showService: async () => world.service,
     askGame: async () => world.game,
     rconSettings: () => readRconSettings(dir),
     rconTimeoutMs,
@@ -45,6 +45,7 @@ async function watchUsage(t: TestContext, { answer = ((_, reply) => reply(tpsRep
     now: () => world.now,
   });
   await server.look();
+  await server.measureUsage();
   const { socketPath } = await serve(t, server);
   const errors: string[] = [];
   return {
@@ -55,10 +56,12 @@ async function watchUsage(t: TestContext, { answer = ((_, reply) => reply(tpsRep
     writeProperties,
     /** El server gastó tanto procesador desde el principio, en microsegundos. */
     usedCpu: (usec: number) => writeFileSync(join(group, "cpu.stat"), CPU_SAMPLE.replace(/^usage_usec \d+$/m, `usage_usec ${1_000_000_000 + usec}`)),
-    /** Pasa el tiempo y el agente vuelve a mirar. */
-    look: async (elapsed: number, changes: { game?: GameStatus | null } = {}) => {
+    group,
+    /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar el servicio y lo que gasta. */
+    look: async (elapsed: number, changes: { game?: GameStatus | null; service?: string } = {}) => {
       Object.assign(world, changes, { now: world.now + elapsed });
       await server.look();
+      await server.measureUsage();
     },
     /** Le pregunta el TPS por RCON. Anota los errores, que main.ts mostraría. */
     measure: async () => {
@@ -171,4 +174,39 @@ test("la clave no aparece en ningún mensaje de error ni sale del agente", async
   assert.ok(watched.errors.length >= 3);
   const everything = JSON.stringify([watched.errors, events, await watched.samples(), (await ask(watched.socketPath, "server.status")).data]);
   assert.doesNotMatch(everything, new RegExp(PASSWORD));
+});
+
+test("cuando el server vuelve a arrancar, el TPS vuelve enseguida, y apagado ni lo intenta", async (t) => {
+  const watched = await watchUsage(t);
+  await watched.rcon.close();
+  // RCON no está: los intentos se van espaciando.
+  for (let i = 0; i < 20; i++) await minute(watched);
+  const tries = watched.errors.length;
+  assert.ok(tries <= 5, `${tries} intentos`);
+  // Se cae, y mientras está apagado no se pregunta nada.
+  const fell = { startedAt: T0 + 21 * MIN, activeAt: T0 - 60 * MIN, endedAt: T0 + 20 * MIN, offAt: T0 + 21 * MIN };
+  await watched.look(MIN, { service: systemctlShow("esperando para volver", fell) + `ControlGroup=${GROUP}\n`, game: null });
+  for (let i = 0; i < 3; i++) {
+    await watched.measure();
+    await watched.look(MIN);
+  }
+  assert.equal(watched.errors.length, tries);
+  // Vuelve con RCON andando: al primer minuto ya hay TPS.
+  await watched.rcon.reopen();
+  await watched.look(MIN, { service: systemctlShow("volvió solo", { ...fell, activeAt: T0 + 25 * MIN }) + `ControlGroup=${GROUP}\n`, game: GAME });
+  await watched.look(2 * S);
+  assert.equal(await minute(watched), 19.5);
+});
+
+test("si no puede leer lo que gasta el servicio lo dice, y el estado sigue", async (t) => {
+  const watched = await watchUsage(t);
+  renameSync(join(watched.group, "memory.current"), join(watched.group, "aparte"));
+  await watched.look(2 * S).catch(() => {});
+  await assert.rejects(watched.server.measureUsage(), /memory\.current/);
+  assert.equal((await ask(watched.socketPath, "server.status")).data.state, "running");
+  assert.deepEqual(await watched.samples(), []);
+  renameSync(join(watched.group, "aparte"), join(watched.group, "memory.current"));
+  await watched.look(2 * S);
+  await watched.look(2 * S);
+  assert.equal((await watched.samples()).length, 1);
 });
