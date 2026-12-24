@@ -6,8 +6,6 @@ import { askAgent } from "../lib/agent";
 const status = await askAgent("server.status", {}).catch(() => null);
 ---
 
-<Panel title="Inicio" demo={status?.simulated ?? false}>
-  <div class="p-4 md:p-8">
-    <ServerState client:load initial={status} />
-  </div>
+<Panel title="Inicio">
+  <ServerState client:load initial={status} />
 </Panel>

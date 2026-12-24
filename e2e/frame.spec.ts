@@ -5,8 +5,16 @@ import { expect, test } from "./fixtures.ts";
 const focused = (page: Page) =>
   page.evaluate(() => {
     const element = document.activeElement as HTMLElement;
-    const { outlineStyle, outlineWidth } = getComputedStyle(element);
-    return { name: element.innerText || element.getAttribute("name"), visible: outlineStyle === "solid" && parseFloat(outlineWidth) >= 2 };
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element);
+    const reach = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+    const box = element.getBoundingClientRect();
+    let clipped = false;
+    for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      const limit = parent.getBoundingClientRect();
+      const inside = box.left - reach >= limit.left && box.right + reach <= limit.right && box.top - reach >= limit.top && box.bottom + reach <= limit.bottom;
+      if (getComputedStyle(parent).overflow !== "visible" && !inside) clipped = true;
+    }
+    return { name: element.innerText || element.getAttribute("name"), visible: outlineStyle === "solid" && parseFloat(outlineWidth) >= 2 && !clipped };
   });
 
 test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
@@ -53,8 +61,8 @@ test("el botón se hunde al apretarlo", async ({ page }) => {
 });
 
 test("las tipografías salen del panel y no se pide nada afuera", async ({ page, panelUrl, logIn }) => {
-  const hosts = new Set<string>();
-  page.on("request", (request) => void hosts.add(new URL(request.url()).origin));
+  const origins = new Set<string>();
+  page.on("request", (request) => void origins.add(new URL(request.url()).origin));
   await page.goto("/login");
   await logIn();
   await page.goto("/");
@@ -63,7 +71,7 @@ test("las tipografías salen del panel y no se pide nada afuera", async ({ page,
     return [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family.replaceAll('"', ""));
   });
   expect(loaded).toEqual(expect.arrayContaining(["Figtree Variable", "Pixelify Sans"]));
-  expect([...hosts]).toEqual([panelUrl]);
+  expect([...origins]).toEqual([panelUrl]);
 });
 
 for (const width of [360, 768, 1360]) {

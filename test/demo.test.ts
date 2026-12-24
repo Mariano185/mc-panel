@@ -1,43 +1,27 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { test, type TestContext } from "node:test";
+import { runPanel } from "./panel.ts";
 
 /** La IP con la que otro equipo vería a esta máquina. */
 const lanAddress = Object.values(networkInterfaces()).flat().find((address) => address?.family === "IPv4" && !address.internal)?.address;
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
+/** Levanta la demo y devuelve su puerto. */
 async function startDemo(t: TestContext, ...args: string[]) {
-  const port = await freePort();
   // HOST viene de afuera a propósito: la demo no le tiene que hacer caso.
-  const demo = spawn(process.execPath, ["scripts/demo.ts", ...args], { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0" }, stdio: "ignore" });
-  const exited = new Promise((resolve) => demo.once("exit", resolve));
-  t.after(async () => {
-    demo.kill("SIGTERM");
-    await exited;
-  });
-  for (let i = 0; i < 100; i++) {
-    if (await opens(`127.0.0.1:${port}`)) return port;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error("La demo no arrancó");
+  const demo = await runPanel({ HOST: "0.0.0.0" }, ["scripts/demo.ts", ...args]);
+  t.after(demo.close);
+  assert.ok(demo.url, demo.output());
+  return new URL(demo.url).port;
 }
 
 const opens = (address: string) => fetch(`http://${address}/login`).then((response) => response.ok, () => false);
 
 test("la demo no se puede abrir desde otro equipo, salvo con --lan", { skip: !lanAddress && "sin red" }, async (t) => {
-  const closed = await startDemo(t);
-  assert.equal(await opens(`${lanAddress}:${closed}`), false);
-  const open = await startDemo(t, "--lan");
-  assert.equal(await opens(`${lanAddress}:${open}`), true);
+  const localPort = await startDemo(t);
+  assert.equal(await opens(`${lanAddress}:${localPort}`), false);
+  const lanPort = await startDemo(t, "--lan");
+  assert.equal(await opens(`${lanAddress}:${lanPort}`), true);
 });
 
 test("la demo no entrega archivos del proyecto", async (t) => {

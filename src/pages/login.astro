@@ -42,7 +42,7 @@ if (blockedMs > 0) {
       <h1 class="font-display text-4xl font-semibold">Entrar al panel</h1>
       <div class="flex flex-col gap-1.5">
         <label for="password" class="font-semibold">Contraseña</label>
-        <div class="border-paper-border flex overflow-hidden rounded-md border-2 bg-white">
+        <div class="border-paper-border flex rounded-md border-2 bg-white">
           <input
             id="password"
             name="password"
@@ -52,9 +52,9 @@ if (blockedMs > 0) {
             autocomplete="current-password"
             aria-describedby={error ? "error" : undefined}
             aria-invalid={error ? "true" : undefined}
-            class="h-12 min-w-0 flex-1 px-3.5 text-lg"
+            class="h-12 min-w-0 flex-1 rounded-l px-3.5 text-lg"
           />
-          <button type="button" id="reveal" class="text-link px-3.5 font-semibold" hidden>Mostrar</button>
+          <button type="button" id="reveal" class="text-link rounded-r px-3.5 font-semibold" hidden>Mostrar</button>
         </div>
       </div>
       {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
