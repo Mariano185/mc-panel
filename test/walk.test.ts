@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seededRandom } from "../agent/simulated-world.ts";
-import { advance, capacity, SPACING, startWalk, type Walk, xAt } from "../src/lib/walk.ts";
+import { advance, capacity, resize, SPACING, startWalk, type Walk, xAt } from "../src/lib/walk.ts";
 
 const STEP_MS = 50;
 const ADVANCE_MS = 250;
@@ -78,10 +78,54 @@ test("el que sale se queda en su lugar mientras se va, y vuelve a entrar si se r
   assert.equal(walk.walkers.find(({ name }) => name === "Beto")!.leaving, false);
 });
 
-test("al achicarse la pantalla se acomodan los que entran", () => {
+// En estos anchos entran justo, sin que sobre nada.
+for (const width of [330, 440, 550, 880]) {
+  test(`en ${width} px aparecen todos los que entran, aunque hayan llegado de a uno`, () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { walk } = simulate({ width, minutes: 2, playersAt: (now) => names(Math.min(capacity(width), 1 + Math.floor(now / 5000))), seed });
+      assert.equal(walk.walkers.length, capacity(width), `faltó alguien con la semilla ${seed}`);
+    }
+  });
+}
+
+test("los que ya estaban al abrir la página no caen del cielo", () => {
+  const walk = startWalk(1152, names(3));
+  assert.deepEqual(walk.walkers.map(({ name, pose }) => [name, pose]), names(3).map((name) => [name, "idle"]));
+  const later = advance(walk, { now: 0, players: names(4), random: seededRandom(1) });
+  assert.deepEqual(later.walkers.filter(({ pose }) => pose === "arrive").map(({ name }) => name), ["Jugador3"]);
+});
+
+test("el que habla se queda parado", () => {
   const random = seededRandom(1);
-  let walk = advance(startWalk(1152), { now: 0, players: names(8), random });
-  walk = advance(startWalk(360, walk), { now: 1000, players: names(8), random });
+  const players = names(3);
+  let walk = startWalk(1152, players);
+  let now = 0;
+  while (!walk.walkers.some(({ pose }) => pose === "walk")) walk = advance(walk, { now: (now += ADVANCE_MS), players, random });
+  const { name } = walk.walkers.find(({ pose }) => pose === "walk")!;
+  const x = () => xAt(walk.walkers.find((walker) => walker.name === name)!, now);
+  walk = advance(walk, { now: (now += ADVANCE_MS), players, talking: [name], random });
+  const before = x();
+  for (let i = 0; i < 20; i++) walk = advance(walk, { now: (now += ADVANCE_MS), players, talking: [name], random });
+  assert.equal(x(), before);
+});
+
+test("al cambiar el ancho se corren lo menos posible, y siguen sin pisarse", () => {
+  const random = seededRandom(1);
+  let walk = startWalk(1152, names(8));
+  const positions = (now: number) => walk.walkers.map((walker) => xAt(walker, now));
+  for (let now = 0; now < 5 * MINUTE; now += ADVANCE_MS) {
+    walk = advance(walk, { now, players: names(8), random });
+    if (now % 3000 !== 0) continue;
+    const before = positions(now);
+    // Lo que se achica cuando aparece la barra para bajar.
+    walk = resize(walk, walk.width === 1152 ? 1137 : 1152, now);
+    positions(now).forEach((x, i) => {
+      assert.ok(Math.abs(x - before[i]!) <= 15);
+      assert.ok(x <= walk.width - SPACING / 2 + 0.01);
+      if (i > 0) assert.ok(x - positions(now)[i - 1]! >= SPACING - 0.01);
+    });
+  }
+  walk = advance(resize(walk, 360, 5 * MINUTE), { now: 5 * MINUTE, players: names(8), random });
   assert.equal(walk.walkers.length, 3);
-  for (const walker of walk.walkers) assert.ok(xAt(walker, 1000) >= SPACING / 2 && xAt(walker, 1000) <= 360 - SPACING / 2);
+  for (const x of positions(5 * MINUTE)) assert.ok(x >= SPACING / 2 && x <= 360 - SPACING / 2);
 });

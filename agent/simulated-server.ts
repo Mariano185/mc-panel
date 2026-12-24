@@ -92,11 +92,15 @@ export class SimulatedServer implements MinecraftServer {
   /** Hace entrar a un jugador conocido, sin esperar a que se le ocurra solo. */
   join(name: string) {
     this.#requireRunning();
-    this.#join(this.#find(name));
+    const player = this.#find(name);
+    if (player.status !== "offline") throw new ActionError("invalid_state", `${name} no puede entrar.`);
+    this.#join(player);
   }
 
+  /** Hace que un jugador conectado escriba en el chat. */
   chat(name: string, message: string) {
-    this.#print("chat", message, this.#find(name).name);
+    if (this.#find(name).status !== "online") throw new ActionError("invalid_state", `${name} no está conectado.`);
+    this.#print("chat", message, name);
   }
 
   /** Se corta de golpe, sin guardar ni avisar. Igual que el verdadero, vuelve a prender solo. */

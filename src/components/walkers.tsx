@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import type { ConsoleLine } from "../../agent/minecraft-server.ts";
 import { useWalk } from "@/hooks/use-walk";
-import { SPACING, type Walker } from "@/lib/walk";
+import { capacity, SPACING, type Walker } from "@/lib/walk";
 import { cn } from "@/lib/utils";
 import "../styles/walkers.css";
 
 const BUBBLE_MS = 5000;
-/** Lo que mide como mucho medio globito: más cerca del borde que eso, se corre para no quedar cortado. */
+/** La mitad del ancho máximo de `.bubble`: más cerca del borde que eso, se corre para no quedar cortado. */
 const HALF_BUBBLE = 115;
 
 const HAIR = ["#3b2616", "#8a3f22", "#1f1a17", "#c9a14a", "#5b5b63", "#6b2f4a"];
@@ -16,6 +16,9 @@ const SKIN = ["#d9a77c", "#b98a63", "#8a5a3c", "#efc6a0"];
 function colorsOf(name: string) {
   let hash = 0;
   for (const letter of name) hash = (hash * 31 + letter.codePointAt(0)!) >>> 0;
+  // Mezcla los bits, para que dos nombres parecidos no queden casi del mismo color.
+  hash = Math.imul(hash ^ (hash >>> 15), 0x9e3779b1) >>> 0;
+  hash = (hash ^ (hash >>> 13)) >>> 0;
   return { shirt: `hsl(${hash % 360} 45% 52%)`, hair: HAIR[(hash >>> 9) % HAIR.length], skin: SKIN[(hash >>> 13) % SKIN.length] };
 }
 
@@ -29,31 +32,33 @@ function recentChat(lines: ConsoleLine[], now: number) {
 /** Los conectados, caminando por el paisaje. `now` es la hora del agente. */
 export function Walkers({ players, lines, now }: { players: string[]; lines: ConsoleLine[]; now: number }) {
   const floor = useRef<HTMLDivElement>(null);
-  const { width, walkers } = useWalk(floor, players);
   const chat = recentChat(lines, now);
-  const missing = players.length - walkers.filter(({ leaving }) => !leaving).length;
+  const { width, walkers } = useWalk(floor, players, [...chat.keys()]);
+  // Hasta que se mide el piso no se sabe cuántos entran.
+  const missing = width === 0 ? 0 : players.length - capacity(width);
   return (
     <>
       <div ref={floor} className="walkers">
         {walkers.map((walker, i) => (
-          <WalkerFigure key={walker.name} walker={walker} floorWidth={width} raised={i % 2 === 1} says={walker.leaving ? undefined : chat.get(walker.name)} />
+          <PlacedWalker key={walker.name} walker={walker} floorWidth={width} raised={i % 2 === 1} says={walker.leaving ? undefined : chat.get(walker.name)} />
         ))}
       </div>
-      {missing > 0 && walkers.length > 0 && <p className="bg-background text-foreground absolute right-4 bottom-4 rounded-sm px-3 py-1 text-sm font-semibold">y {missing} más</p>}
+      {missing > 0 && <p className="bg-background text-foreground absolute right-4 bottom-4 rounded-sm px-3 py-1 text-sm font-semibold">y {missing} más</p>}
     </>
   );
 }
 
-function WalkerFigure({ walker, floorWidth, raised, says }: { walker: Walker; floorWidth: number; raised: boolean; says: string | undefined }) {
+function PlacedWalker({ walker, floorWidth, raised, says }: { walker: Walker; floorWidth: number; raised: boolean; says: string | undefined }) {
   const { name, pose, to, startedAt, endsAt, facing, leaving } = walker;
   const [pokes, setPokes] = useState(0);
   const jumps = walker.jumps + pokes;
   return (
     <div
       className="walker"
-      style={{ width: SPACING, transform: `translateX(${to - SPACING / 2}px)`, transition: pose === "walk" ? `transform ${endsAt - startedAt}ms linear` : "none" }}
+      // Si lo frenan a mitad de camino, la transición corta tapa lo poco que se separó el dibujo de la cuenta.
+      style={{ width: SPACING, transform: `translateX(${to - SPACING / 2}px)`, transition: `transform ${pose === "walk" ? endsAt - startedAt : 200}ms linear` }}
     >
-      <div className={leaving ? "walker-leaves" : "walker-arrives"}>
+      <div className={cn(leaving && "walker-leaves", pose === "arrive" && "walker-arrives")}>
         {says && (
           <div className={cn("bubble-place", raised && "bubble-raised", to < HALF_BUBBLE && "bubble-from-left", to > floorWidth - HALF_BUBBLE && "bubble-from-right")}>
             <span className="bubble">{says}</span>
@@ -67,14 +72,14 @@ function WalkerFigure({ walker, floorWidth, raised, says }: { walker: Walker; fl
           className={cn("walker-button", jumps > 0 && (jumps % 2 ? "hop-odd" : "hop-even"))}
           onClick={() => setPokes((count) => count + 1)}
         >
-          <Figure name={name} pose={pose} facing={facing} />
+          <WalkerDrawing name={name} pose={pose} facing={facing} />
         </button>
       </div>
     </div>
   );
 }
 
-function Figure({ name, pose, facing }: { name: string; pose: Walker["pose"]; facing: 1 | -1 }) {
+function WalkerDrawing({ name, pose, facing }: { name: string; pose: Walker["pose"]; facing: 1 | -1 }) {
   const { shirt, hair, skin } = colorsOf(name);
   const svg = { width: 32, height: 64, viewBox: "0 0 16 32", shapeRendering: "crispEdges", overflow: "visible", "aria-hidden": true } as const;
   if (pose === "walk") {

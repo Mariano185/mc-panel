@@ -93,3 +93,7 @@ _Evitar_: fondo, escena
 **Muñequito**:
 El dibujo de un jugador conectado dentro del paisaje.
 _Evitar_: avatar, personaje, skin
+
+**Globito**:
+El mensaje del chat que aparece unos segundos arriba del muñequito que lo escribió.
+_Evitar_: burbuja, tooltip

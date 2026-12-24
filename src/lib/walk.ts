@@ -17,6 +17,7 @@ const HURRY_SPEED = 96;
 const MAX_STROLL = 240;
 const MIN_STROLL = 24;
 
+/** Lo que dura cada cosa. Los dibujos de walkers.css tardan lo mismo o un poco menos. */
 const ARRIVE_MS = 1000;
 const LEAVE_MS = 700;
 const JUMP_MS = 600;
@@ -50,19 +51,36 @@ export function xAt({ from, to, startedAt, endsAt }: Walker, now: number): numbe
   return now >= endsAt ? to : from + ((to - from) * (now - startedAt)) / (endsAt - startedAt);
 }
 
-/** Un piso vacío, o los que ya estaban repartidos en un piso de otro ancho. */
-export function startWalk(width: number, previous?: Walk): Walk {
-  const staying = previous?.walkers.filter(({ leaving }) => !leaving).slice(0, capacity(width)) ?? [];
+/** Un piso con los que ya estaban, parados y repartidos. */
+export function startWalk(width: number, players: string[] = []): Walk {
+  const seated = players.slice(0, capacity(width));
+  return { width, walkers: seated.map((name, i) => ({ ...arrive(name, seat(i, seated.length, width), 0), pose: "idle", endsAt: 0 })) };
+}
+
+/** Los mismos en un piso de otro ancho. Solo se corren los que quedarían afuera, y lo menos posible. */
+export function resize(walk: Walk, width: number, now: number): Walk {
+  const room = capacity(width);
+  const staying = walk.walkers.length <= room ? walk.walkers : walk.walkers.filter(({ leaving }) => !leaving).slice(0, room);
   return {
     width,
     walkers: staying.map((walker, i) => {
-      const x = seat(i, staying.length, width);
-      return { ...walker, pose: "idle", from: x, to: x };
+      const limit = width - MARGIN - (staying.length - 1 - i) * SPACING;
+      const x = Math.min(xAt(walker, now), limit);
+      if (Math.max(xAt(walker, now), walker.to) <= limit) return walker;
+      return { ...(walker.pose === "walk" ? stand(walker, now, 0) : walker), from: x, to: x };
     }),
   };
 }
 
-export function advance(walk: Walk, { now, players, random }: { now: number; players: string[]; random: () => number }): Walk {
+export interface Moment {
+  now: number;
+  players: string[];
+  /** Los que tienen un globito: se quedan parados, así se puede leer. */
+  talking?: string[];
+  random: () => number;
+}
+
+export function advance(walk: Walk, { now, players, talking = [], random }: Moment): Walk {
   const { width } = walk;
   let walkers = walk.walkers
     .filter((walker) => !walker.leaving || now < walker.endsAt)
@@ -84,8 +102,13 @@ export function advance(walk: Walk, { now, players, random }: { now: number; pla
   const seats = walkers.length + waiting.length;
   const crowded = waiting.length > 0;
   walkers.forEach((walker, i) => {
-    if (walker.leaving || (now < walker.endsAt && !(crowded && walker.pose === "idle"))) return;
-    const [low, high] = freeRange(walkers, i, width, now);
+    if (walker.leaving) return;
+    if (!crowded && talking.includes(walker.name)) {
+      if (walker.pose === "walk") walkers[i] = stand(walker, now, 0);
+      return;
+    }
+    if (now < walker.endsAt && !(crowded && walker.pose === "idle")) return;
+    const [low, high] = rangeBetween(walkers[i - 1], walkers[i + 1], width, now);
     walkers[i] = crowded
       ? walkTo(walker, clamp(seat(i, seats, width), low, high), HURRY_SPEED, now)
       : wander(walker, low, high, now, random);
@@ -112,7 +135,8 @@ function stand(walker: Walker, now: number, ms: number, pose: Walker["pose"] = "
 function walkTo(walker: Walker, to: number, speed: number, now: number): Walker {
   const from = xAt(walker, now);
   const distance = Math.abs(to - from);
-  if (distance < 1) return walker.pose === "idle" ? walker : stand(walker, now, 0);
+  // Exacto: si el piso entra justo, medio píxel de menos deja a alguien sin lugar.
+  if (distance === 0) return walker.pose === "idle" ? walker : stand(walker, now, 0);
   return { ...walker, pose: "walk", from, to, startedAt: now, endsAt: now + (distance / speed) * 1000, facing: to > from ? 1 : -1 };
 }
 
@@ -129,9 +153,8 @@ function wander(walker: Walker, low: number, high: number, now: number, random: 
   return Math.abs(nearby - x) < MIN_STROLL ? rest() : walkTo(walker, nearby, STROLL_SPEED, now);
 }
 
-/** Hasta dónde puede ir el centro del que está en `index`, o de uno que se meta justo antes, sin pisar a los de al lado. */
-function freeRange(walkers: Walker[], index: number, width: number, now: number, next = walkers[index + 1]): [number, number] {
-  const previous = walkers[index - 1];
+/** Entre dónde puede estar el centro de uno sin pisar a los que tiene al lado. */
+function rangeBetween(previous: Walker | undefined, next: Walker | undefined, width: number, now: number): [number, number] {
   return [
     previous ? Math.max(xAt(previous, now), previous.to) + SPACING : MARGIN,
     next ? Math.min(xAt(next, now), next.to) - SPACING : width - MARGIN,
@@ -141,7 +164,7 @@ function freeRange(walkers: Walker[], index: number, width: number, now: number,
 function widestSpot(walkers: Walker[], width: number, now: number): { index: number; x: number } | null {
   let widest = { index: 0, x: 0, size: -1 };
   for (let index = 0; index <= walkers.length; index++) {
-    const [low, high] = freeRange(walkers, index, width, now, walkers[index]);
+    const [low, high] = rangeBetween(walkers[index - 1], walkers[index], width, now);
     if (high - low > widest.size) widest = { index, x: (low + high) / 2, size: high - low };
   }
   return widest.size >= 0 ? widest : null;

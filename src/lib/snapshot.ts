@@ -1,11 +1,28 @@
+import type { ActionName } from "../../agent/actions.ts";
 import type { Snapshot } from "./live.ts";
 import { askAgent } from "./agent.ts";
 
-/** La foto con la que se arma la página, o null si el agente no contesta. La consola llega con los datos en vivo. */
+/** Qué se le pide al agente para armar cada parte de la foto. */
+export const SNAPSHOT_REQUESTS: { [K in keyof Snapshot]: { action: ActionName; params?: object } } = {
+  status: { action: "server.status" },
+  players: { action: "players.list" },
+  console: { action: "console.history" },
+  metrics: { action: "metrics.history", params: { range: "1h" } },
+};
+export const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_REQUESTS) as (keyof Snapshot)[];
+
+/** La foto con la que se arma la página, o null si el agente no contesta. */
 export async function takeSnapshot(): Promise<Snapshot | null> {
   try {
-    const [status, players, metrics] = await Promise.all([askAgent("server.status", {}), askAgent("players.list", {}), askAgent("metrics.history", { range: "1h" })]);
-    return { status, players, metrics, console: [] };
+    const parts = await Promise.all(
+      SNAPSHOT_KEYS.map(async (key) => {
+        // El registro es largo y llega enseguida con los datos en vivo: no hace falta mandarlo dos veces.
+        if (key === "console") return [key, []];
+        const { action, params = {} } = SNAPSHOT_REQUESTS[key];
+        return [key, await askAgent(action, params as never)];
+      }),
+    );
+    return Object.fromEntries(parts) as Snapshot;
   } catch {
     return null;
   }

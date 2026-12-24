@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { advance, startWalk, type Walk } from "@/lib/walk";
+import { advance, resize, startWalk, type Walk } from "@/lib/walk";
 
 const ADVANCE_MS = 250;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -12,16 +12,16 @@ function subscribeToMotion(listener: () => void) {
 const useReducedMotion = () => useSyncExternalStore(subscribeToMotion, () => matchMedia(REDUCED_MOTION).matches, () => true);
 
 /** Hace caminar a los jugadores por el ancho de `floor`. Con movimiento reducido los deja quietos, en su lugar. */
-export function useWalk(floor: RefObject<HTMLElement | null>, players: string[]): Walk {
+export function useWalk(floor: RefObject<HTMLElement | null>, players: string[], talking: string[]): Walk {
   const [walk, setWalk] = useState(() => startWalk(0));
   const still = useReducedMotion();
-  const latest = useRef(players);
-  useEffect(() => void (latest.current = players));
+  const latest = useRef({ players, talking });
+  useEffect(() => void (latest.current = { players, talking }));
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
-      const width = entry!.contentRect.width;
-      setWalk((previous) => (previous.width === width ? previous : startWalk(width, previous)));
+      const { width } = entry!.contentRect;
+      setWalk((previous) => (previous.width === 0 ? startWalk(width, latest.current.players) : resize(previous, width, performance.now())));
     });
     observer.observe(floor.current!);
     return () => observer.disconnect();
@@ -29,18 +29,14 @@ export function useWalk(floor: RefObject<HTMLElement | null>, players: string[])
 
   useEffect(() => {
     if (still) return;
-    // Este reloj se detiene con la pestaña oculta: al volver, siguen desde donde estaban.
-    let now = 0;
-    let last = 0;
     let timer: ReturnType<typeof setInterval> | undefined;
     const step = () => {
-      now += performance.now() - last;
-      last = performance.now();
-      setWalk((previous) => advance(previous, { now, players: latest.current, random: Math.random }));
+      const now = performance.now();
+      setWalk((previous) => (previous.width === 0 ? previous : advance(previous, { now, ...latest.current, random: Math.random })));
     };
+    // Con la pestaña oculta nadie empieza a caminar de nuevo.
     const resume = () => {
       clearInterval(timer);
-      last = performance.now();
       if (!document.hidden) timer = setInterval(step, ADVANCE_MS);
     };
     resume();
@@ -48,11 +44,12 @@ export function useWalk(floor: RefObject<HTMLElement | null>, players: string[])
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
-      setWalk((previous) => startWalk(previous.width));
+      setWalk((previous) => startWalk(previous.width, latest.current.players));
     };
   }, [still]);
 
-  const names = players.join();
-  const seated = useMemo(() => advance(startWalk(walk.width), { now: 0, players: names ? names.split(",") : [], random: Math.random }), [walk.width, names]);
+  // `players` es otra lista en cada dibujo: se compara por su texto. Los nombres no llevan espacios.
+  const names = players.join(" ");
+  const seated = useMemo(() => startWalk(walk.width, names ? names.split(" ") : []), [walk.width, names]);
   return still ? seated : walk;
 }
