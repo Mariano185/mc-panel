@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Por ahora están el agente simulado, el login y un Inicio mínimo que muestra el estado.
+> En construcción. Por ahora están el agente simulado, el login y un Inicio mínimo que muestra el estado en vivo.
 
 ## Probarlo
 
@@ -15,6 +15,8 @@ npm run demo
 
 Después abrí http://127.0.0.1:4321. La contraseña es `demo`.
 
+Para ver qué muestra el panel cuando algo sale mal, escribí en la terminal de la demo `simular caida`, `simular arranque fallido` o `simular apagado trabado`.
+
 La demo solo se puede abrir desde la misma máquina. Para verla desde otro equipo de la red, por ejemplo un celular: `npm run demo -- --lan`.
 
 ## Cómo está armado
@@ -26,6 +28,7 @@ navegador ──HTTP──▶ panel (Astro + React) ──socket Unix──▶ a
 
 - **El panel** es la parte web. No toca el server: le pide las cosas al agente.
 - **El agente** es el único que puede tocar el server. Solo acepta las acciones de [`agent/actions.ts`](agent/actions.ts) y revisa cada parámetro. No usa ninguna dependencia de npm.
+- **Los datos en vivo** llegan al navegador por SSE: primero una foto completa y después cada cambio.
 
 Están separados para que un error en la web no alcance para ejecutar cualquier cosa en la máquina.
 

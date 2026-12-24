@@ -28,12 +28,19 @@ export interface MinecraftServer {
   subscribe(listener: (event: ServerEvent) => void): () => void;
 }
 
-export type ServerState = "stopped" | "starting" | "running" | "stopping";
+export type ServerState = "stopped" | "starting" | "running" | "stopping" | "problem";
+
+/** No logró arrancar, o un apagado no termina. */
+export type ServerProblem = "start_failed" | "stop_stuck";
 
 export interface ServerStatus {
   state: ServerState;
   /** Desde cuándo está en este estado, en milisegundos. */
   since: number;
+  /** Qué pasó, solo cuando el estado es "problem". */
+  problem: ServerProblem | null;
+  /** Cuándo se cayó sin que nadie lo pidiera. Se borra al prenderlo, apagarlo o reiniciarlo a mano. */
+  crashedAt: number | null;
   version: string;
   playersOnline: number;
   maxPlayers: number;
@@ -70,7 +77,7 @@ export interface Whitelist {
   names: string[];
 }
 
-export const METRICS_RANGES = ["24h", "7d", "30d"] as const;
+export const METRICS_RANGES = ["1h", "24h", "7d", "30d"] as const;
 export type MetricsRange = (typeof METRICS_RANGES)[number];
 
 export interface MetricsSample {

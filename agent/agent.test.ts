@@ -120,6 +120,66 @@ test("no prende un server prendido ni apaga uno apagado", async (t) => {
   assert.equal((await ask(socketPath, "server.restart")).error.code, "invalid_state");
 });
 
+const statusOf = async (socketPath: string) => (await ask(socketPath, "server.status")).data;
+
+test("una caída se distingue de un apagado, y el server vuelve solo", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  assert.equal((await statusOf(socketPath)).crashedAt, null);
+  server.crash();
+  const fallen = await statusOf(socketPath);
+  assert.equal(fallen.state, "starting");
+  assert.equal(fallen.playersOnline, 0);
+  wait(server, 10);
+  const back = await statusOf(socketPath);
+  assert.equal(back.state, "running");
+  assert.equal(back.crashedAt, fallen.since);
+
+  await ask(socketPath, "server.restart");
+  assert.equal((await statusOf(socketPath)).crashedAt, null);
+});
+
+test("si no logra arrancar queda con problemas, y se puede volver a probar", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  await ask(socketPath, "server.stop");
+  wait(server, 10);
+  server.failNextStart();
+  await ask(socketPath, "server.start");
+  wait(server, 10);
+  const { state, problem } = await statusOf(socketPath);
+  assert.deepEqual([state, problem], ["problem", "start_failed"]);
+  assert.equal((await ask(socketPath, "server.stop")).error.code, "invalid_state");
+
+  assert.equal((await ask(socketPath, "server.start")).ok, true);
+  assert.equal((await statusOf(socketPath)).problem, null);
+  wait(server, 10);
+  assert.equal(await stateOf(socketPath), "running");
+});
+
+test("si un apagado no termina queda con problemas, y se puede volver a probar", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  server.hangNextStop();
+  await ask(socketPath, "server.stop");
+  wait(server, 10);
+  const { state, problem } = await statusOf(socketPath);
+  assert.deepEqual([state, problem], ["problem", "stop_stuck"]);
+  assert.equal((await ask(socketPath, "server.start")).error.code, "invalid_state");
+
+  assert.equal((await ask(socketPath, "server.stop")).ok, true);
+  wait(server, 10);
+  assert.equal(await stateOf(socketPath), "stopped");
+});
+
+test("en la demo, los problemas se provocan desde la consola", async (t) => {
+  const problems = { "simular caida": "running", "simular arranque fallido": "problem", "simular apagado trabado": "problem" };
+  for (const [command, state] of Object.entries(problems)) {
+    const { server, socketPath } = await agentWith(t);
+    assert.equal((await ask(socketPath, "console.send", { command })).ok, true);
+    if (command === "simular apagado trabado") await ask(socketPath, "server.stop");
+    wait(server, 10);
+    assert.equal(await stateOf(socketPath), state, command);
+  }
+});
+
 const consoleTexts = async (socketPath: string) =>
   (await ask(socketPath, "console.history")).data.map((line: any) => line.text) as string[];
 
@@ -259,7 +319,7 @@ test("avisa en vivo lo que pasa en el server", async (t) => {
 test("da el historial de uso de cada período", async (t) => {
   const now = Date.UTC(2026, 0, 31, 12);
   const { socketPath } = await agentWith(t, new SimulatedServer({ seed: 1, now }));
-  const hours = { "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
+  const hours = { "1h": 1, "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
   for (const [range, length] of Object.entries(hours)) {
     const { data } = await ask(socketPath, "metrics.history", { range });
     assert.ok(data.length >= 100 && data.length <= 400, `${range}: ${data.length} muestras`);

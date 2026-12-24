@@ -2,10 +2,15 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startAgent } from "../agent/agent.ts";
+import { startAgent, type Agent } from "../agent/agent.ts";
 import type { MinecraftServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
+
+/** Deja pasar segundos en el server simulado. */
+export function wait(server: SimulatedServer, seconds: number) {
+  for (let i = 0; i < seconds; i++) server.tick();
+}
 
 const START_TIMEOUT_MS = 15_000;
 
@@ -51,14 +56,21 @@ export async function startPanel(options: { server?: MinecraftServer; env?: Reco
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
   const socketPath = join(dir, "agent.sock");
   const server = options.server ?? new SimulatedServer({ seed: 1 });
-  const agent = await startAgent({ server, socketPath });
+  let agent: Agent | null = await startAgent({ server, socketPath });
+  const stopAgent = async () => {
+    await agent?.close();
+    agent = null;
+  };
   const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env });
   if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
   return {
     url: panel.url,
+    stopAgent,
+    /** Vuelve a levantar el agente, con el mismo server o con otro. */
+    startAgent: async (next: MinecraftServer = server) => void (agent = await startAgent({ server: next, socketPath })),
     close: async () => {
       await panel.close();
-      await agent.close();
+      await stopAgent();
       await rm(dir, { recursive: true, force: true });
     },
   };

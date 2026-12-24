@@ -1,0 +1,73 @@
+import { useSyncExternalStore } from "react";
+import { applyEvent, type Live, type LiveEvent } from "@/lib/live";
+
+/** Sin noticias por más de dos latidos, la conexión está muerta aunque el navegador no lo sepa. */
+const SILENCE_MS = 45_000;
+const RETRY_MS = 2000;
+const RECOVER_TIMEOUT_MS = 10_000;
+
+const NOTHING_YET: Live = { connection: "connecting", snapshot: null };
+
+/** Una sola conexión por página, compartida entre todos los componentes que la usan. */
+let live = NOTHING_YET;
+let source: EventSource | undefined;
+let silence: ReturnType<typeof setTimeout> | undefined;
+let retry: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+
+function update(next: Live) {
+  live = next;
+  for (const listener of listeners) listener();
+}
+
+function connect() {
+  disconnect();
+  source = new EventSource("/api/events");
+  source.onopen = watchSilence;
+  source.onmessage = ({ data }) => {
+    watchSilence();
+    update(applyEvent(live, JSON.parse(data) as LiveEvent));
+  };
+  source.onerror = () => {
+    update({ ...live, connection: "panel_down" });
+    // El navegador reintenta solo, salvo que el panel haya contestado con un error.
+    if (source?.readyState === EventSource.CLOSED) void recover();
+  };
+  watchSilence();
+}
+
+function disconnect() {
+  source?.close();
+  clearTimeout(silence);
+  clearTimeout(retry);
+}
+
+function watchSilence() {
+  clearTimeout(silence);
+  silence = setTimeout(() => {
+    update({ ...live, connection: "panel_down" });
+    connect();
+  }, SILENCE_MS);
+}
+
+async function recover() {
+  clearTimeout(silence);
+  // EventSource no dice por qué lo rechazaron: hay que preguntar aparte.
+  const response = await fetch("/api/events", { method: "HEAD", signal: AbortSignal.timeout(RECOVER_TIMEOUT_MS) }).catch(() => null);
+  if (response?.status === 401) return location.assign("/login");
+  if (listeners.size > 0) retry = setTimeout(connect, RETRY_MS);
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1) connect();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) disconnect();
+  };
+}
+
+/** Lo que pasa en el server, en vivo. */
+export function useLive(): Live {
+  return useSyncExternalStore(subscribe, () => live, () => NOTHING_YET);
+}
