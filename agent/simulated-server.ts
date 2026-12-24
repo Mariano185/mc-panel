@@ -175,7 +175,7 @@ export class SimulatedServer implements MinecraftServer {
     return inventedHistory(range, this.#now, this.#seed);
   }
 
-  subscribe(listener: (event: ServerEvent) => void) {
+  subscribe(listener: (event: ServerEvent) => void): () => void {
     this.#listeners.add(listener);
     return () => void this.#listeners.delete(listener);
   }
