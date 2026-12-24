@@ -87,7 +87,7 @@ Los nombres que pueden entrar cuando está prendida. Es opcional.
 _Evitar_: whitelist
 
 **Paisaje**:
-La escena de bloques del Inicio, que muestra si el server está prendido y quién juega.
+El dibujo de bloques del Inicio, que muestra si el server está prendido y quién juega. El login lo usa de fondo, siempre de noche.
 _Evitar_: fondo, escena
 
 **Muñequito**:

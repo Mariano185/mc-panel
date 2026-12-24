@@ -1,0 +1,241 @@
+/* Solo se animan `transform` y `opacity`: el panel puede quedar abierto todo el día. */
+
+/* En una capa, para que quien la usa pueda ubicarla con sus propias clases. */
+@layer components {
+  .landscape {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background: #5b6f95;
+    color: #ffffff;
+    /* El color del texto cambia de una vez, cuando el cielo ya va por la mitad. */
+    transition: color 1ms 0.3s;
+    /* Cuánto se corren el sol y la luna para no quedar detrás del texto. */
+    --orb-x: 60px;
+    --orb-y: 60px;
+
+    @media (width >= 80rem) {
+      --orb-x: 0px;
+      --orb-y: 0px;
+    }
+
+    &:is([data-state="running"], [data-state="starting"]) {
+      color: #13212b;
+      transition-delay: 0.6s;
+    }
+  }
+}
+
+.landscape :is(.stage svg, .pig, .layer) {
+  position: absolute;
+}
+
+.layer {
+  inset: 0;
+}
+
+/* El escenario mide siempre lo mismo y se ve la parte del medio, corrida lo justo para que la casa entre entera. */
+.stage {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 2400px;
+  height: 340px;
+  margin-left: min(-1200px, 50% - 1740px);
+}
+
+/* Cómo se ve cada estado */
+
+.sky,
+.stars,
+.clouds,
+.storm,
+.lights,
+.sign,
+.layer-day,
+.scenery-night {
+  opacity: 0;
+  transition: opacity 1.4s;
+}
+
+.orb {
+  transform: translate(var(--orb-x), calc(var(--orb-y) + var(--height, 360px)));
+  transition: transform 1.8s cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+
+.sky {
+  position: absolute;
+  inset: 0;
+}
+
+.sky-day {
+  background-image: linear-gradient(#9fd0ea, #b9deef);
+}
+.sky-dawn {
+  background-image: linear-gradient(#a9bfe0, #f7c59f);
+}
+.sky-dusk {
+  background-image: linear-gradient(#2f2f57, #7a4a63);
+}
+.sky-night {
+  background-image: linear-gradient(#171d33, #1f2740);
+}
+.sky-storm {
+  background-image: linear-gradient(#363c49, #565e6c);
+}
+
+[data-state="running"] :is(.sky-day, .clouds, .layer-day),
+[data-state="starting"] .sky-dawn,
+[data-state="stopping"] .sky-dusk,
+[data-state="stopped"] :is(.sky-night, .stars, .scenery-night),
+[data-state="problem"] :is(.sky-storm, .storm, .sign),
+:is([data-state="starting"], [data-state="stopping"]) .lights {
+  opacity: 1;
+}
+
+[data-state="starting"] :is(.clouds, .scenery-night) {
+  opacity: 0.4;
+}
+[data-state="stopping"] :is(.stars, .scenery-night),
+[data-state="problem"] .scenery-night {
+  opacity: 0.6;
+}
+[data-state="stopping"] .clouds {
+  opacity: 0.2;
+}
+
+[data-state="running"] .sun {
+  --height: 0px;
+}
+[data-state="starting"] .sun {
+  --height: 80px;
+}
+[data-state="stopping"] .sun {
+  --height: 100px;
+}
+[data-state="stopped"] .moon {
+  --height: 0px;
+}
+
+/* Lo que se mueve */
+
+.sway {
+  animation: sway 2.6s ease-in-out infinite alternate;
+}
+.twinkle {
+  animation: twinkle 1.8s ease-in-out infinite alternate;
+}
+.cloud {
+  transform: translateX(var(--rest));
+  animation: drift linear infinite;
+}
+.bird {
+  transform: translate(1290px, 40px);
+  animation: fly 34s linear infinite;
+}
+.wing {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: flap 0.3s steps(2) infinite alternate;
+}
+.smoke {
+  opacity: 0.9;
+  &:nth-child(2) {
+    transform: translate(9px, -25px);
+    opacity: 0.6;
+  }
+  &:nth-child(3) {
+    transform: translate(17px, -49px);
+    opacity: 0.3;
+  }
+  animation: rise 4.5s linear infinite;
+}
+.bolt {
+  animation: strike 5s linear infinite;
+}
+.pig {
+  top: 240px;
+  left: 1410px;
+  animation: wander 46s linear infinite;
+}
+.pig-body {
+  animation: turn 46s linear infinite;
+}
+.leg {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: step 0.44s ease-in-out infinite alternate;
+}
+.leg-back {
+  animation-direction: alternate-reverse;
+}
+/* De noche el chanchito duerme donde quedó, echado y con los ojos cerrados. */
+[data-state="stopped"] {
+  & :is(.pig, .pig-body) {
+    animation-play-state: paused;
+  }
+  & .pig {
+    margin-top: 8px;
+  }
+  & .leg {
+    animation: none;
+    transform: scaleY(0.4);
+  }
+  & .pig-eye {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transform: scaleY(0.3);
+  }
+}
+
+@keyframes sway {
+  to { transform: translateX(4px); }
+}
+@keyframes twinkle {
+  to { opacity: 0.25; }
+}
+@keyframes drift {
+  from { transform: translateX(-300px); }
+  to { transform: translateX(2700px); }
+}
+@keyframes fly {
+  from { transform: translate(-100px, 70px); }
+  50% { transform: translate(1300px, 30px); }
+  to { transform: translate(2700px, 90px); }
+}
+@keyframes flap {
+  to { transform: scaleY(0.2); }
+}
+@keyframes rise {
+  from { transform: translate(0, 0); opacity: 0.9; }
+  to { transform: translate(26px, -74px); opacity: 0; }
+}
+@keyframes strike {
+  0%, 60%, 66%, 100% { opacity: 1; }
+  63% { opacity: 0.2; }
+}
+@keyframes wander {
+  from, to { transform: translateX(0); }
+  50% { transform: translateX(-440px); }
+}
+@keyframes turn {
+  from, 49.9% { transform: scaleX(-1); }
+  50%, to { transform: scaleX(1); }
+}
+@keyframes step {
+  from { transform: rotate(-28deg); }
+  to { transform: rotate(28deg); }
+}
+
+/* La pestaña está en segundo plano: ver `document.astro`. */
+:root[data-hidden] .landscape * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landscape,
+  .landscape * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

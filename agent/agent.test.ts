@@ -49,6 +49,7 @@ test("informa el estado del server", async (t) => {
   assert.equal(reply.id, 1);
   assert.equal(reply.data.state, "running");
   assert.equal(reply.data.maxPlayers, 20);
+  assert.equal(reply.data.now - reply.data.since, (4 * 60 + 56) * 60_000);
 });
 
 test("rechaza lo que no está en la lista cerrada", async (t) => {

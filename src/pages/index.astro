@@ -1,5 +1,5 @@
 ---
-import { ServerState } from "../components/server-state";
+import { Home } from "../components/home";
 import Panel from "../layouts/panel.astro";
 import { askAgent } from "../lib/agent";
 
@@ -7,5 +7,5 @@ const status = await askAgent("server.status", {}).catch(() => null);
 ---
 
 <Panel title="Inicio">
-  <ServerState client:load initial={status} />
+  <Home client:load initial={status} />
 </Panel>
