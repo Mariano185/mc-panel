@@ -16,13 +16,17 @@ export interface Service {
   offAt: number | null;
   /** Lo que espera systemd en cada paso de un apagado, o null si espera para siempre. */
   stopTimeoutMs: number | null;
+  /** Dónde están sus procesos en el árbol de grupos de control (cgroup), o null si no está corriendo. */
+  controlGroup: string | null;
 }
 
 const PROPERTIES = [
   "LoadState", "ActiveState", "SubState", "Job", "Result", "ExecMainStatus", "NRestarts",
   "InactiveExitTimestamp", "ActiveEnterTimestamp", "ActiveExitTimestamp", "InactiveEnterTimestamp", "TimeoutStopUSec",
 ] as const;
-type Properties = Record<(typeof PROPERTIES)[number], string>;
+/** Las que pueden faltar: los ejemplos de los tests son salidas verdaderas, de antes de que se pidieran. */
+const OPTIONAL = ["ControlGroup"] as const;
+type Properties = Record<(typeof PROPERTIES)[number], string> & Partial<Record<(typeof OPTIONAL)[number], string>>;
 
 const STATES: Record<string, Service["state"]> = {
   active: "active",
@@ -42,7 +46,7 @@ const run = promisify(execFile);
 
 /** Consulta el servicio. `show` solo lee, y no hacen falta permisos especiales. */
 export async function showService(service: string): Promise<string> {
-  const { stdout } = await run("systemctl", ["show", "--timestamp=unix", `--property=${PROPERTIES.join(",")}`, "--", service], { timeout: 5000 });
+  const { stdout } = await run("systemctl", ["show", "--timestamp=unix", `--property=${[...PROPERTIES, ...OPTIONAL].join(",")}`, "--", service], { timeout: 5000 });
   return stdout;
 }
 
@@ -61,6 +65,7 @@ export function parseService(output: string): Service {
     endedAt: parseTime(properties.ActiveExitTimestamp),
     offAt: parseTime(properties.InactiveEnterTimestamp),
     stopTimeoutMs: parseTimeout(properties.TimeoutStopUSec),
+    controlGroup: properties.ControlGroup || null,
   };
 }
 
@@ -70,7 +75,9 @@ function misunderstood(name: string, value: string | undefined): never {
 
 function parseProperties(output: string): Properties {
   const found = new Map(output.split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
-  return Object.fromEntries(PROPERTIES.map((name) => [name, found.get(name) ?? misunderstood(name, undefined)])) as Properties;
+  const required = PROPERTIES.map((name) => [name, found.get(name) ?? misunderstood(name, undefined)]);
+  const optional = OPTIONAL.filter((name) => found.has(name)).map((name) => [name, found.get(name)]);
+  return Object.fromEntries([...required, ...optional]) as Properties;
 }
 
 /** "@1798126765", en segundos. */

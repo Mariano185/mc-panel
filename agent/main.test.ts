@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ask, statusOf } from "../test/agent.ts";
 import { answerWell, startFakeGame } from "../test/fake-game.ts";
+import { startFakeRcon, tpsReply } from "../test/fake-rcon.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 
 const MAIN = ["agent/main.ts"];
@@ -73,7 +74,9 @@ test("si no puede mirar el servicio no arranca, y dice por qué", (t) => {
 
 /** Corre el agente hasta que escucha. */
 async function startMain(t: TestContext, env: Record<string, string>) {
-  const child = spawn(process.execPath, MAIN, { env: { ...CLEAN, ...env }, stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, MAIN, { env: { ...CLEAN, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => void (stderr += chunk));
   const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
   t.after(async () => {
     child.kill("SIGKILL");
@@ -83,7 +86,7 @@ async function startMain(t: TestContext, env: Record<string, string>) {
     child.stdout.setEncoding("utf8").once("data", resolve);
     void exited.then((code) => reject(new Error(`El agente terminó con ${code}`)));
   });
-  return { greeting, stop: () => (child.kill("SIGTERM"), exited) };
+  return { greeting, pid: child.pid!, stderr: () => stderr, stop: () => (child.kill("SIGTERM"), exited) };
 }
 
 /** Espera a que el agente vea el cambio. */
@@ -149,6 +152,29 @@ test("lo que escriben en el chat llega al agente en menos de un segundo", async 
   assert.deepEqual(lines.map(({ kind }) => kind), ["join", "chat"]);
   const players = (await ask(socketPath, "players.list")).data;
   assert.deepEqual(players.map(({ name, status }: { name: string; status: string }) => [name, status]), [["MateAmargo", "online"]]);
+});
+
+test("con la clave de RCON mal dice qué pasa sin mostrarla, y el agente casi no gasta procesador", async (t) => {
+  const { env, says, dir } = fakeSystemctl(t);
+  const game = await startFakeGame(t, answerWell({ online: 1 }));
+  const rcon = await startFakeRcon(t, { password: "la-buena", answer: (_, reply) => reply(tpsReply("20.0")) });
+  writeFileSync(join(dir, "server.properties"), `enable-rcon=true\nrcon.port=${rcon.port}\nrcon.password=la-de-antes-77\n`);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  // El grupo de control del propio test hace de servicio: el agente lo lee de verdad.
+  const group = readFileSync("/proc/self/cgroup", "utf8").trim().split(":").at(-1);
+  says(`${systemctlShow("prendido", { startedAt: now - 60_000, activeAt: now - 60_000 })}ControlGroup=${group}\n`);
+  const { pid, stderr } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  await until(env.AGENT_SOCKET, "running");
+  assert.match(stderr(), /TPS.*clave/);
+  assert.doesNotMatch(stderr(), /la-de-antes-77/);
+
+  // Lo que gastó el proceso del agente, en tics del sistema (100 por segundo).
+  const ticks = () => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]!.split(" ").slice(11, 13).reduce((sum, value) => sum + Number(value), 0);
+  const [before, start] = [ticks(), Date.now()];
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  const percent = (ticks() - before) / 100 / ((Date.now() - start) / 1000) * 100;
+  t.diagnostic(`el agente gastó ${percent.toFixed(2)}% de un procesador`);
+  assert.ok(percent < 1, `gastó ${percent.toFixed(2)}% de un procesador`);
 });
 
 test("el modo simulado también arranca en solo lectura, salvo que se pida lo contrario", async (t) => {

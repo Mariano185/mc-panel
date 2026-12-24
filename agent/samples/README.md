@@ -13,6 +13,7 @@ Todo es inventado: los jugadores no existen y las direcciones son de las reserva
 | Las tres líneas que deja cada consulta por RCON | Visto en el registro de un server Paper |
 | Los comandos de los jugadores (`issued server command`) | Visto en el registro de un server Paper |
 | Lo que contesta `systemctl show` en cada situación | Salidas verdaderas de systemd 257, con servicios de prueba |
+| `cgroup/`: memoria y procesador de un servicio | El formato de cgroup v2, con números inventados |
 
 `paper-log.txt` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto. Los casos más raros del registro (rotación, líneas partidas, errores de varias líneas, contraseñas e IPs) están escritos en `real-server-log.test.ts`.
 

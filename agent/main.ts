@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { startAgent } from "./agent.ts";
 import { type Config, readConfig } from "./config.ts";
@@ -6,11 +7,17 @@ import { askGame } from "./game-status.ts";
 import { LogFile } from "./log-file.ts";
 import type { AnyServer } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
+import { readRconSettings } from "./server-properties.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 import { showService } from "./systemd.ts";
+import { readUsage } from "./usage.ts";
 
 const LOOK_EVERY_MS = 2000;
 const READ_LOG_EVERY_MS = 250;
+/** El TPS se pregunta por RCON, y cada consulta deja líneas en el registro: alcanza con una por minuto. */
+const MEASURE_TPS_EVERY_MS = 60_000;
+/** Donde el sistema muestra los grupos de control (cgroup v2), con lo que gasta cada servicio. */
+const CGROUPS = "/sys/fs/cgroup";
 
 /** Un server en marcha, y cómo dejar de seguirlo. */
 interface Followed {
@@ -30,17 +37,28 @@ function simulate(readOnly: boolean): Followed {
 
 async function watch({ dir, service, port }: Extract<Config, { mode: "real" }>): Promise<Followed> {
   const log = join(dir, "logs", "latest.log");
-  const server = new RealServer({ showService: () => showService(service), askGame: () => askGame(port), log: new LogFile(log) });
+  const server = new RealServer({
+    showService: () => showService(service),
+    askGame: () => askGame(port),
+    log: new LogFile(log),
+    rconSettings: () => readRconSettings(dir),
+    usage: (controlGroup) => readUsage(join(CGROUPS, controlGroup)),
+    cpus: cpus().length,
+  });
   await server.look().catch((error: Error) => {
     throw new Error(`No se puede mirar el servicio ${service}. ${error.message}`);
   });
   // Al arrancar se lee el registro entero, para tener las últimas líneas y saber quién está conectado.
   const cannotRead = `No se puede leer el registro ${log}.`;
   await server.readLog().catch((error: Error) => console.error(`${cannotRead} ${error.message}`));
+  // El primer TPS se pide enseguida, sin esperarlo: si RCON no contesta, el resto arranca igual.
+  const cannotMeasure = "No se puede medir el TPS.";
+  void server.measureTps().catch((error: Error) => console.error(`${cannotMeasure} ${error.message}`));
   const stops = [
     repeat(LOOK_EVERY_MS, () => server.look(), `No se puede mirar el servicio ${service}.`),
     // El registro se lee mucho más seguido, para que el chat llegue enseguida.
     repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
+    repeat(MEASURE_TPS_EVERY_MS, () => server.measureTps(), cannotMeasure),
   ];
   return { server, stop: () => stops.forEach((stop) => stop()) };
 }

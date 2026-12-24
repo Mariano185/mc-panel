@@ -4,9 +4,13 @@ import type { LogRead } from "./log-file.ts";
 import type {
   ActivityItem, ActivityKind, ConsoleLine, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
 } from "./minecraft-server.ts";
-import { addActivity } from "./recent.ts";
+import { Rcon } from "./rcon.ts";
+import { addActivity, addSample } from "./recent.ts";
+import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
 import { parseService, type Service } from "./systemd.ts";
+import { parseTps } from "./tps.ts";
+import type { Usage } from "./usage.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -19,6 +23,12 @@ const SILENCE_LIMIT = 30 * SECOND;
 const STOP_MARGIN = 5 * SECOND;
 /** Si hace más que esto que no se puede mirar, lo último que se vio ya no sirve. */
 const STALE_AFTER = 30 * SECOND;
+/** Lo que se espera una respuesta de RCON. */
+const RCON_TIMEOUT = 5 * SECOND;
+/** Después de una falla se vuelve a probar al minuto, después a los 2, a los 4… hasta un intento cada 15 minutos. */
+const RCON_RETRY_FIRST = MINUTE;
+const RCON_RETRY_MAX = 15 * MINUTE;
+const MB = 1024 * 1024;
 /** El juego se mira cada tanto y el registro al instante: un rato pueden no coincidir en cuántos hay. */
 const MISMATCH_LIMIT = 10 * SECOND;
 
@@ -28,6 +38,13 @@ interface Sources {
   askGame: () => Promise<GameStatus | null>;
   /** El registro del server. Sin él, la consola queda vacía. */
   log?: { read: () => Promise<LogRead> };
+  /** Cómo hablarle por RCON, o null si no se puede. Sin esto, el TPS queda sin datos. */
+  rconSettings?: () => Promise<RconSettings | null>;
+  rconTimeoutMs?: number;
+  /** Lo que gastan los procesos de un grupo de control. Sin esto no hay muestras de uso. */
+  usage?: (controlGroup: string) => Promise<Usage>;
+  /** Cuántos procesadores tiene la máquina: el uso se muestra sobre el total. */
+  cpus?: number;
   now?: () => number;
 }
 
@@ -59,6 +76,15 @@ export class RealServer implements ReadOnlyServer {
   readonly #log = new ServerLog((line) => this.#emit({ type: "console", line }));
   /** Cuándo terminó la última vez que se apagó por un `stop` escrito en el juego: si después vuelve solo, no es una caída. */
   #endedAfterStop: number | null = null;
+  #rcon: Rcon | null = null;
+  /** El TPS de la última consulta, o null si salió mal. */
+  #tps: number | null = null;
+  /** Después de una falla se espera cada vez más para volver a probar, para no llenar el registro de intentos. */
+  #rconFailures = 0;
+  #rconRetryAt = 0;
+  #lastUsage: { at: number; cpuUsec: number } | null = null;
+  /** Las muestras de la última hora. */
+  #samples: MetricsSample[] = [];
   /** Desde cuándo el registro dice que hay más conectados que el juego. */
   #mismatchSince: number | null = null;
 
@@ -80,6 +106,25 @@ export class RealServer implements ReadOnlyServer {
     const game = service.state === "active" ? await this.#sources.askGame() : null;
     this.#lookedAt = this.#now();
     this.#updatePlayers(() => this.#update(service, game));
+    await this.#measureUsage(service);
+  }
+
+  /** Le pregunta el TPS al juego por RCON. Conviene una vez por minuto. Si falla, el TPS queda sin datos y avisa por qué. */
+  async measureTps() {
+    if (this.#now() < this.#rconRetryAt) return;
+    const settings = (await this.#sources.rconSettings?.()) ?? null;
+    if (JSON.stringify(settings) !== JSON.stringify(this.#rcon?.settings ?? null)) {
+      this.#rcon?.close();
+      this.#rcon = settings && new Rcon(settings, this.#sources.rconTimeoutMs ?? RCON_TIMEOUT);
+    }
+    try {
+      this.#tps = this.#rcon ? parseTps(await this.#rcon.command("tps")) : null;
+      this.#rconFailures = 0;
+    } catch (error) {
+      this.#tps = null;
+      this.#rconRetryAt = this.#now() + Math.min(RCON_RETRY_MAX, RCON_RETRY_FIRST * 2 ** this.#rconFailures++);
+      throw error;
+    }
   }
 
   async status() {
@@ -102,7 +147,7 @@ export class RealServer implements ReadOnlyServer {
   }
 
   async metricsHistory(): Promise<MetricsSample[]> {
-    return [];
+    return [...this.#samples];
   }
 
   async whitelist(): Promise<Whitelist> {
@@ -205,6 +250,25 @@ export class RealServer implements ReadOnlyServer {
     const status = this.#status();
     if (!statusBefore || JSON.stringify(status) !== JSON.stringify({ ...statusBefore, now: status.now })) this.#emit({ type: "status", status });
     for (const [kind, at] of news) this.#record(kind, at);
+  }
+
+  /** Lee lo que gasta el servicio y, si está prendido, guarda una muestra. El procesador se calcula entre dos lecturas. */
+  async #measureUsage(service: Service) {
+    const usage = service.controlGroup && this.#sources.usage ? await this.#sources.usage(service.controlGroup).catch(() => null) : null;
+    const before = this.#lastUsage;
+    const now = this.#lookedAt;
+    this.#lastUsage = usage && { at: now, cpuUsec: usage.cpuUsec };
+    if (!usage || !before || now <= before.at || this.#situation?.state !== "running") return;
+    const cpus = this.#sources.cpus ?? 1;
+    const sample: MetricsSample = {
+      at: now,
+      tps: this.#tps,
+      memoryMb: Math.round(usage.memoryBytes / MB),
+      cpuPercent: Math.round(((usage.cpuUsec - before.cpuUsec) / 1000 / (now - before.at) / cpus) * 1000) / 10,
+      players: this.#game?.playersOnline ?? 0,
+    };
+    this.#samples = addSample(this.#samples, sample);
+    this.#emit({ type: "metrics", sample });
   }
 
   /** Cuándo le pidieron `stop` desde el juego, si fue en la vez que está prendido ahora. */
