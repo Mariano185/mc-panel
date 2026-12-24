@@ -8,10 +8,10 @@ export interface ReadableServer {
   /** Las últimas líneas de la consola, de la más vieja a la más nueva. */
   consoleHistory(): Promise<ConsoleLine[]>;
 
-  /** Todos los que jugaron alguna vez, conectados o no. */
+  /** Todos los que jugaron alguna vez, conectados o no, y los baneados, aunque nunca hayan jugado. */
   players(): Promise<Player[]>;
 
-  /** null si no se puede saber: por ahora, la del server verdadero. */
+  /** null si no se puede saber, como cuando el agente no puede leer los archivos del server. */
   whitelist(): Promise<Whitelist | null>;
 
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */
@@ -127,8 +127,10 @@ export interface Player {
    * como uno escrito a mano o el de alguien que entra desde la misma IP. La IP no sale del agente.
    */
   ipBan: IpBan;
+  /** Los números de alguien conectado pueden venir atrasados: el server los guarda cada tanto. */
   playedMinutes: number;
   deaths: number;
+  /** Lo que caminó, corrió, anduvo agachado, nadó y anduvo en bote. */
   walkedMeters: number;
   mobKills: number;
 }
@@ -149,7 +151,7 @@ export interface ActivityItem {
 /** Quiénes pueden entrar cuando está prendida. Es opcional: el panel nunca la prende solo. */
 export interface Whitelist {
   enabled: boolean;
-  /** En el orden en que se agregaron. */
+  /** En el orden en que los tiene el server. */
   names: string[];
 }
 

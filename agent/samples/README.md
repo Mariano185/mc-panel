@@ -13,9 +13,14 @@ Todo es inventado: los jugadores no existen y las direcciones son de las reserva
 | Las tres líneas que deja cada consulta por RCON | Visto en el registro de un server Paper |
 | Los comandos de los jugadores (`issued server command`) | Visto en el registro de un server Paper |
 | Lo que contesta `systemctl show` en cada situación | Salidas verdaderas de systemd 257, con servicios de prueba |
+| `server/`: las estadísticas de un jugador (`play_time`, `mob_kills`, las distancias y que `deaths` puede faltar), y dónde se guardan | Visto en un server Paper |
+| `server/`: los nombres (`usercache.json`), los bans y la lista blanca | Según la documentación de Minecraft y Paper, sin comprobar |
+| Que un jugador también tiene un archivo en `players/data/`, aunque no tenga estadísticas | Según la documentación de Minecraft y Paper, sin comprobar |
 | `cgroup/`: memoria y procesador de un servicio | El formato de cgroup v2, con números inventados |
 
 `paper-log.txt` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto. Los casos más raros del registro (rotación, líneas partidas, errores de varias líneas, contraseñas e IPs) están escritos en `real-server-log.test.ts`.
+
+`server/` es la carpeta de un server inventado. Tiene jugadores completos (MateAmargo), con estadísticas que faltan (Lunita22, sin muertes) o sin ninguna (Cactus_7), uno repetido con dos UUID (ElZorro), uno con el archivo cortado a la mitad a propósito (PampaDev), un baneado, un nombre anotado de alguien que nunca entró (NuncaEntro) y unas estadísticas sin nombre. La fecha de cada archivo la ponen los tests.
 
 En `systemctl.txt`, "terminó solo" es la situación más engañosa: systemd dice que se está deteniendo, igual que en un apagado pedido. La diferencia es `Job`, que solo tiene un número si alguien lo pidió.
 

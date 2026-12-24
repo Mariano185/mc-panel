@@ -1,9 +1,12 @@
 import type { GameStatus } from "./game-status.ts";
 import { type History, WITHOUT_HISTORY } from "./history.ts";
+import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ConsoleLine, MetricsRange, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
+  ActivityItem, ActivityKind, ConsoleLine, IpBan, MetricsRange, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
 } from "./minecraft-server.ts";
+import { nameKey } from "./params.ts";
+import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
 import { ACTIVITY_ITEMS, addActivity, addSample } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
@@ -38,6 +41,8 @@ interface Sources {
   askGame: () => Promise<GameStatus | null>;
   /** El registro del server. Sin él, la consola queda vacía. */
   log?: { read: () => Promise<LogRead> };
+  /** Lo que los archivos del server dicen de los jugadores. Sin esto, solo se conoce a los que aparecen en el registro. */
+  playerFiles?: { read: (now: number) => Promise<PlayerRecords> };
   /** Cómo hablarle por RCON, o null si no se puede. Sin esto, el TPS queda sin datos. */
   rconSettings?: () => Promise<RconSettings | null>;
   rconTimeoutMs?: number;
@@ -77,6 +82,8 @@ export class RealServer implements ReadOnlyServer {
   #tryingSince: number | null = null;
   #activity: ActivityItem[] = [];
   #nextActivityId = 1;
+  /** Lo último que se leyó de los archivos de los jugadores. */
+  #records = NO_RECORDS;
   readonly #log = new ServerLog((line) => {
     this.#emit({ type: "console", line });
     // Lo que ya estaba en el registro cuando arrancó el agente no es novedad: si no, cada reinicio lo repetiría.
@@ -130,7 +137,19 @@ export class RealServer implements ReadOnlyServer {
   async readLog() {
     if (!this.#sources.log) return;
     const { lines, writtenAt } = await this.#sources.log.read();
-    this.#updatePlayers(() => this.#log.add(lines, writtenAt));
+    // Sin líneas nuevas no puede cambiar nadie: así, leerlo seguido no cuesta más cuanta más gente haya jugado.
+    if (lines.length === 0) this.#log.add(lines, writtenAt);
+    else this.#updatePlayers(() => this.#log.add(lines, writtenAt));
+  }
+
+  /** Lee de los archivos del server quiénes jugaron, sus números, los bans y la lista blanca, y avisa si algo cambió. */
+  async readPlayers() {
+    const records = await this.#sources.playerFiles?.read(this.#now());
+    if (!records) return;
+    const before = JSON.stringify(this.#records.whitelist);
+    this.#updatePlayers(() => (this.#records = records));
+    const { whitelist } = records;
+    if (whitelist && JSON.stringify(whitelist) !== before) this.#emit({ type: "whitelist", whitelist });
   }
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
@@ -186,8 +205,6 @@ export class RealServer implements ReadOnlyServer {
     return this.#log.history();
   }
 
-  // Para lo que sigue hay que medir el uso, que todavía no se hace.
-
   async players(): Promise<Player[]> {
     return this.#players();
   }
@@ -201,9 +218,8 @@ export class RealServer implements ReadOnlyServer {
     return [...stored.filter(({ at, span = 0 }) => at + span <= firstLive), ...this.#samples];
   }
 
-  /** Todavía no se lee: no se sabe si está prendida ni quiénes figuran. */
   async whitelist(): Promise<Whitelist | null> {
-    return null;
+    return this.#records.whitelist;
   }
 
   subscribe(listener: (event: ServerEvent) => void): () => void {
@@ -226,16 +242,41 @@ export class RealServer implements ReadOnlyServer {
     if (JSON.stringify(players) !== before) this.#emit({ type: "players", players });
   }
 
-  /** Si el server no está prendido no hay nadie conectado, diga lo que diga el registro: puede haberse caído sin despedirlos. */
+  /**
+   * Los que jugaron alguna vez, según los archivos, y lo que el registro sabe de los de ahora.
+   * Si el server no está prendido no hay nadie conectado, diga lo que diga el registro: puede haberse caído sin despedirlos.
+   */
   #players(): Player[] {
     const down = this.#run === null;
     const downSince = this.#situation?.since ?? this.#now();
-    return this.#log.players().map(({ name, online, since }) => ({
-      name,
-      status: online && !down ? "online" : "offline",
-      since: online && down ? Math.max(since, downSince) : since,
-      ipKnown: false, ipBan: null, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0,
-    }));
+    const players = new Map<string, Omit<Player, "ipKnown" | "ipBan">>();
+    for (const { name, lastSeen, stats } of this.#records.played) players.set(nameKey(name), { name, status: "offline", since: lastSeen, ...stats });
+    for (const { name, online, since } of this.#log.players()) {
+      const player = players.get(nameKey(name));
+      // Si alguien entró con el mismo nombre en otras mayúsculas y salió, el que sigue jugando sigue conectado.
+      if (player?.status === "online" && !online) continue;
+      players.set(nameKey(name), {
+        ...NO_STATS,
+        ...player,
+        name,
+        status: online && !down ? "online" : "offline",
+        since: online && down ? Math.max(since, downSince) : since,
+      });
+    }
+    for (const { name, at } of this.#records.bans) {
+      const player = players.get(nameKey(name));
+      // Si todavía está jugando, está conectado: el ban se nota cuando sale.
+      if (player?.status !== "online") players.set(nameKey(name), { ...NO_STATS, name, ...player, status: "banned", since: at });
+    }
+    return [...players.values()].map((player) => ({ ...player, ipKnown: this.#log.addressOf(player.name) !== undefined, ipBan: this.#ipBan(player.name) }));
+  }
+
+  /** Si su IP está baneada: con su nombre en el motivo, o la que se le conoce del registro. */
+  #ipBan(name: string): IpBan {
+    const { bannedIps } = this.#records;
+    if (bannedIps.some(({ reason }) => isIpBanOf(reason, name))) return "own";
+    const known = this.#log.addressOf(name);
+    return bannedIps.some(({ address }) => address === known) ? "other" : null;
   }
 
   #status(): ServerStatus {

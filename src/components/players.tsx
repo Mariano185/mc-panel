@@ -17,9 +17,6 @@ import { WhitelistSection } from "./whitelist";
 /** Cómo queda ordenada cada columna cuando se ordena por ella. */
 const SORTED: Record<PlayerOrder, "ascending" | "descending" | "other"> = { name: "ascending", status: "other", played: "descending", deaths: "descending" };
 const DOTS: Record<Player["status"], string> = { online: "bg-primary", offline: "bg-muted-foreground", banned: "bg-banned" };
-/** Con el server verdadero, para que la lista corta y los ceros no parezcan datos. */
-const NOT_READ_YET =
-  "Del server verdadero, por ahora, solo aparecen los que entraron desde su último arranque, y todavía no se leen las estadísticas ni los bans: los números quedan en cero y nadie figura como baneado.";
 
 /**
  * Todos los que jugaron alguna vez, con un orden, un filtro y un buscador, y el detalle del que se elija.
@@ -69,8 +66,6 @@ function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { 
             />
           </label>
         </header>
-        {/* Hasta que el agente lea los jugadores, las estadísticas y los bans de los archivos del server verdadero. */}
-        {!status.simulated && <p className="bg-muted rounded-md px-3 py-2">{NOT_READ_YET}</p>}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div role="group" aria-label="Mostrar" className="flex flex-wrap gap-1">
             {Object.entries(PLAYER_FILTERS).map(([key, label]) => (
@@ -100,10 +95,14 @@ function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { 
             </select>
           </label>
         </div>
+        {/* Vale también para el detalle, que está al lado. */}
+        {players.some((player) => player.status === "online") && (
+          <p className="text-muted-foreground text-sm">Los números de los que están conectados pueden venir atrasados: el server los guarda cada tanto.</p>
+        )}
         <PlayersTable players={players} view={view} now={now} onPick={pick} />
       </div>
       <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} whitelist={whitelist} now={now} />
-      {/* Abajo de la tabla, y en el celular después del detalle. Si no se sabe cómo está, como con el server verdadero por ahora, no se muestra. */}
+      {/* Abajo de la tabla, y en el celular después del detalle. Si no se sabe cómo está, no se muestra. */}
       {whitelist && (
         <div className="px-4 pb-8 max-lg:pt-6 md:px-8 lg:col-start-1">
           <WhitelistSection whitelist={whitelist} players={players} status={status} />

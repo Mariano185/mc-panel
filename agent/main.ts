@@ -7,6 +7,7 @@ import { askGame } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
 import { LogFile } from "./log-file.ts";
 import type { AnyServer } from "./minecraft-server.ts";
+import { PlayerFiles } from "./player-files.ts";
 import { RealServer } from "./real-server.ts";
 import { readRconSettings } from "./server-properties.ts";
 import { SimulatedServer } from "./simulated-server.ts";
@@ -45,6 +46,7 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
     showService: () => showService(service),
     askGame: () => askGame(port),
     log: new LogFile(log),
+    playerFiles: new PlayerFiles(dir, { warn: console.error }),
     rconSettings: () => readRconSettings(dir),
     usage: (controlGroup) => readUsage(join(CGROUPS, controlGroup)),
     cpus: cpus().length,
@@ -55,6 +57,8 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
   // Al arrancar se lee el registro entero, para tener las últimas líneas y saber quién está conectado.
   const cannotRead = `No se puede leer el registro ${log}.`;
   await server.readLog().catch((error: Error) => console.error(`${cannotRead} ${error.message}`));
+  const cannotReadPlayers = "No se pueden leer los archivos de los jugadores.";
+  await server.readPlayers().catch((error: Error) => console.error(`${cannotReadPlayers} ${error.message}`));
   // El primer TPS se pide enseguida, sin esperarlo: si RCON no contesta, el resto arranca igual.
   const cannotMeasure = "No se puede medir el TPS.";
   void server.measureTps().catch((error: Error) => console.error(`${cannotMeasure} ${error.message}`));
@@ -63,6 +67,8 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
     repeat(LOOK_EVERY_MS, () => server.measureUsage(), `No se puede leer lo que gasta el servicio ${service}.`),
     // El registro se lee mucho más seguido, para que el chat llegue enseguida.
     repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
+    // Casi siempre alcanza con ver que ningún archivo cambió.
+    repeat(LOOK_EVERY_MS, () => server.readPlayers(), cannotReadPlayers),
     repeat(MEASURE_TPS_EVERY_MS, () => server.measureTps(), cannotMeasure),
   ];
   return {

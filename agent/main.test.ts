@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ask, statusOf } from "../test/agent.ts";
 import { answerWell, startFakeGame } from "../test/fake-game.ts";
 import { startFakeRcon, tpsReply } from "../test/fake-rcon.ts";
+import { copySampleServer } from "../test/sample-server.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 
 const MAIN = ["agent/main.ts"];
@@ -152,6 +153,34 @@ test("lo que escriben en el chat llega al agente en menos de un segundo", async 
   assert.deepEqual(lines.map(({ kind }) => kind), ["join", "chat"]);
   const players = (await ask(socketPath, "players.list")).data;
   assert.deepEqual(players.map(({ name, status }: { name: string; status: string }) => [name, status]), [["MateAmargo", "online"]]);
+});
+
+test("muestra a los que jugaron, los bans y la lista blanca, sigue los cambios y no escribe nada en la carpeta del server", async (t) => {
+  const { env } = fakeSystemctl(t);
+  const { dir, write } = copySampleServer();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Lo que hay en la carpeta, con el contenido y la última escritura de cada archivo.
+  const everything = () => readdirSync(dir, { recursive: true, withFileTypes: true }).map((entry) => {
+    const path = join(entry.parentPath, entry.name);
+    return [path, statSync(path).mtimeMs, entry.isFile() ? readFileSync(path, "utf8") : ""];
+  });
+  const before = everything();
+  const { stderr } = await startMain(t, { ...env, MINECRAFT_DIR: dir });
+  const socketPath = env.AGENT_SOCKET;
+  const banned = async () => (await ask(socketPath, "players.list")).data.filter(({ status }: { status: string }) => status === "banned").map(({ name }: { name: string }) => name);
+  assert.deepEqual((await ask(socketPath, "players.list")).data.map(({ name }: { name: string }) => name).sort(), ["Cactus_7", "ElZorro", "Lunita22", "MateAmargo", "PampaDev", "RompeTodo99"]);
+  assert.deepEqual(await banned(), ["RompeTodo99"]);
+  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: true, names: ["MateAmargo", "Lunita22"] });
+  for (const [action, params] of [["players.ban", { name: "MateAmargo" }], ["players.unban", { name: "RompeTodo99" }], ["whitelist.disable", {}], ["whitelist.add", { name: "ElZorro" }]] as const) {
+    assert.equal((await ask(socketPath, action, params)).error.code, "read_only", action);
+  }
+  assert.deepEqual(everything(), before);
+
+  write("banned-players.json", []);
+  for (let i = 0; i < 100 && (await banned()).length > 0; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(await banned(), []);
+  // El dañado se avisa, y el resto sigue.
+  assert.match(stderr(), /0007\.json.*dañado/);
 });
 
 /** El agente mirando un server prendido, con su RCON. El grupo de control del propio test hace de servicio: el agente lo lee de verdad. */

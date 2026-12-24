@@ -1,0 +1,10 @@
+[
+  {
+    "uuid": "00000000-0000-4000-8000-000000000004",
+    "name": "RompeTodo99",
+    "created": "2026-01-29 18:30:00 +0000",
+    "source": "Server",
+    "expires": "forever",
+    "reason": "Rompió la granja"
+  }
+]

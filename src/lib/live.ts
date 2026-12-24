@@ -11,7 +11,7 @@ export interface Snapshot {
   activity: ActivityItem[];
   /** La última hora, de la muestra más vieja a la más nueva. */
   metrics: MetricsSample[];
-  /** null si no se sabe: por ahora, con el server verdadero. */
+  /** null si no se sabe. */
   whitelist: Whitelist | null;
 }
 

@@ -1,5 +1,8 @@
+import { rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { PlayerFiles } from "../agent/player-files.ts";
 import { RealServer } from "../agent/real-server.ts";
+import { copySampleServer } from "../test/sample-server.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -14,8 +17,7 @@ const search = (page: Page) => page.getByRole("searchbox", { name: "Buscar jugad
 /** Por qué no se ve a nadie. Los avisos de arriba de la pantalla también son "status", pero no hablan de jugadores. */
 const empty = (page: Page) => page.getByRole("status").filter({ hasText: "jugador" });
 
-const NOT_READ_YET =
-  "Del server verdadero, por ahora, solo aparecen los que entraron desde su último arranque, y todavía no se leen las estadísticas ni los bans: los números quedan en cero y nadie figura como baneado.";
+const LATE_NUMBERS = "Los números de los que están conectados pueden venir atrasados: el server los guarda cada tanto.";
 const IN_ORDER = ["MateAmargo", "Lunita22", "ElZorro", "Cactus_7", "PampaDev", "RompeTodo99"];
 
 test.beforeEach(async ({ logIn }) => logIn());
@@ -27,7 +29,7 @@ test("están todos: primero los conectados, después los desconectados del más 
   await expect(row(page, "Cactus_7").getByRole("cell")).toHaveText(["Desconectado hace 1 h", "27 h", "65"]);
   await expect(row(page, "RompeTodo99").getByRole("cell")).toHaveText(["Baneado hace 2 días", "1 h", "2"]);
   await expect(detail(page)).toContainText("Elegí a alguien de la lista para ver sus números.");
-  await expect(page.getByText(NOT_READ_YET)).toHaveCount(0);
+  await expect(page.getByText(LATE_NUMBERS)).toBeVisible();
   await page.goto("/jugadores?jugador=Cactus_7");
   await expect(detail(page).getByRole("heading")).toHaveText("Cactus_7");
   await page.screenshot({ path: testInfo.outputPath("escritorio.png") });
@@ -210,28 +212,53 @@ test("en el celular la tabla se lee entera, sin correrla de costado", async ({ p
   await page.screenshot({ path: testInfo.outputPath("celular.png"), fullPage: true });
 });
 
-test("con un server de verdad, sin estadísticas todavía, se ven ceros", async ({ page, panel }) => {
+test("con un server de verdad se ven todos los que jugaron, con sus números, los bans y la lista blanca, sin poder cambiar nada", async ({ page, panel }, testInfo) => {
   const now = Math.floor(Date.now() / 1000) * 1000;
-  const clock = new Date(now - 60_000).toTimeString().slice(0, 8);
-  const lines = [`[${clock}] [Server thread/INFO]: Invitado_1 joined the game`];
+  const [MIN, HOUR] = [60_000, 3_600_000];
+  const { dir, saveStats, write } = copySampleServer({
+    MateAmargo: now - HOUR, Lunita22: now - 2 * HOUR, Cactus_7: now - 24 * HOUR, RompeTodo99: now - 72 * HOUR, ElZorroDeAntes: now - 900 * HOUR, ElZorro: now - 120 * HOUR, PampaDev: now - 200 * HOUR,
+  });
+  const clock = new Date(now - MIN).toTimeString().slice(0, 8);
+  const lines = [`[${clock}] [Server thread/INFO]: MateAmargo[/203.0.113.7:50312] logged in with entity id 9 at (0, 0, 0)`, `[${clock}] [Server thread/INFO]: MateAmargo joined the game`];
   const server = new RealServer({
-    showService: async () => systemctlShow("prendido", { activeAt: now - 3_600_000 }),
+    showService: async () => systemctlShow("prendido", { activeAt: now - HOUR }),
     askGame: async () => ({ version: "Paper 26.4", playersOnline: 1, maxPlayers: 20 }),
     log: { read: async () => ({ lines: lines.splice(0), writtenAt: now }) },
+    playerFiles: new PlayerFiles(dir),
   });
   await server.look();
   await server.readLog();
-  await server.readLog();
+  await server.readPlayers();
   await panel.stopAgent();
   await panel.startAgent(server);
-  await page.goto("/jugadores?jugador=Invitado_1");
-  await expect(row(page, "Invitado_1").getByRole("cell")).toHaveText([/^Conectado hace 1 min$/, "0 min", "0"]);
-  await expect(detail(page).getByRole("definition")).toHaveText(["0 min", "0", "0 m", "0"]);
-  await expect(detail(page).locator("[data-pose]")).toHaveAttribute("data-pose", "greet");
-  // Que los ceros no parezcan datos.
-  await expect(page.getByText(NOT_READ_YET)).toBeVisible();
-  // Su lista blanca todavía no se lee: no se sabe si está prendida, así que no se muestra.
-  await expect(page.getByRole("region", { name: "Lista blanca" })).toHaveCount(0);
+
+  await page.goto("/jugadores?jugador=MateAmargo");
+  await expect(names(page)).toHaveText(["MateAmargo", "Lunita22", "Cactus_7", "ElZorro", "PampaDev", "RompeTodo99"]);
+  await expect(row(page, "MateAmargo").getByRole("cell")).toHaveText([/^Conectado hace 1 min$/, "62 h 6 min", "41"]);
+  await expect(row(page, "Lunita22").getByRole("cell")).toHaveText([/^Desconectado hace 2 h$/, "40 h 59 min", "0"]);
+  await expect(row(page, "RompeTodo99").getByRole("cell")).toHaveText([/^Baneado hace /, "1 h", "2"]);
+  await expect(detail(page).getByRole("definition")).toHaveText(["62 h 6 min", "41", "184 km", "1.312"]);
+  await expect(page.getByText(LATE_NUMBERS)).toBeVisible();
+  const whitelist = page.getByRole("region", { name: "Lista blanca" });
+  await expect(whitelist).toContainText("Prendida: solo pueden entrar los que figuran en ella.");
+  await expect(whitelist.getByRole("listitem")).toHaveText(["MateAmargo", "Lunita22"]);
+  // Se ve, pero no se cambia.
+  for (const button of ["Echar", "Banear", "Sacar el ban", "Agregar", "Apagar la lista blanca"]) await expect(page.getByRole("button", { name: button })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("verdadero.png"), fullPage: true });
+
+  // Lo que cambia en los archivos se ve sin recargar.
+  saveStats("MateAmargo", { "minecraft:play_time": 4_543_200, "minecraft:deaths": 42 });
+  write("banned-players.json", []);
+  write("whitelist.json", []);
+  await server.readPlayers();
+  await expect(detail(page).getByRole("definition")).toHaveText(["63 h 6 min", "42", "0 m", "0"]);
+  await expect(row(page, "RompeTodo99").getByRole("cell").first()).toHaveText(/^Desconectado hace 3 días$/);
+  await expect(whitelist).toContainText("La lista está vacía: no puede entrar nadie.");
+  // El nombre está liberado, pero su IP sigue baneada.
+  await names(page).filter({ hasText: "RompeTodo99" }).click();
+  await expect(detail(page)).toContainText("Su IP sigue baneada: no puede entrar.");
+  expect(await page.content()).not.toMatch(/203\.0\.113|198\.51\.100/);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("con un server de verdad que todavía no conoce a nadie, lo dice", async ({ page, panel }) => {
