@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Por ahora están el agente simulado, el login y un Inicio mínimo que muestra el estado.
+> En construcción. Por ahora están el agente simulado, el login y un Inicio mínimo que muestra el estado en vivo.
 
 ## Probarlo
 
@@ -26,6 +26,7 @@ navegador ──HTTP──▶ panel (Astro + React) ──socket Unix──▶ a
 
 - **El panel** es la parte web. No toca el server: le pide las cosas al agente.
 - **El agente** es el único que puede tocar el server. Solo acepta las acciones de [`agent/actions.ts`](agent/actions.ts) y revisa cada parámetro. No usa ninguna dependencia de npm.
+- **Los datos en vivo** llegan al navegador por SSE: primero una foto completa y después cada cambio.
 
 Están separados para que un error en la web no alcance para ejecutar cualquier cosa en la máquina.
 

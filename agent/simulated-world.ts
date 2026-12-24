@@ -19,8 +19,8 @@ export function inventedPlayers(now: number): Player[] {
   ];
 }
 
-const SAMPLE_EVERY: Record<MetricsRange, number> = { "24h": 5 * MINUTE, "7d": HOUR, "30d": 4 * HOUR };
-const LENGTH: Record<MetricsRange, number> = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY };
+const SAMPLE_EVERY: Record<MetricsRange, number> = { "1h": MINUTE / 2, "24h": 5 * MINUTE, "7d": HOUR, "30d": 4 * HOUR };
+const LENGTH: Record<MetricsRange, number> = { "1h": HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY };
 
 export function inventedHistory(range: MetricsRange, now: number, seed: number): MetricsSample[] {
   const samples: MetricsSample[] = [];

@@ -60,7 +60,7 @@ test("el botón se hunde al apretarlo", async ({ page }) => {
   await expect.poll(async () => (await button.boundingBox())!.y).toBe(before.y + 3);
 });
 
-test("las tipografías salen del panel y no se pide nada afuera", async ({ page, panelUrl, logIn }) => {
+test("las tipografías salen del panel y no se pide nada afuera", async ({ page, panel, logIn }) => {
   const origins = new Set<string>();
   page.on("request", (request) => void origins.add(new URL(request.url()).origin));
   await page.goto("/login");
@@ -71,7 +71,7 @@ test("las tipografías salen del panel y no se pide nada afuera", async ({ page,
     return [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family.replaceAll('"', ""));
   });
   expect(loaded).toEqual(expect.arrayContaining(["Figtree Variable", "Pixelify Sans"]));
-  expect([...origins]).toEqual([panelUrl]);
+  expect([...origins]).toEqual([panel.url]);
 });
 
 for (const width of [360, 768, 1360]) {

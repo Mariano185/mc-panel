@@ -7,21 +7,21 @@ import { startPanel } from "../test/panel.ts";
 interface Fixtures {
   /** El server simulado de esta prueba. El tiempo no pasa solo: se avanza con `tick`. */
   server: SimulatedServer;
-  panelUrl: string;
+  panel: Awaited<ReturnType<typeof startPanel>>;
   /** Entra al panel sin pasar por la pantalla de login. */
   logIn: () => Promise<void>;
 }
 
 export const test = base.extend<Fixtures>({
   server: async ({}, use) => use(new SimulatedServer({ seed: 1 })),
-  panelUrl: async ({ server }, use) => {
+  panel: async ({ server }, use) => {
     const panel = await startPanel({ server });
-    await use(panel.url);
+    await use(panel);
     await panel.close();
   },
-  baseURL: async ({ panelUrl }, use) => use(panelUrl),
-  logIn: async ({ context, panelUrl }, use) =>
-    use(() => context.addCookies([{ name: SESSION_COOKIE, value: createSession(DEMO_PASSWORD_HASH, Date.now()), url: panelUrl }])),
+  baseURL: async ({ panel }, use) => use(panel.url),
+  logIn: async ({ context, panel }, use) =>
+    use(() => context.addCookies([{ name: SESSION_COOKIE, value: createSession(DEMO_PASSWORD_HASH, Date.now()), url: panel.url }])),
 });
 
 export { expect } from "@playwright/test";

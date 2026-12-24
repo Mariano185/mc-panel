@@ -4,6 +4,8 @@ import type { ActionName, ActionParams, ActionResult } from "../../agent/actions
 
 const TIMEOUT_MS = 5000;
 
+export const agentSocketPath = () => process.env.AGENT_SOCKET ?? "data/agent.sock";
+
 export class AgentError extends Error {
   readonly code: ActionErrorCode | "unreachable";
 
@@ -16,7 +18,7 @@ export class AgentError extends Error {
 /** Le pide una acción al agente. Solo se usa del lado del servidor. */
 export function askAgent<A extends ActionName>(action: A, params: ActionParams<A>): Promise<ActionResult<A>> {
   return new Promise((resolve, reject) => {
-    const socket = connect(process.env.AGENT_SOCKET ?? "data/agent.sock");
+    const socket = connect(agentSocketPath());
     const unreachable = () => {
       socket.destroy();
       reject(new AgentError("unreachable", "El agente no responde. Fijate que esté corriendo."));

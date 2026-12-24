@@ -1,6 +1,6 @@
 import { ActionError } from "./action-error.ts";
 import type {
-  ConsoleLine, ConsoleLineKind, MetricsRange, MinecraftServer, Player, ServerEvent, ServerState, ServerStatus, Whitelist,
+  ConsoleLine, ConsoleLineKind, MetricsRange, MinecraftServer, Player, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
 } from "./minecraft-server.ts";
 import { CHAT, inventedHistory, inventedPlayers, inventedSample, seededRandom } from "./simulated-world.ts";
 
@@ -24,6 +24,10 @@ export class SimulatedServer implements MinecraftServer {
   #since: number;
   #countdown = 0;
   #restarting = false;
+  #problem: ServerProblem | null = null;
+  #crashedAt: number | null = null;
+  #nextStartFails = false;
+  #nextStopHangs = false;
   #players: Player[];
   #whitelist: Whitelist = { enabled: false, names: [] };
   #console: ConsoleLine[] = [];
@@ -52,6 +56,8 @@ export class SimulatedServer implements MinecraftServer {
     return {
       state: this.#state,
       since: this.#since,
+      problem: this.#problem,
+      crashedAt: this.#crashedAt,
       version: "Paper 26.4",
       playersOnline: this.#online().length,
       maxPlayers: MAX_PLAYERS,
@@ -61,13 +67,16 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   async start() {
-    if (this.#state !== "stopped") throw new ActionError("invalid_state", "El server no está apagado.");
-    this.#print("info", "Starting minecraft server");
-    this.#enter("starting", SECONDS_TO_START);
+    if (this.#state !== "stopped" && this.#problem !== "start_failed") {
+      throw new ActionError("invalid_state", "El server no está apagado.");
+    }
+    this.#crashedAt = null;
+    this.#boot();
   }
 
   async stop() {
-    this.#requireRunning();
+    if (this.#problem !== "stop_stuck") this.#requireRunning();
+    this.#crashedAt = null;
     this.#print("info", "Stopping the server");
     for (const player of this.#online()) this.#leave(player);
     this.#print("info", "Saving worlds");
@@ -77,6 +86,22 @@ export class SimulatedServer implements MinecraftServer {
   async restart() {
     await this.stop();
     this.#restarting = true;
+  }
+
+  /** Se corta de golpe, sin guardar ni avisar. Igual que el verdadero, vuelve a prender solo. */
+  crash() {
+    this.#requireRunning();
+    this.#crashedAt = this.#now;
+    for (const player of this.#online()) this.#update(player, { status: "offline", since: this.#now });
+    this.#boot();
+  }
+
+  failNextStart() {
+    this.#nextStartFails = true;
+  }
+
+  hangNextStop() {
+    this.#nextStopHangs = true;
   }
 
   async consoleHistory() {
@@ -100,6 +125,8 @@ export class SimulatedServer implements MinecraftServer {
         return this.#print("info", "Saved the game");
       case "stop":
         return this.stop();
+      case "simular":
+        return this.#simulate(rest.join(" "));
       default:
         return this.#print("info", "Unknown or incomplete command (este server es simulado)");
     }
@@ -153,6 +180,22 @@ export class SimulatedServer implements MinecraftServer {
     return () => void this.#listeners.delete(listener);
   }
 
+  /** Comandos que solo existen en la demo, para ver cómo muestra el panel lo que sale mal. */
+  #simulate(what: string) {
+    switch (what) {
+      case "caida":
+        return this.crash();
+      case "arranque fallido":
+        this.failNextStart();
+        return this.crash();
+      case "apagado trabado":
+        this.hangNextStop();
+        return this.#print("info", "El próximo apagado no va a terminar.");
+      default:
+        return this.#print("info", "Se puede simular: caida, arranque fallido, apagado trabado");
+    }
+  }
+
   #emit(event: ServerEvent) {
     for (const listener of this.#listeners) listener(event);
   }
@@ -204,21 +247,33 @@ export class SimulatedServer implements MinecraftServer {
     this.#emit({ type: "console", line });
   }
 
+  #boot() {
+    this.#print("info", "Starting minecraft server");
+    this.#enter("starting", SECONDS_TO_START);
+  }
+
   #finishTransition() {
-    if (this.#state === "starting") {
+    if (this.#state === "starting" && this.#nextStartFails) {
+      this.#nextStartFails = false;
+      this.#enter("problem", 0, "start_failed");
+    } else if (this.#state === "stopping" && this.#nextStopHangs) {
+      this.#nextStopHangs = false;
+      this.#restarting = false;
+      this.#enter("problem", 0, "stop_stuck");
+    } else if (this.#state === "starting") {
       this.#print("info", 'Done (5.932s)! For help, type "help"');
       this.#enter("running");
     } else if (this.#restarting) {
       this.#restarting = false;
-      this.#print("info", "Starting minecraft server");
-      this.#enter("starting", SECONDS_TO_START);
+      this.#boot();
     } else {
       this.#enter("stopped");
     }
   }
 
-  #enter(state: ServerState, seconds = 0) {
+  #enter(state: ServerState, seconds = 0, problem: ServerProblem | null = null) {
     this.#state = state;
+    this.#problem = problem;
     this.#since = this.#now;
     this.#countdown = seconds;
     this.#emit({ type: "status", status: this.#status() });

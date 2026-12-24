@@ -1,4 +1,6 @@
 ---
+import { LiveNotice } from "../components/live-notice";
+import { askAgent } from "../lib/agent";
 import Document from "./document.astro";
 
 interface Props {
@@ -8,6 +10,7 @@ interface Props {
 /** Solo las pantallas que existen. */
 const SECTIONS = [{ href: "/", label: "Inicio" }];
 
+const status = await askAgent("server.status", {}).catch(() => null);
 const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors hover:bg-muted motion-reduce:transition-none";
 ---
 
@@ -27,6 +30,7 @@ const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors 
       </form>
     </nav>
     <main class="min-w-0 flex-1">
+      <LiveNotice client:load initiallySimulated={status?.simulated ?? false} />
       <slot />
     </main>
   </div>
