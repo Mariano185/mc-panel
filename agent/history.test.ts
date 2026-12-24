@@ -28,12 +28,14 @@ function dataDir(t: TestContext) {
   return join(dir, "history.sqlite");
 }
 
+type World = { now: number; service: string; game: GameStatus | null; memoryMb: number; cpu: number; cpuUsec: number };
+
 /**
  * Un agente que mira un server de verdad y guarda su historial en `path`. El reloj, systemd, el juego y lo que gasta
  * el servicio los controla el test: `cpu` es el porcentaje de procesador que va a medir.
  */
-async function watchHistory(t: TestContext, path: string, start = T0) {
-  const world = { now: start, service: service(T0 - HOUR), game: GAME as GameStatus | null, memoryMb: 2048, cpu: 10, cpuUsec: 0 };
+async function watchHistory(t: TestContext, path: string, start = T0, initially: Partial<World> = {}) {
+  const world: World = { now: start, service: service(T0 - HOUR), game: GAME, memoryMb: 2048, cpu: 10, cpuUsec: 0, ...initially };
   const warnings: string[] = [];
   let history: History | null = null;
   try {
@@ -55,7 +57,7 @@ async function watchHistory(t: TestContext, path: string, start = T0) {
   await server.measureUsage();
   const { socketPath } = await serve(t, server);
   /** Pasa el tiempo de a 2 segundos, como mira el agente, con el server gastando lo que diga `world`. */
-  const run = async (elapsed: number, changes: Partial<typeof world> = {}) => {
+  const run = async (elapsed: number, changes: Partial<World> = {}) => {
     Object.assign(world, changes);
     for (let passed = 0; passed < elapsed; passed += 2 * S) {
       world.now += 2 * S;
@@ -69,7 +71,11 @@ async function watchHistory(t: TestContext, path: string, start = T0) {
     world,
     warnings,
     run,
-    close: () => history?.close(),
+    /** Apaga el agente como lo apaga `main.ts`. */
+    close: () => {
+      server.close();
+      history?.close();
+    },
     socketPath,
     samples: async (range: MetricsRange = "1h") => (await ask(socketPath, "metrics.history", { range })).data as { at: number; tps: number | null; memoryMb: number; cpuPercent: number; players: number; span?: number }[],
     activity: async () => (await ask(socketPath, "activity.list")).data.map(({ kind, at }: { kind: string; at: number }) => [kind, at - T0]) as [string, number][],
@@ -108,9 +114,46 @@ test("cada minuto se guarda con sus peores valores, y apagado queda un hueco", a
   t.after(() => stored.close());
   const minutes = stored.samples("1h");
   // Apagado desde el minuto 2 hasta el 12: ahí no hay nada guardado, ni siquiera ceros.
-  assert.deepEqual(minutes.map(({ at }) => (at - T0) / MIN), [0, 1, 2, 12, 13, 14]);
+  assert.deepEqual(minutes.map(({ at }) => (at - T0) / MIN), [0, 1, 2, 12, 13, 14, 15]);
   assert.equal(minutes[1]!.cpuPercent, 95);
   assert.ok(minutes.every(({ span }) => span === MIN));
+});
+
+test("un reinicio del agente a mitad de minuto no pierde lo medido ni pisa los peores valores", async (t) => {
+  const path = dataDir(t);
+  const first = await watchHistory(t, path);
+  await first.run(MIN + 20 * S);
+  await first.run(10 * S, { cpu: 95 });
+  first.close();
+  const second = await watchHistory(t, path, T0 + MIN + 40 * S);
+  await second.run(MIN, { cpu: 10 });
+  // En la última hora, lo medido desde que volvió tapa ese minuto: el resumen de 24 horas muestra lo guardado.
+  const [point] = await second.samples("24h");
+  assert.deepEqual([point!.at, point!.cpuPercent], [T0, 95]);
+});
+
+test("si el agente se reinicia con el server prendido, no anota otro arranque", async (t) => {
+  const path = dataDir(t);
+  const first = await watchHistory(t, path);
+  await first.run(10 * S, { service: systemctlShow("apagado"), game: null });
+  await first.run(MIN, { service: service(T0 + 10 * S), game: GAME });
+  const seen = await first.activity();
+  assert.deepEqual(seen.map(([kind]) => kind), ["stopped", "started"]);
+  first.close();
+  // Al volver, el juego tarda en contestar la primera vez.
+  const second = await watchHistory(t, path, T0 + 2 * MIN, { service: service(T0 + 10 * S), game: null });
+  await second.run(4 * S, { game: GAME });
+  assert.deepEqual(await second.activity(), seen);
+});
+
+test("si el juego deja de contestar, se sigue guardando lo que gasta, sin TPS", async (t) => {
+  const path = dataDir(t);
+  const watched = await watchHistory(t, path);
+  await watched.run(MIN);
+  await watched.run(2 * MIN, { game: null, cpu: 100 });
+  assert.equal((await ask(watched.socketPath, "server.status")).data.problem, "not_responding");
+  const last = (await watched.samples()).at(-1)!;
+  assert.deepEqual([last.at, last.cpuPercent, last.tps], [watched.world.now, 100, null]);
 });
 
 /** Una base con muestras inventadas, una por minuto, escritas como las escribe el agente. */
@@ -187,7 +230,8 @@ test("si la base está dañada, el agente sigue andando sin historial y lo avisa
   assert.equal((await ask(watched.socketPath, "server.status")).data.state, "running");
 });
 
-test("si no puede escribir, por ejemplo sin espacio, sigue andando y lo avisa una vez", async (t) => {
+// Como root se puede escribir igual en un archivo de solo lectura.
+test("si no puede escribir, por ejemplo sin espacio, sigue andando y lo avisa una vez", { skip: process.getuid?.() === 0 }, async (t) => {
   const path = dataDir(t);
   History.open(path).close();
   chmodSync(path, 0o444);

@@ -4,10 +4,13 @@ import { RANGE_LENGTH, RANGE_STEP } from "./ranges.ts";
 
 const MINUTE = 60_000;
 /** Lo que se guarda: 30 días de muestras por minuto son unas 43.000 filas, pocos megas. */
-const KEEP_MS = 30 * 24 * 60 * MINUTE;
+const KEEP_MS = RANGE_LENGTH["30d"];
 
 /** Un problema con la base del historial. El agente sigue andando sin ella. */
 export class HistoryError extends Error {}
+
+/** Lo que se avisa cuando la base no anda. */
+export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso ni la actividad.";
 
 /**
  * El historial de uso y la actividad, en el SQLite que trae Node. Una muestra por minuto, con los peores valores
@@ -27,10 +30,10 @@ export class History {
     let db: DatabaseSync | null = null;
     try {
       db = new DatabaseSync(path);
-      // Con WAL y escritura completa, un corte de luz puede perder la última muestra, pero no daña la base.
-      db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA journal_size_limit = 4194304;");
       const check = db.prepare("PRAGMA quick_check").get() as { quick_check: string };
       if (check.quick_check !== "ok") throw new Error(check.quick_check);
+      // Con WAL y escritura completa, un corte de luz puede perder la última muestra, pero no daña la base.
+      db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA journal_size_limit = 4194304;");
       db.exec(`
         CREATE TABLE IF NOT EXISTS samples (at INTEGER PRIMARY KEY, tps REAL, memory_mb INTEGER NOT NULL, cpu_percent REAL NOT NULL, players INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, player TEXT);
@@ -43,10 +46,19 @@ export class History {
     }
   }
 
-  /** Guarda la muestra de un minuto y borra lo que ya tiene más de 30 días. */
+  /**
+   * Guarda la muestra de un minuto y borra lo que ya tiene más de 30 días. Si el minuto ya estaba, por ejemplo porque
+   * el agente se reinició en el medio, se queda con los peores valores de los dos.
+   */
   addMinute({ at, tps, memoryMb, cpuPercent, players }: MetricsSample) {
     this.#write(() => {
-      this.#db.prepare("INSERT OR REPLACE INTO samples VALUES (?, ?, ?, ?, ?)").run(at, tps, memoryMb, cpuPercent, players);
+      this.#db
+        .prepare(`
+          INSERT INTO samples VALUES (?, ?, ?, ?, ?) ON CONFLICT (at) DO UPDATE SET
+            tps = CASE WHEN tps IS NULL THEN excluded.tps WHEN excluded.tps IS NULL THEN tps ELSE MIN(tps, excluded.tps) END,
+            memory_mb = MAX(memory_mb, excluded.memory_mb), cpu_percent = MAX(cpu_percent, excluded.cpu_percent), players = MAX(players, excluded.players)
+        `)
+        .run(at, tps, memoryMb, cpuPercent, players);
       const old = this.#now() - KEEP_MS;
       this.#db.prepare("DELETE FROM samples WHERE at < ?").run(old);
       this.#db.prepare("DELETE FROM activity WHERE at < ?").run(old);

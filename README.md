@@ -42,12 +42,13 @@ El agente puede seguir un server que corra como servicio de systemd en la misma 
 | `MINECRAFT_DIR` | La carpeta del server |
 | `MINECRAFT_SERVICE` | El nombre de su servicio |
 | `MINECRAFT_PORT` | El puerto del juego |
+| `AGENT_HISTORY` | Dónde guarda el historial de uso y la actividad. Si falta, en `data/history.sqlite` |
 
 Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta systemd 251 o más nuevo, y `enable-status=true` en la configuración de Minecraft, que es como viene. Si el puerto no es el del juego, el panel va a decir que el server está prendido pero no contesta.
 
-**Solo mira.** Cada 2 segundos le pregunta a systemd por el servicio y al juego por su estado, con la misma consulta que hace Minecraft para su lista de servers. No necesita permisos especiales ni claves, y no deja líneas en el registro. `AGENT_READ_ONLY` viene prendida: todas las acciones que cambian algo se rechazan, y para un server de verdad ni siquiera están programadas.
+**Solo mira.** Cada 2 segundos le pregunta a systemd por el servicio y al juego por su estado, con la misma consulta que hace Minecraft para su lista de servers. No necesita permisos especiales. `AGENT_READ_ONLY` viene prendida: todas las acciones que cambian algo se rechazan, y para un server de verdad ni siquiera están programadas.
 
-Todavía no lee el registro del server. Por eso no sabe quiénes juegan, y si alguien escribe `stop` en el juego y el servicio lo vuelve a prender, lo cuenta como una caída.
+También lee el registro del server (`logs/latest.log`) para la consola, los jugadores y la actividad, y una vez por minuto le pregunta el TPS por RCON, con la configuración de `server.properties`, lo que deja una línea en el registro. Lo único que escribe es su propia base: una muestra por minuto y la actividad de los últimos 30 días, sin el chat. Si la base está dañada o no hay espacio, sigue andando sin ella y lo avisa.
 
 ## La contraseña
 

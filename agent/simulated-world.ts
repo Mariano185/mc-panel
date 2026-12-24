@@ -32,7 +32,8 @@ export function inventedActivity(startedAt: number, players: Player[]): Activity
 
 export function inventedHistory(range: MetricsRange, now: number, seed: number): MetricsSample[] {
   const samples: MetricsSample[] = [];
-  for (let at = now - RANGE_LENGTH[range]; at <= now; at += RANGE_STEP[range]) samples.push(pastSample(at, seed));
+  const span = RANGE_STEP[range];
+  for (let at = now - RANGE_LENGTH[range]; at <= now; at += span) samples.push({ ...pastSample(at, seed), span });
   return samples;
 }
 

@@ -1,6 +1,6 @@
 import { ActionError } from "./action-error.ts";
 import type { GameStatus } from "./game-status.ts";
-import type { History } from "./history.ts";
+import { type History, WITHOUT_HISTORY } from "./history.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
   ActivityItem, ActivityKind, ConsoleLine, MetricsRange, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
@@ -102,7 +102,9 @@ export class RealServer implements ReadOnlyServer {
   #samples: MetricsSample[] = [];
   /** Lo peor del minuto que está corriendo, que se guarda cuando termina. */
   #minute: MetricsSample | null = null;
-  /** Si lo último que se intentó con el historial salió mal: se avisa una sola vez. */
+  /** Dónde se guardan el historial de uso y la actividad, si se pudo abrir. */
+  #history: History | null;
+  /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
   /** Desde cuándo el registro dice que hay más conectados que el juego. */
   #mismatchSince: number | null = null;
@@ -111,9 +113,18 @@ export class RealServer implements ReadOnlyServer {
     this.#sources = sources;
     this.#now = sources.now ?? Date.now;
     this.#startedAt = this.#now();
-    // La actividad del Inicio sigue ahí después de reiniciar el agente.
-    this.#activity = this.#withHistory((history) => history.activity(ACTIVITY_ITEMS)) ?? [];
+    this.#history = sources.history ?? null;
+    // La actividad del Inicio sigue ahí después de reiniciar el agente. Si no se puede leer, no se usa la base:
+    // los números de la actividad nueva empezarían de cero y pisarían los guardados.
+    const stored = this.#withHistory((history) => history.activity(ACTIVITY_ITEMS));
+    if (!stored) this.#history = null;
+    this.#activity = stored ?? [];
     this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
+  }
+
+  /** Deja de seguir el server: guarda lo que va del minuto, para que un reinicio del agente no lo pierda. */
+  close() {
+    this.#storeMinute();
   }
 
   /** Lee lo nuevo del registro y avisa cada línea. Conviene llamarla seguido: una línea queda esperando hasta la vez siguiente, por si sigue abajo. */
@@ -279,7 +290,9 @@ export class RealServer implements ReadOnlyServer {
       this.#game = game;
       const since = sameRun ? this.#run!.since : before ? now : (service.activeAt ?? now);
       this.#run = { activeAt: service.activeAt, since, answeredAt: now };
-      if (before && !sameRun) news.push(["started", now]);
+      // Si el agente se reinició con el server prendido, ese arranque ya quedó anotado.
+      const noted = this.#activity.findLast(({ kind }) => kind === "started");
+      if (before && !sameRun && !(noted && service.activeAt !== null && noted.at >= service.activeAt)) news.push(["started", now]);
     } else if (!sameRun) this.#run = null;
 
     // Lo que espera systemd cuenta dos veces: para el programa que lo apaga y, si no alcanza, para el proceso.
@@ -296,9 +309,12 @@ export class RealServer implements ReadOnlyServer {
   /**
    * Lee lo que gasta el servicio y, si está prendido, guarda una muestra. Conviene cada vez que se mira el servicio:
    * el procesador se calcula entre dos lecturas. Si no se puede leer, no hay muestra y avisa por qué.
+   * Si el juego no contesta también se mide, sin TPS: es justo cuando más interesa saber cuánto gasta.
    */
   async measureUsage() {
-    const controlGroup = this.#situation?.state === "running" ? this.#service?.controlGroup : null;
+    const running = this.#situation?.state === "running";
+    const measured = running || this.#situation?.problem === "not_responding";
+    const controlGroup = measured ? this.#service?.controlGroup : null;
     const before = this.#lastUsage;
     this.#lastUsage = null;
     if (!controlGroup) this.#storeMinute();
@@ -310,7 +326,7 @@ export class RealServer implements ReadOnlyServer {
     const cpus = this.#sources.cpus ?? 1;
     const sample: MetricsSample = {
       at: now,
-      tps: this.#tps,
+      tps: running ? this.#tps : null,
       memoryMb: Math.round(usage.memoryBytes / MB),
       cpuPercent: Math.round(((usage.cpuUsec - before.cpuUsec) / 1000 / (now - before.at) / cpus) * 1000) / 10,
       players: this.#game?.playersOnline ?? 0,
@@ -344,14 +360,14 @@ export class RealServer implements ReadOnlyServer {
 
   /** Usa el historial, si hay. Si sale mal, avisa una vez y devuelve undefined: el agente sigue andando sin él. */
   #withHistory<T>(use: (history: History) => T): T | undefined {
-    const history = this.#sources.history;
+    const history = this.#history;
     if (!history) return undefined;
     try {
       const result = use(history);
       this.#historyFailing = false;
       return result;
     } catch (error) {
-      if (!this.#historyFailing) this.#sources.warn?.(`${(error as Error).message}. El agente sigue, sin guardar historial.`);
+      if (!this.#historyFailing) this.#sources.warn?.(`${(error as Error).message}. ${WITHOUT_HISTORY}`);
       this.#historyFailing = true;
       return undefined;
     }

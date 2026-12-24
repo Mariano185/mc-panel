@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { startAgent } from "./agent.ts";
 import { type Config, readConfig } from "./config.ts";
 import { askGame } from "./game-status.ts";
-import { History } from "./history.ts";
+import { History, WITHOUT_HISTORY } from "./history.ts";
 import { LogFile } from "./log-file.ts";
 import type { AnyServer } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
@@ -69,18 +69,19 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
     server,
     stop: () => {
       stops.forEach((stop) => stop());
+      server.close();
       history?.close();
     },
   };
 }
 
-/** Sin historial el agente anda igual: solo se pierde lo de antes de arrancar. */
+/** Sin la base el agente anda igual: solo se pierde lo de antes de arrancar. */
 async function openHistory(path: string): Promise<History | null> {
   try {
     await mkdir(dirname(path), { recursive: true });
     return History.open(path);
   } catch (error) {
-    console.error(`${(error as Error).message}. El agente sigue, sin guardar historial.`);
+    console.error(`${(error as Error).message}. ${WITHOUT_HISTORY}`);
     return null;
   }
 }
