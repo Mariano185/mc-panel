@@ -4,7 +4,8 @@ import type { ActivityItem, ConsoleLine, MetricsSample } from "./minecraft-serve
 export const RECENT_MS = 60 * 60 * 1000;
 /** Las muestras llegan mucho más seguido de lo que hace falta para dibujar una hora. */
 export const KEEP_EVERY_MS = 30 * 1000;
-const ACTIVITY_ITEMS = 50;
+/** Lo que se muestra de la actividad. */
+export const ACTIVITY_ITEMS = 50;
 /** Las líneas útiles de la consola que se conservan. */
 const CONSOLE_LINES = 500;
 /** Las de RCON van aparte y son menos: si no, las consultas automáticas taparían lo importante. */

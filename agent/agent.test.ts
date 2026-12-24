@@ -410,6 +410,8 @@ test("da el historial de uso de cada período", async (t) => {
     assert.ok(data.length >= 100 && data.length <= 400, `${range}: ${data.length} muestras`);
     assert.equal(data.at(-1).at, now);
     assert.equal(now - data[0].at, length * 3_600_000);
+    // Como lo guardado del server de verdad, cada punto de un período largo dice qué tramo resume, para dibujarlos seguidos.
+    if (range !== "1h") assert.ok(data.every(({ span }: { span: number }) => span === data[1].at - data[0].at), range);
     for (const sample of data) {
       assert.ok(sample.tps >= 0 && sample.tps <= 20);
       assert.ok(sample.memoryMb > 0 && sample.memoryMb <= 4096);

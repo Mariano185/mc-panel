@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { startAgent } from "./agent.ts";
 import { type Config, readConfig } from "./config.ts";
 import { askGame } from "./game-status.ts";
+import { History, WITHOUT_HISTORY } from "./history.ts";
 import { LogFile } from "./log-file.ts";
 import type { AnyServer } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
@@ -35,9 +36,12 @@ function simulate(readOnly: boolean): Followed {
   return { server, stop: () => clearInterval(clock) };
 }
 
-async function watch({ dir, service, port }: Extract<Config, { mode: "real" }>): Promise<Followed> {
+async function watch({ dir, service, port, historyPath }: Extract<Config, { mode: "real" }>): Promise<Followed> {
   const log = join(dir, "logs", "latest.log");
+  const history = await openHistory(historyPath);
   const server = new RealServer({
+    history,
+    warn: console.error,
     showService: () => showService(service),
     askGame: () => askGame(port),
     log: new LogFile(log),
@@ -61,7 +65,25 @@ async function watch({ dir, service, port }: Extract<Config, { mode: "real" }>):
     repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
     repeat(MEASURE_TPS_EVERY_MS, () => server.measureTps(), cannotMeasure),
   ];
-  return { server, stop: () => stops.forEach((stop) => stop()) };
+  return {
+    server,
+    stop: () => {
+      stops.forEach((stop) => stop());
+      server.close();
+      history?.close();
+    },
+  };
+}
+
+/** Sin la base el agente anda igual: solo se pierde lo de antes de arrancar. */
+async function openHistory(path: string): Promise<History | null> {
+  try {
+    await mkdir(dirname(path), { recursive: true });
+    return History.open(path);
+  } catch (error) {
+    console.error(`${(error as Error).message}. ${WITHOUT_HISTORY}`);
+    return null;
+  }
 }
 
 /** Repite una tarea, esperando a que termine la anterior. Si falla, lo dice una sola vez hasta que vuelva a andar. */
