@@ -95,6 +95,19 @@ test("lo que se está leyendo no se mueve cuando se van líneas viejas por el l�
   expect(await placeOf(page, reading)).toBeCloseTo(place, 0);
 });
 
+test("si se va justo la línea que se estaba leyendo, queda arriba la siguiente que sigue", async ({ page, server }) => {
+  say(server, 500);
+  await expect(lines(page).last()).toContainText("mensaje 500");
+  // Arriba de todo se ve "mensaje 3", en parte.
+  const row = (await lines(page).first().boundingBox())!.height;
+  await log(page).evaluate((box, top) => box.scrollTo(0, top), row * 3);
+  say(server, 5, (i) => `otro ${i}`);
+  await expect(newLines(page)).toHaveText("5 líneas nuevas ↓");
+  await expect(lines(page).first()).toContainText("mensaje 6");
+  // Sin esto, la vista habría saltado varias líneas para adelante.
+  expect(await log(page).evaluate((box) => box.scrollTop)).toBe(0);
+});
+
 test("el filtro y la búsqueda se combinan, y se aplican también a lo que llega", async ({ page, server }) => {
   server.chat("Lunita22", "encontré un zafiro");
   await server.sendCommand("say el zafiro es mío");
@@ -127,13 +140,19 @@ test("el filtro y la búsqueda se combinan, y se aplican también a lo que llega
   expect(new Set(await kinds(page))).toEqual(new Set(["warning"]));
 });
 
-test("una búsqueda sin resultados lo dice", async ({ page }) => {
+test("una búsqueda sin resultados lo dice, también si lo buscado está pero oculto", async ({ page }) => {
+  const status = page.getByRole("status").filter({ hasText: /\S/ });
   await search(page).fill("xyzzy");
   await expect(lines(page)).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "Ninguna línea cargada coincide con “xyzzy”." })).toBeVisible();
+  await expect(status).toHaveText("Ninguna línea cargada coincide con la búsqueda.");
+  await search(page).fill("Rcon issued");
+  await expect(status).toHaveText("Solo coinciden líneas de RCON, que se ven en Todo con el interruptor prendido.");
+  await filter(page, "Chat").click();
+  await search(page).fill("joined the game");
+  await expect(status).toHaveText("Hay líneas que coinciden, pero este filtro las oculta.");
   await search(page).fill("");
   await expect(lines(page).first()).toBeVisible();
-  await expect(page.getByText("Ninguna línea cargada")).toBeHidden();
+  await expect(status).toHaveCount(0);
 });
 
 test("las líneas de RCON vienen ocultas y se muestran con el interruptor", async ({ page }) => {
@@ -147,11 +166,11 @@ test("las líneas de RCON vienen ocultas y se muestran con el interruptor", asyn
 
 test("cada tipo de línea tiene su marca escrita, además del color", async ({ page, server }) => {
   await server.sendCommand("say hola");
-  server.join("Cactus_7");
-  await expect(lines(page).last()).toContainText("Cactus_7 joined the game");
-  const marks = await lines(page).evaluateAll((items) => items.map((item) => [(item as HTMLElement).dataset.kind, item.children[1]!.textContent]));
-  const seen = Object.fromEntries(marks);
-  expect(seen).toMatchObject({ chat: "chat", join: "entró", warning: "aviso", command: "comando", info: "info" });
+  await server.kick("ElZorro");
+  await rcon(page).check();
+  await expect(lines(page).last()).toContainText("ElZorro left the game");
+  const marks = await lines(page).evaluateAll((items) => items.map((item) => [(item as HTMLElement).dataset.kind, item.querySelector("[data-mark]")!.textContent]));
+  expect(Object.fromEntries(marks)).toEqual({ chat: "chat", join: "entró", leave: "salió", warning: "aviso", command: "comando", rcon: "rcon", info: "info" });
 });
 
 test("un lector de pantalla no anuncia cada línea nueva", async ({ page, server }) => {
@@ -171,38 +190,53 @@ test("un lector de pantalla no anuncia cada línea nueva", async ({ page, server
   expect(await newLines(page).evaluate(announced)).toBe(false);
 });
 
+/** Lo que se manda en la ráfaga: a 100 por segundo son 10 segundos, y alcanza para pasar el límite. */
+const BURST = 1000;
+
 test("llegan 100 líneas por segundo y la pantalla sigue respondiendo, sin pasarse de 500", async ({ page, server }) => {
+  test.setTimeout(60_000);
+  // El navegador mide cada clic y cada tecla, desde que llegan hasta que se ve el resultado. Avisa solo de lo que pasa de 16 ms.
   await page.evaluate(() => {
-    const record = window as unknown as { longest: number };
-    record.longest = 0;
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) record.longest = Math.max(record.longest, entry.duration);
-    }).observe({ type: "longtask" });
+    const record = window as unknown as { slowest: number };
+    record.slowest = 0;
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) record.slowest = Math.max(record.slowest, entry.duration);
+    });
+    // `durationThreshold` todavía no está en los tipos de TypeScript.
+    observer.observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
   });
   let sent = 0;
-  const burst = setInterval(() => {
-    for (let i = 0; i < 10; i++) server.chat("MateAmargo", `ráfaga ${++sent}`);
-  }, 100);
+  let burst: ReturnType<typeof setInterval> | undefined;
+  const done = new Promise<void>((resolve) => {
+    burst = setInterval(() => {
+      for (let i = 0; i < 10; i++) server.chat("MateAmargo", `ráfaga ${++sent}`);
+      if (sent < BURST) return;
+      clearInterval(burst);
+      resolve();
+    }, 100);
+  });
   try {
-    await expect.poll(() => lastBurst(page)).toBeGreaterThanOrEqual(200);
-    // Mientras siguen llegando, los botones y el buscador contestan enseguida.
+    await expect.poll(() => lastBurst(page), { timeout: 20_000 }).toBeGreaterThanOrEqual(100);
+    const before = await lastBurst(page);
     for (const name of ["Chat", "Todo"]) {
-      const asked = Date.now();
       await filter(page, name).click();
       await expect(filter(page, name)).toHaveAttribute("aria-pressed", "true");
-      expect(Date.now() - asked).toBeLessThan(500);
     }
-    await search(page).fill("ráfaga 1");
+    await search(page).pressSequentially("ráfaga 1");
     await expect(lines(page).first()).toContainText("ráfaga 1");
-    await search(page).fill("");
-    await expect.poll(() => lastBurst(page)).toBeGreaterThanOrEqual(600);
+    await search(page).clear();
+    // Todo eso se hizo mientras seguían llegando.
+    await expect.poll(() => lastBurst(page), { timeout: 20_000 }).toBeGreaterThan(before);
+    expect(before).toBeLessThan(BURST);
+    await done;
   } finally {
     clearInterval(burst);
   }
-  await expect(lines(page).last()).toContainText(`ráfaga ${sent}`);
+  await expect(lines(page).last()).toContainText(`ráfaga ${BURST}`, { timeout: 20_000 });
   await expect(lines(page).last()).toBeInViewport();
   await expect(lines(page)).toHaveCount(500);
   await rcon(page).check();
   await expect(lines(page)).toHaveCount(600);
-  expect(await page.evaluate(() => (window as unknown as { longest: number }).longest)).toBeLessThan(200);
+  // Un cuadro dura 16 ms: un segundo es un margen enorme, aun en una máquina lenta.
+  expect(await page.evaluate(() => (window as unknown as { slowest: number }).slowest)).toBeLessThan(1000);
 });

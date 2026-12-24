@@ -9,7 +9,7 @@ export const CONSOLE_FILTERS = {
 } as const;
 export type ConsoleFilter = keyof typeof CONSOLE_FILTERS;
 
-const KINDS: Record<Exclude<ConsoleFilter, "all">, ConsoleLineKind[]> = {
+const FILTER_KINDS: Record<Exclude<ConsoleFilter, "all">, ConsoleLineKind[]> = {
   chat: ["chat"],
   players: ["join", "leave"],
   warnings: ["warning"],
@@ -35,7 +35,24 @@ function comparable(text: string): string {
 export function visibleLines(lines: ConsoleLine[], { filter, search, showRcon }: ConsoleView): ConsoleLine[] {
   const wanted = comparable(search.trim());
   return lines.filter((line) => {
-    const shown = filter === "all" ? line.kind !== "rcon" || showRcon : KINDS[filter].includes(line.kind);
+    const shown = filter === "all" ? line.kind !== "rcon" || showRcon : FILTER_KINDS[filter].includes(line.kind);
     return shown && (!wanted || comparable(lineText(line)).includes(wanted));
   });
+}
+
+/** Dónde se ven las de RCON. */
+const WHERE_RCON = "que se ven en Todo con el interruptor prendido.";
+
+/**
+ * Por qué no se ve ninguna línea, dicho con exactitud: si lo buscado está pero lo tapa el filtro o el interruptor
+ * de RCON, lo dice. No repite lo buscado, para que un lector de pantalla no lo vuelva a anunciar con cada tecla.
+ */
+export function emptyMessage(lines: ConsoleLine[], view: ConsoleView): string {
+  const searching = view.search.trim() !== "";
+  const anywhere = visibleLines(lines, { filter: "all", search: view.search, showRcon: true });
+  if (anywhere.length === 0) return searching ? "Ninguna línea cargada coincide con la búsqueda." : "Todavía no hay líneas.";
+  if (anywhere.some(({ kind }) => kind !== "rcon")) {
+    return searching ? "Hay líneas que coinciden, pero este filtro las oculta." : "No hay líneas de este tipo entre las cargadas.";
+  }
+  return searching ? `Solo coinciden líneas de RCON, ${WHERE_RCON}` : `Solo hay líneas de RCON, ${WHERE_RCON}`;
 }

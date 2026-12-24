@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { actions } from "./actions.ts";
 import { startAgent } from "./agent.ts";
+import type { ConsoleLine } from "./minecraft-server.ts";
 import { ask, raw, serve, statusOf } from "../test/agent.ts";
 import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
@@ -275,8 +276,8 @@ test("manda un comando a la consola y muestra la respuesta", async (t) => {
 });
 
 const consoleLines = async (socketPath: string) =>
-  (await ask(socketPath, "console.history")).data as { id: number; at: number; kind: string; text: string; player?: string }[];
-const isRcon = ({ kind }: { kind: string }) => kind === "rcon";
+  (await ask(socketPath, "console.history")).data as ConsoleLine[];
+const isRcon = ({ kind }: ConsoleLine) => kind === "rcon";
 
 test("la demo arranca con un rato de registro inventado, de lo más viejo a lo más nuevo", async (t) => {
   const { socketPath } = await agentWith(t);

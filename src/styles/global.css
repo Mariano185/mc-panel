@@ -19,6 +19,14 @@
   --input: #5a6054;
   --ring: #ffd95e;
   --chart: #4a9fd4;
+  /* La consola: un fondo más oscuro, y un color por cada tipo de línea. */
+  --log: #141613;
+  --log-faint: #969a8d;
+  --line-chat: #ffffff;
+  --line-player: #9fd0ea;
+  --line-warning: #ffcb5c;
+  --line-command: #a6e274;
+  --line-info: #d3d5ca;
   /* Papel: el login y los diálogos, sobre el paisaje. */
   --paper: #f0efe6;
   --paper-foreground: #1e201d;
@@ -43,6 +51,13 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart: var(--chart);
+  --color-log: var(--log);
+  --color-log-faint: var(--log-faint);
+  --color-line-chat: var(--line-chat);
+  --color-line-player: var(--line-player);
+  --color-line-warning: var(--line-warning);
+  --color-line-command: var(--line-command);
+  --color-line-info: var(--line-info);
   --color-paper: var(--paper);
   --color-paper-foreground: var(--paper-foreground);
   --color-paper-muted: var(--paper-muted);

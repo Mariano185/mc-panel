@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConsoleLine } from "../agent/minecraft-server.ts";
-import { type ConsoleView, visibleLines } from "../src/lib/console.ts";
+import { type ConsoleView, emptyMessage, visibleLines } from "../src/lib/console.ts";
 
 const LINES: ConsoleLine[] = [
   { id: 1, at: 1, kind: "info", text: 'Done (5.932s)! For help, type "help"' },
@@ -43,4 +43,20 @@ test("el filtro y la búsqueda se combinan", () => {
   assert.deepEqual(ids({ search: "list" }), []);
   assert.deepEqual(ids({ search: "list", showRcon: true }), [4]);
   assert.deepEqual(ids({ filter: "warnings", search: "diamantes" }), []);
+});
+
+test("si no se ve ninguna línea, dice exactamente por qué", () => {
+  const empty = (lines: ConsoleLine[], view: Partial<ConsoleView>) => emptyMessage(lines, { filter: "all", search: "", showRcon: false, ...view });
+  const rconOnly = LINES.filter(({ kind }) => kind === "rcon");
+  assert.equal(empty([], {}), "Todavía no hay líneas.");
+  assert.equal(empty(LINES, { search: "xyzzy" }), "Ninguna línea cargada coincide con la búsqueda.");
+  // Lo buscado está, pero lo tapa el filtro o el interruptor de RCON.
+  assert.equal(empty(LINES, { filter: "warnings", search: "diamantes" }), "Hay líneas que coinciden, pero este filtro las oculta.");
+  assert.equal(empty(LINES, { search: "list" }), "Solo coinciden líneas de RCON, que se ven en Todo con el interruptor prendido.");
+  assert.equal(empty(LINES, { filter: "chat", search: "list", showRcon: true }), "Solo coinciden líneas de RCON, que se ven en Todo con el interruptor prendido.");
+  // Sin búsqueda pasa lo mismo con el filtro solo.
+  assert.equal(empty(LINES.filter(({ kind }) => kind !== "warning"), { filter: "warnings" }), "No hay líneas de este tipo entre las cargadas.");
+  assert.equal(empty(rconOnly, {}), "Solo hay líneas de RCON, que se ven en Todo con el interruptor prendido.");
+  // El texto no repite lo buscado: así un lector de pantalla no lo vuelve a anunciar con cada tecla.
+  assert.equal(empty(LINES, { search: "xyzz" }), empty(LINES, { search: "xyzzy" }));
 });

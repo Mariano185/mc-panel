@@ -1,5 +1,6 @@
 import type { ActivityItem, ConsoleLine, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
 import { RANGE_LENGTH, RANGE_STEP } from "./ranges.ts";
+import { HIDDEN_ADDRESS } from "./server-log.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -65,7 +66,11 @@ export function inventedSample(at: number, players: number, random: () => number
 }
 
 /** Las tres líneas que deja cada consulta por RCON, como las muestra el agente con el server verdadero. */
-export const RCON_QUERY = ["Thread RCON Client (IP oculta) started", "Rcon issued server command: /list", "Thread RCON Client (IP oculta) shutting down"];
+export const RCON_QUERY = [
+  `Thread RCON Client ${HIDDEN_ADDRESS} started`,
+  "Rcon issued server command: /list",
+  `Thread RCON Client ${HIDDEN_ADDRESS} shutting down`,
+];
 export const LAG_WARNING = "Can't keep up! Is the server overloaded? Running 2500ms or 50 ticks behind";
 /** Las consultas por RCON son de un programa que pregunta quién juega una vez por minuto. */
 export const RCON_EVERY_SECONDS = 60;

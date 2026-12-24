@@ -4,14 +4,14 @@ import { lineText } from "@/lib/console";
 import { cn } from "@/lib/utils";
 
 /** Cada tipo se distingue por el color y también por una marca escrita, para quien no ve bien los colores. */
-const KINDS: Record<ConsoleLineKind, { mark: string; color: string }> = {
-  chat: { mark: "chat", color: "text-white" },
-  join: { mark: "entró", color: "text-[#9fd0ea]" },
-  leave: { mark: "salió", color: "text-[#9fd0ea]" },
-  warning: { mark: "aviso", color: "text-[#ffcb5c]" },
-  command: { mark: "comando", color: "text-[#a6e274]" },
-  rcon: { mark: "rcon", color: "text-[#969a8d]" },
-  info: { mark: "info", color: "text-[#d3d5ca]" },
+const LINE_STYLE: Record<ConsoleLineKind, { mark: string; color: string }> = {
+  chat: { mark: "chat", color: "text-line-chat" },
+  join: { mark: "entró", color: "text-line-player" },
+  leave: { mark: "salió", color: "text-line-player" },
+  warning: { mark: "aviso", color: "text-line-warning" },
+  command: { mark: "comando", color: "text-line-command" },
+  rcon: { mark: "rcon", color: "text-log-faint" },
+  info: { mark: "info", color: "text-line-info" },
 };
 
 /** A esta distancia del final, o menos, se considera que está leyendo lo último. */
@@ -28,11 +28,11 @@ function formatClock(at: number): string {
 
 /** Las líneas no cambian: cuando llega una nueva, las demás no se vuelven a dibujar. */
 const Line = memo(function Line({ line }: { line: ConsoleLine }) {
-  const { mark, color } = KINDS[line.kind];
+  const { mark, color } = LINE_STYLE[line.kind];
   return (
     <li data-id={line.id} data-kind={line.kind} className={cn("flex gap-3 py-0.5", color)}>
-      <time dateTime={new Date(line.at).toISOString()} className="shrink-0 text-[#969a8d] tabular-nums">{formatClock(line.at)}</time>
-      <span className="w-[7ch] shrink-0">{mark}</span>
+      <time dateTime={new Date(line.at).toISOString()} className="text-log-faint shrink-0 tabular-nums">{formatClock(line.at)}</time>
+      <span data-mark className="w-[7ch] shrink-0">{mark}</span>
       <span className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap">{lineText(line)}</span>
     </li>
   );
@@ -52,8 +52,14 @@ interface State {
   seenId: number | null;
 }
 
-/** Cómo estaba la lista justo antes de cambiar. */
-type Before = { atBottom: true } | { atBottom: false; anchor: { id: string; top: number } | null };
+/** Una línea que se ve, y dónde está respecto de lo que se ve de la lista. */
+interface Anchor {
+  id: string;
+  top: number;
+}
+
+/** Cómo estaba la lista justo antes de cambiar: si se veía lo último, o qué líneas se veían. */
+type Before = { atBottom: true } | { atBottom: false; anchors: Anchor[] };
 
 /**
  * El registro, que se desplaza solo para mostrar lo que llega, salvo que se haya subido a leer.
@@ -81,15 +87,20 @@ export class ConsoleLog extends Component<Props, State> {
   getSnapshotBeforeUpdate(): Before {
     const box = this.#box.current!;
     if (this.#isAtBottom()) return { atBottom: true };
-    return { atBottom: false, anchor: firstVisible(box) };
+    return { atBottom: false, anchors: linesInView(box) };
   }
 
   componentDidUpdate(previous: Props, _: State, before: Before) {
     const box = this.#box.current!;
     if (previous.view !== this.props.view || before.atBottom) return this.#toBottom();
     // Si se fueron líneas de arriba por el límite, lo que se estaba leyendo queda en el mismo lugar.
-    const anchor = before.anchor && box.querySelector<HTMLElement>(`[data-id="${before.anchor.id}"]`);
-    if (anchor) box.scrollTop += offsetIn(box, anchor) - before.anchor!.top;
+    // Se toma la primera que se veía y sigue estando: la de más arriba puede haber sido una de las que se fueron.
+    for (const { id, top } of before.anchors) {
+      const line = box.querySelector<HTMLElement>(`[data-id="${id}"]`);
+      if (!line) continue;
+      box.scrollTop += offsetIn(box, line) - top;
+      break;
+    }
     if (this.state.seenId === null) this.setState({ seenId: previous.lines.at(-1)?.id ?? 0 });
   }
 
@@ -130,7 +141,7 @@ export class ConsoleLog extends Component<Props, State> {
           role="region"
           aria-label="Líneas del registro"
           tabIndex={0}
-          className="relative h-[65dvh] min-h-80 overflow-y-auto rounded-md bg-[#141613] px-4 py-3 font-mono text-sm [overflow-anchor:none]"
+          className="relative h-[65dvh] min-h-80 overflow-y-auto rounded-md bg-log px-4 py-3 font-mono text-sm [overflow-anchor:none]"
         >
           <ol>
             {lines.map((line) => (
@@ -159,16 +170,22 @@ function offsetIn(box: HTMLElement, element: HTMLElement): number {
   return element.getBoundingClientRect().top - box.getBoundingClientRect().top;
 }
 
-/** La primera línea que se ve, aunque sea en parte. Busca por mitades: puede haber cientos. */
-function firstVisible(box: HTMLElement): { id: string; top: number } | null {
+/** Las líneas que se ven, aunque sea en parte, de arriba para abajo. La primera se busca por mitades: puede haber cientos. */
+function linesInView(box: HTMLElement): Anchor[] {
   const items = box.querySelector("ol")!.children;
+  const { top, bottom } = box.getBoundingClientRect();
   let low = 0;
   let high = items.length - 1;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (items[middle]!.getBoundingClientRect().bottom > box.getBoundingClientRect().top) high = middle;
+    if (items[middle]!.getBoundingClientRect().bottom > top) high = middle;
     else low = middle + 1;
   }
-  const item = items[low] as HTMLElement | undefined;
-  return item ? { id: item.dataset.id!, top: offsetIn(box, item) } : null;
+  const visible: Anchor[] = [];
+  for (let i = low; i < items.length; i++) {
+    const item = items[i] as HTMLElement;
+    if (item.getBoundingClientRect().top >= bottom) break;
+    visible.push({ id: item.dataset.id!, top: offsetIn(box, item) });
+  }
+  return visible;
 }
