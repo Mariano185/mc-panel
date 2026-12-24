@@ -4,7 +4,10 @@ import {
   type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type Whitelist,
 } from "./minecraft-server.ts";
 import { addActivity, addConsoleLine, addSample } from "./recent.ts";
-import { CHAT, inventedActivity, inventedHistory, inventedLastHour, inventedPlayers, inventedSample, seededRandom } from "./simulated-world.ts";
+import {
+  CHAT, inventedActivity, inventedConsole, inventedHistory, inventedLastHour, inventedPlayers, inventedSample, LAG_WARNING, RCON_EVERY_SECONDS,
+  RCON_QUERY, seededRandom,
+} from "./simulated-world.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -14,6 +17,8 @@ const MAX_PLAYERS = 20;
 const SECONDS_TO_STOP = 3;
 const SECONDS_TO_START = 6;
 const METRICS_EVERY = 2 * SECOND;
+/** Con menos TPS que esto, el server avisa que se está atrasando. */
+const LAG_TPS = 18;
 
 /** Por qué no se puede prender, apagar ni mandar nada en cada estado. */
 const REASONS: Record<ServerState, string> = {
@@ -31,6 +36,8 @@ export class SimulatedServer implements MinecraftServer {
   readonly #random: () => number;
   readonly #listeners = new Set<(event: ServerEvent) => void>();
   #now: number;
+  /** Los segundos que pasaron desde que se creó. */
+  #ticks = 0;
   #state: ServerState = "running";
   #since: number;
   #countdown = 0;
@@ -57,11 +64,15 @@ export class SimulatedServer implements MinecraftServer {
     this.#players = inventedPlayers(this.#now);
     this.#activity = inventedActivity(this.#since, this.#players);
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
+    for (const line of inventedConsole(this.#since, this.#now, this.#activity, this.#seed)) {
+      this.#console = addConsoleLine(this.#console, { id: this.#nextLineId++, ...line });
+    }
   }
 
   /** Avanza un segundo. */
   tick() {
     this.#now += SECOND;
+    this.#ticks++;
     if (this.#countdown > 0 && --this.#countdown === 0) this.#finishTransition();
     if (this.#pendingShutdown && this.#now >= this.#pendingShutdown.at) this.#saveAndStop(this.#pendingShutdown.restart);
     if (this.#state === "running") this.#live();
@@ -259,7 +270,9 @@ export class SimulatedServer implements MinecraftServer {
       const sample = inventedSample(this.#now, this.#online().length, this.#random);
       this.#samples = addSample(this.#samples, sample);
       this.#emit({ type: "metrics", sample });
+      if (sample.tps !== null && sample.tps < LAG_TPS) this.#print("warning", LAG_WARNING);
     }
+    if (this.#ticks % RCON_EVERY_SECONDS === 0) for (const text of RCON_QUERY) this.#print("rcon", text);
   }
 
   #join(player: Player) {

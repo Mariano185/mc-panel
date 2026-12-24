@@ -274,6 +274,41 @@ test("manda un comando a la consola y muestra la respuesta", async (t) => {
   assert.equal(answer, "[Server] Hola a todos");
 });
 
+const consoleLines = async (socketPath: string) =>
+  (await ask(socketPath, "console.history")).data as { id: number; at: number; kind: string; text: string; player?: string }[];
+const isRcon = ({ kind }: { kind: string }) => kind === "rcon";
+
+test("la demo arranca con un rato de registro inventado, de lo más viejo a lo más nuevo", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const { now } = await statusOf(socketPath);
+  const lines = await consoleLines(socketPath);
+  const ids = lines.map(({ id }) => id);
+  assert.deepEqual(ids, ids.toSorted((a, b) => a - b));
+  assert.ok(lines.every(({ at }, i) => at <= now && at >= (lines[i - 1]?.at ?? 0)));
+  // Los que están jugando entraron en algún momento, y algo dijeron.
+  for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) {
+    assert.ok(lines.some(({ kind, player }) => kind === "join" && player === name), name);
+  }
+  for (const kind of ["chat", "warning", "rcon"]) assert.ok(lines.some((line) => line.kind === kind), kind);
+  assert.ok(lines.filter((line) => !isRcon(line)).length <= 500);
+  assert.equal(lines.filter(isRcon).length, 100);
+});
+
+test("la demo inventa las consultas por RCON, que se guardan aparte de las 500 líneas útiles", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  wait(server, 3 * 3600);
+  const lines = await consoleLines(socketPath);
+  assert.equal(lines.filter((line) => !isRcon(line)).length, 500);
+  assert.equal(lines.filter(isRcon).length, 100);
+  // Como en el server verdadero: cada consulta deja tres líneas, sin la IP de quien pregunta.
+  const query = lines.findLastIndex(({ text }) => text === "Rcon issued server command: /list");
+  assert.deepEqual(lines.slice(query - 1, query + 2).map(({ kind, text }) => [kind, text]), [
+    ["rcon", "Thread RCON Client (IP oculta) started"],
+    ["rcon", "Rcon issued server command: /list"],
+    ["rcon", "Thread RCON Client (IP oculta) shutting down"],
+  ]);
+});
+
 test("pide confirmación antes de un comando que puede hacer daño", async (t) => {
   const { socketPath } = await emptyAgent(t);
   const reply = await ask(socketPath, "console.send", { command: "stop" });

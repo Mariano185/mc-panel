@@ -1,7 +1,8 @@
-import type { ActivityItem, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
 import { RANGE_LENGTH, RANGE_STEP } from "./ranges.ts";
 
-const MINUTE = 60_000;
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
@@ -61,6 +62,43 @@ export function inventedSample(at: number, players: number, random: () => number
     cpuPercent: Math.round(8 + players * 5 + random() * 8 + slow * 8),
     players,
   };
+}
+
+/** Las tres líneas que deja cada consulta por RCON, como las muestra el agente con el server verdadero. */
+export const RCON_QUERY = ["Thread RCON Client (IP oculta) started", "Rcon issued server command: /list", "Thread RCON Client (IP oculta) shutting down"];
+export const LAG_WARNING = "Can't keep up! Is the server overloaded? Running 2500ms or 50 ticks behind";
+/** Las consultas por RCON son de un programa que pregunta quién juega una vez por minuto. */
+export const RCON_EVERY_SECONDS = 60;
+
+type InventedLine = Omit<ConsoleLine, "id">;
+
+/**
+ * Lo que fue escribiendo el server desde que arrancó: las entradas y salidas de la actividad,
+ * algo de chat mientras cada uno jugaba, un aviso de atraso y las consultas por RCON de cada minuto.
+ * El chat termina un minuto antes de `now`, para que no aparezca en un globito.
+ */
+export function inventedConsole(startedAt: number, now: number, activity: ActivityItem[], seed: number): InventedLine[] {
+  const random = seededRandom(seed);
+  const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)]!;
+  const lines: InventedLine[] = [
+    { at: startedAt - 6 * SECOND, kind: "info", text: "Starting minecraft server" },
+    { at: startedAt, kind: "info", text: 'Done (5.932s)! For help, type "help"' },
+    { at: now - 37 * MINUTE, kind: "warning", text: LAG_WARNING },
+  ];
+  for (const { at, kind, player } of activity) {
+    if (!player || (kind !== "join" && kind !== "leave")) continue;
+    lines.push({ at, kind, text: `${player} ${kind === "join" ? "joined" : "left"} the game`, player });
+    if (kind === "leave") continue;
+    const left = activity.find((other) => other.kind === "leave" && other.player === player && other.at > at)?.at ?? now - MINUTE;
+    for (let said = at + (1 + random() * 4) * MINUTE; said < left; said += (2 + random() * 6) * MINUTE) {
+      lines.push({ at: Math.round(said / SECOND) * SECOND, kind: "chat", text: pick(CHAT), player });
+    }
+  }
+  for (let at = now - MINUTE; at > startedAt; at -= RCON_EVERY_SECONDS * SECOND) {
+    lines.push(...RCON_QUERY.map((text): InventedLine => ({ at, kind: "rcon", text })));
+  }
+  // El orden de llegada se respeta entre las que tienen la misma hora.
+  return lines.sort((a, b) => a.at - b.at);
 }
 
 export const CHAT = [

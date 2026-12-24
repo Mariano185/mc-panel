@@ -134,19 +134,27 @@ test("no se pierden ni se repiten líneas al conectarse mientras pasan cosas", a
   await writer;
 
   for (const tab of tabs) {
-    // Lo que muestra la pestaña después de cada foto. Si se atrasa mucho, el agente la corta y ella pide otra.
+    // Cada foto y lo que llega después. Si la pestaña se atrasa mucho, el agente la corta y ella pide otra.
     const shown = () => {
-      const runs: { id: number; text: string }[][] = [];
+      const runs: { snapshot: { id: number; text: string }[]; after: { id: number; text: string }[] }[] = [];
       for (const event of tab.events) {
-        if (event.type === "snapshot") runs.push([...event.snapshot.console]);
-        if (event.type === "console") runs.at(-1)!.push(event.line);
+        if (event.type === "snapshot") runs.push({ snapshot: event.snapshot.console, after: [] });
+        if (event.type === "console") runs.at(-1)!.after.push(event.line);
       }
       return runs;
     };
-    await eventually(() => shown().at(-1)!.at(-1)!.text === `[Server] ${last}`, "la última línea", 10_000);
-    for (const lines of shown()) {
-      const ids = lines.map(({ id }) => id);
-      assert.deepEqual(ids, Array.from({ length: ids.length }, (_, i) => ids[0]! + i));
+    const lastShown = () => {
+      const { snapshot, after } = shown().at(-1)!;
+      return (after.at(-1) ?? snapshot.at(-1))!.text;
+    };
+    await eventually(() => lastShown() === `[Server] ${last}`, "la última línea", 10_000);
+    for (const { snapshot, after } of shown()) {
+      // La foto trae lo que guarda el agente: sin repetidas, aunque falten las que se fueron por el límite.
+      const ids = snapshot.map(({ id }) => id);
+      assert.deepEqual(ids, [...new Set(ids)].sort((a, b) => a - b));
+      // Lo que llega después sigue justo donde terminó la foto.
+      const first = ids.at(-1)! + 1;
+      assert.deepEqual(after.map(({ id }) => id), Array.from({ length: after.length }, (_, i) => first + i));
     }
   }
 });
@@ -163,7 +171,7 @@ test("si el agente se reinicia, avisa y manda otra foto", async (t) => {
   await restarted.sendCommand("say de vuelta");
   await startAgent(restarted);
   const { snapshot } = await tab.next("snapshot", undefined, 3000);
-  assert.deepEqual(snapshot.console.map((line: any) => line.text), ["say de vuelta", "[Server] de vuelta"]);
+  assert.deepEqual(snapshot.console.slice(-2).map((line: any) => line.text), ["say de vuelta", "[Server] de vuelta"]);
   await restarted.kick("ElZorro");
   await tab.next("players");
   assert.equal(tab.events.filter((event) => event.type === "agent_down").length, 1);
