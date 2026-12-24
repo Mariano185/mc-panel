@@ -1,15 +1,8 @@
-import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { advance, resize, startWalk, type Walk } from "@/lib/walk";
 
 const ADVANCE_MS = 250;
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-function subscribeToMotion(listener: () => void) {
-  const query = matchMedia(REDUCED_MOTION);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-}
-const useReducedMotion = () => useSyncExternalStore(subscribeToMotion, () => matchMedia(REDUCED_MOTION).matches, () => true);
 
 /** Hace caminar a los jugadores por el ancho de `floor`. Con movimiento reducido los deja quietos, en su lugar. */
 export function useWalk(floor: RefObject<HTMLElement | null>, players: string[], talking: string[]): Walk {

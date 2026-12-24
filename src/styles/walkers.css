@@ -59,10 +59,11 @@
   display: flex;
   justify-content: center;
   width: 0;
-  margin-bottom: 8px;
+  /* Deja lugar para el segundo renglón del nombre de al lado. */
+  margin-bottom: 26px;
 }
 .bubble-raised {
-  margin-bottom: 44px;
+  margin-bottom: 62px;
 }
 .bubble-from-left {
   left: 4px;

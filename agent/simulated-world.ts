@@ -1,4 +1,4 @@
-import type { MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
+import type { Activity, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -19,6 +19,17 @@ export function inventedPlayers(now: number): Player[] {
   ];
 }
 
+/** Cómo llegaron a estar así esos jugadores. */
+export function inventedActivity(now: number, startedAt: number, players: Player[]): Activity[] {
+  const past: Omit<Activity, "id">[] = [
+    { at: startedAt, kind: "started" },
+    ...players.filter(({ status }) => status === "online").map(({ name, since }) => ({ at: since, kind: "join" as const, player: name })),
+    { at: now - 3 * HOUR, kind: "join", player: "Cactus_7" },
+    { at: now - HOUR, kind: "leave", player: "Cactus_7" },
+  ];
+  return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
+}
+
 const SAMPLE_EVERY: Record<MetricsRange, number> = { "1h": MINUTE / 2, "24h": 5 * MINUTE, "7d": HOUR, "30d": 4 * HOUR };
 const LENGTH: Record<MetricsRange, number> = { "1h": HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY };
 
@@ -26,6 +37,12 @@ export function inventedHistory(range: MetricsRange, now: number, seed: number):
   const samples: MetricsSample[] = [];
   for (let at = now - LENGTH[range]; at <= now; at += SAMPLE_EVERY[range]) samples.push(pastSample(at, seed));
   return samples;
+}
+
+/** La última hora, con los jugadores que de verdad estaban en cada momento. */
+export function inventedLastHour(now: number, seed: number, players: Player[]): MetricsSample[] {
+  const playersAt = (at: number) => players.filter(({ status, since }) => status === "online" && since <= at).length;
+  return inventedHistory("1h", now, seed).map(({ at }) => inventedSample(at, playersAt(at), seededRandom(seed + at)));
 }
 
 /** Depende solo del momento, así un mismo punto no cambia entre una consulta y otra. */

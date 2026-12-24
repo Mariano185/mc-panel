@@ -336,6 +336,57 @@ test("da el historial de uso de cada período", async (t) => {
   assert.equal((await ask(socketPath, "metrics.history", { range: "1y" })).error.code, "invalid_params");
 });
 
+test("lleva la actividad, sin el chat", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const list = async () => (await ask(socketPath, "activity.list")).data as { id: number; at: number; kind: string; player?: string }[];
+  const before = await list();
+  const { data: players } = await ask(socketPath, "players.list");
+  // Los que ya están jugando también tienen su entrada, a la misma hora.
+  for (const { name, since } of players.filter((player: any) => player.status === "online")) {
+    assert.ok(before.some(({ kind, player, at }) => kind === "join" && player === name && at === since), name);
+  }
+
+  server.join("Cactus_7");
+  server.chat("Cactus_7", "hola");
+  await ask(socketPath, "players.kick", { name: "ElZorro" });
+  server.crash();
+  wait(server, 6);
+  await ask(socketPath, "server.stop");
+  wait(server, 3);
+  server.failNextStart();
+  await ask(socketPath, "server.start");
+  wait(server, 6);
+  const news = (await list()).slice(before.length);
+  assert.deepEqual(news.slice(0, 2).map(({ kind, player }) => [kind, player]), [["join", "Cactus_7"], ["leave", "ElZorro"]]);
+  assert.deepEqual(news.map(({ kind }) => kind).filter((kind) => kind !== "join" && kind !== "leave"), ["crashed", "started", "stopped", "start_failed"]);
+  const ids = (await list()).map(({ id }) => id);
+  assert.deepEqual(ids, ids.toSorted((a, b) => a - b));
+
+  await ask(socketPath, "server.start");
+  wait(server, 6);
+  for (let i = 0; i < 60; i++) {
+    server.crash();
+    wait(server, 6);
+  }
+  assert.ok((await list()).length <= 50);
+});
+
+test("mientras está apagado no hay muestras de uso, ni inventadas ni en cero", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  await ask(socketPath, "server.stop");
+  wait(server, 3);
+  const { data: off } = await ask(socketPath, "server.status");
+  wait(server, 600);
+  await ask(socketPath, "server.start");
+  wait(server, 6);
+  const { data: on } = await ask(socketPath, "server.status");
+  wait(server, 120);
+  const { data: samples } = await ask(socketPath, "metrics.history", { range: "1h" });
+  assert.deepEqual(samples.filter(({ at }: { at: number }) => at > off.since && at < on.since), []);
+  assert.ok(samples.some(({ at }: { at: number }) => at < off.since) && samples.some(({ at }: { at: number }) => at > on.since));
+  assert.ok(samples.length < 140);
+});
+
 test("solo el usuario del agente y su grupo pueden usar el socket", async (t) => {
   const { socketPath } = await agentWith(t);
   assert.equal((await stat(socketPath)).mode & 0o777, 0o660);

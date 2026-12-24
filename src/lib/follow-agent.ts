@@ -99,6 +99,7 @@ const isComplete = (snapshot: Partial<Snapshot>): snapshot is Snapshot => SNAPSH
 
 function isIncluded(snapshot: Snapshot, event: ServerEvent): boolean {
   if (event.type === "console") return event.line.id <= (snapshot.console.at(-1)?.id ?? 0);
+  if (event.type === "activity") return event.activity.id <= (snapshot.activity.at(-1)?.id ?? 0);
   if (event.type === "metrics") return event.sample.at <= (snapshot.metrics.at(-1)?.at ?? 0);
   return false;
 }

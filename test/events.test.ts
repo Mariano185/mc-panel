@@ -82,11 +82,13 @@ test("manda primero la foto completa y después los cambios", async (t) => {
   assert.equal(snapshot.players.length, 6);
   assert.equal(snapshot.console.at(-1).text, "[Server] antes");
   assert.ok(snapshot.metrics.length > 50);
+  assert.equal(snapshot.activity.at(-1).player, "ElZorro");
 
   await server.sendCommand("say después");
   await tab.next("console", (event) => event.line.text === "[Server] después");
   await server.kick("ElZorro");
   await tab.next("players", (event) => event.players.some((player: any) => player.name === "ElZorro" && player.status === "offline"));
+  await tab.next("activity", ({ activity }) => activity.kind === "leave" && activity.player === "ElZorro");
   wait(server, 2);
   await tab.next("metrics");
 });

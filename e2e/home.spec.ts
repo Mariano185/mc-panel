@@ -1,0 +1,96 @@
+import type { Page } from "@playwright/test";
+import { wait } from "../test/panel.ts";
+import { expect, test } from "./fixtures.ts";
+
+const LABELS = ["TPS", "Memoria", "Procesador", "Jugadores"];
+const indicator = (page: Page, label: string) => page.getByRole("group", { name: label });
+const playing = (page: Page) => page.getByRole("region", { name: "Jugando ahora" });
+const activity = (page: Page) => page.getByRole("region", { name: "Lo último que pasó" });
+
+const ZONE = "Asia/Tokyo";
+test.use({ timezoneId: ZONE });
+test.beforeEach(async ({ logIn }) => logIn());
+
+test("los números son los del agente y cambian solos", async ({ page, server }) => {
+  const es = (value: number) => String(value).replace(".", ",");
+  await page.goto("/");
+  for (let i = 0; i < 3; i++) {
+    const { tps, memoryMb, cpuPercent } = (await server.metricsHistory("1h")).at(-1)!;
+    const { playersOnline } = await server.status();
+    await expect(indicator(page, "TPS")).toHaveText(new RegExp(`^TPS${es(tps)} ?de 20`));
+    await expect(indicator(page, "Memoria")).toHaveText(new RegExp(`^Memoria${es(Math.round((memoryMb / 1024) * 10) / 10)} ?de 4 GB`));
+    await expect(indicator(page, "Procesador")).toHaveText(new RegExp(`^Procesador${cpuPercent} ?%`));
+    await expect(indicator(page, "Jugadores")).toHaveText(new RegExp(`^Jugadores${playersOnline} ?de 20`));
+    if (i === 0) server.join("Cactus_7");
+    wait(server, 2);
+  }
+});
+
+test("con el server apagado hay una raya, no un cero, y el gráfico queda cortado", async ({ page, server }) => {
+  await page.goto("/");
+  const lines = indicator(page, "TPS").locator("[data-line]");
+  await expect(lines).toHaveCount(1);
+  await server.stop();
+  wait(server, 3);
+  for (const label of LABELS) {
+    await expect(indicator(page, label)).toContainText("—");
+    await expect(indicator(page, label)).not.toContainText(/\d/);
+  }
+  await expect(playing(page)).toContainText("El server no está prendido, así que no hay nadie.");
+
+  wait(server, 300);
+  await server.start();
+  wait(server, 10);
+  await expect(indicator(page, "TPS")).toContainText("de 20");
+  await expect(lines).toHaveCount(2);
+  await page.reload();
+  await expect(lines).toHaveCount(2);
+});
+
+test("dice quién juega y desde cuándo, y avisa si no juega nadie", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(playing(page).getByRole("listitem")).toHaveText([/MateAmargo ?Hace 2 h 10 min/, /Lunita22 ?Hace 48 min/, /ElZorro ?Hace 12 min/]);
+  for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) await server.kick(name);
+  await expect(playing(page)).toContainText("No hay nadie conectado.");
+});
+
+test("la actividad se va sumando arriba y no se pierde al recargar", async ({ page, server }) => {
+  await page.goto("/");
+  const items = activity(page).getByRole("listitem");
+  await expect(items.first()).toContainText("Entró ElZorro");
+  server.join("Cactus_7");
+  server.chat("Cactus_7", "esto no es actividad");
+  await expect(items.first()).toContainText("Entró Cactus_7");
+  server.crash();
+  await expect(items.first()).toContainText("Se cayó");
+  wait(server, 6);
+  await expect(activity(page)).toContainText("Se cayó y volvió a prender");
+  await expect(activity(page)).not.toContainText("esto no es actividad");
+
+  const before = await items.allInnerTexts();
+  await page.reload();
+  await expect(items).toHaveText(before.map((text) => text.replace(/\s+/g, " ")));
+  const { at } = (await server.activity()).findLast(({ kind }) => kind === "crashed")!;
+  await expect(items.first()).toContainText(new Date(at).toLocaleTimeString("es-AR", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+});
+
+test("lo nuevo no mueve el resto de golpe", async ({ page, server }) => {
+  await page.goto("/");
+  const item = activity(page).getByRole("listitem").filter({ hasText: "Entró ElZorro" });
+  await expect(item).toBeVisible();
+  // Dónde está ese renglón en el primer cuadro después de cada cambio de la lista.
+  await item.evaluate((element) => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    seen.push(element.getBoundingClientRect().top);
+    new MutationObserver(() => requestAnimationFrame(() => seen.push(element.getBoundingClientRect().top))).observe(element.parentElement!, { childList: true });
+  });
+  const top = async () => (await item.boundingBox())!.y;
+  const start = await top();
+  server.join("Cactus_7");
+  await server.kick("Cactus_7");
+  await expect.poll(top).toBeGreaterThan(start + 60);
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen[1]! - seen[0]!).toBeLessThan(15);
+});
