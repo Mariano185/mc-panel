@@ -353,7 +353,7 @@ test("en el server simulado, echar, banear y la lista blanca desde la consola ca
   assert.deepEqual(await exchange(socketPath, "kick ElZorro"), ["command: kick ElZorro", "info: No player was found"]);
 
   assert.deepEqual(await exchange(socketPath, "ban Lunita22 se portó mal"), ["command: ban Lunita22 se portó mal", "info: Banned Lunita22: se portó mal", "leave: Lunita22 left the game"]);
-  assert.deepEqual([(await playerNamed(socketPath, "Lunita22")).status, (await playerNamed(socketPath, "Lunita22")).ipBanned], ["banned", false]);
+  assert.deepEqual([(await playerNamed(socketPath, "Lunita22")).status, (await playerNamed(socketPath, "Lunita22")).ipBan], ["banned", null]);
   assert.deepEqual(await exchange(socketPath, "ban Lunita22"), ["command: ban Lunita22", "info: Nothing changed. The player is already banned"]);
   assert.deepEqual(await exchange(socketPath, "pardon Lunita22"), ["command: pardon Lunita22", "info: Unbanned Lunita22"]);
   assert.equal((await playerNamed(socketPath, "Lunita22")).status, "offline");
@@ -377,6 +377,8 @@ test("desde la consola, ban-ip y pardon-ip contestan como Minecraft, y la IP no 
     "info: This ban affects 1 player(s): ElZorro",
     "leave: ElZorro left the game",
   ]);
+  // El motivo no lleva su nombre: es otro ban.
+  assert.equal((await playerNamed(socketPath, "ElZorro")).ipBan, "other");
   assert.deepEqual(await exchange(socketPath, "ban-ip Cactus_7"), ["command: ban-ip Cactus_7", "info: Invalid IP address or unknown player"]);
   assert.deepEqual(await exchange(socketPath, "ban-ip 198.51.100.7 por las dudas"), [
     "command: ban-ip (IP oculta) por las dudas",
@@ -390,13 +392,14 @@ test("desde la consola, ban-ip y pardon-ip contestan como Minecraft, y la IP no 
 
 test("la IP de un jugador nunca sale del agente", async (t) => {
   const { server, socketPath } = await agentWith(t);
-  const { events } = await subscribe(t, socketPath);
+  const { events, until } = await subscribe(t, socketPath);
   server.join("PampaDev");
   await done(socketPath, "players.ban", { name: "ElZorro", withIp: true, reason: "chau" });
   await done(socketPath, "players.kick", { name: "PampaDev" });
   await done(socketPath, "console.send", { command: "ban-ip Lunita22" });
   await done(socketPath, "players.unban", { name: "ElZorro" });
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // El último aviso: queda libre del todo.
+  await until("players", (event) => event.players.some((player: any) => player.name === "ElZorro" && player.status === "offline" && player.ipBan === null));
   const seen = JSON.stringify([events, ...(await Promise.all(["players.list", "console.history", "activity.list"].map((action) => ask(socketPath, action))))]);
   assert.ok(seen.includes("(IP oculta)"));
   assert.doesNotMatch(seen, /\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/);
@@ -569,7 +572,7 @@ test("banea por nombre y por IP: el motivo del ban de la IP lleva su nombre, y e
     "info: Banned IP (IP oculta): ElZorro: Rompió la granja",
   ]);
   const banned = await playerNamed(socketPath, "ElZorro");
-  assert.deepEqual([banned.status, banned.since, banned.ipBanned], ["banned", (await statusOf(socketPath)).now, true]);
+  assert.deepEqual([banned.status, banned.since, banned.ipBan], ["banned", (await statusOf(socketPath)).now, "own"]);
   // Sin motivo, el del ban de la IP es solo el nombre.
   assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "players.ban", { name: "Lunita22", withIp: true })), [
     "command: ban Lunita22",
@@ -583,7 +586,7 @@ test("banea por nombre y por IP: el motivo del ban de la IP lleva su nombre, y e
     "command: ban Cactus_7",
     "info: Banned Cactus_7: Banned by an operator",
   ]);
-  assert.deepEqual([(await playerNamed(socketPath, "Cactus_7")).status, (await playerNamed(socketPath, "Cactus_7")).ipBanned], ["banned", false]);
+  assert.deepEqual([(await playerNamed(socketPath, "Cactus_7")).status, (await playerNamed(socketPath, "Cactus_7")).ipBan], ["banned", null]);
 
   wait(server, 3600);
   for (const name of ["ElZorro", "Lunita22", "Cactus_7"]) assert.equal((await playerNamed(socketPath, name)).status, "banned", name);
@@ -598,7 +601,7 @@ test("si no se conoce su IP, banea solo el nombre; la IP se conoce cuando entra"
     "info: Banned PampaDev: spam",
   ]);
   const banned = await playerNamed(socketPath, "PampaDev");
-  assert.deepEqual([banned.status, banned.ipBanned], ["banned", false]);
+  assert.deepEqual([banned.status, banned.ipBan], ["banned", null]);
 
   await done(socketPath, "players.unban", { name: "PampaDev" });
   server.join("PampaDev");
@@ -616,7 +619,7 @@ test("sacar el ban libera el nombre y también la IP, y puede volver a entrar", 
     "info: Unbanned IP (IP oculta)",
   ]);
   const freed = await playerNamed(socketPath, "ElZorro");
-  assert.deepEqual([freed.status, freed.since, freed.ipBanned], ["offline", (await statusOf(socketPath)).now, false]);
+  assert.deepEqual([freed.status, freed.since, freed.ipBan], ["offline", (await statusOf(socketPath)).now, null]);
   server.join("ElZorro");
   assert.equal((await playerNamed(socketPath, "ElZorro")).status, "online");
 });
@@ -626,7 +629,7 @@ test("si al nombre le sacaron el ban desde la consola, la IP sigue baneada hasta
   await done(socketPath, "players.ban", { name: "ElZorro", withIp: true });
   assert.deepEqual(await exchange(socketPath, "pardon ElZorro"), ["command: pardon ElZorro", "info: Unbanned ElZorro"]);
   const half = await playerNamed(socketPath, "ElZorro");
-  assert.deepEqual([half.status, half.ipBanned], ["offline", true]);
+  assert.deepEqual([half.status, half.ipBan], ["offline", "own"]);
   assert.throws(() => server.join("ElZorro"), /ElZorro no puede entrar/);
   wait(server, 3600);
   assert.equal((await playerNamed(socketPath, "ElZorro")).status, "offline");
@@ -635,8 +638,52 @@ test("si al nombre le sacaron el ban desde la consola, la IP sigue baneada hasta
     "command: pardon-ip (IP oculta)",
     "info: Unbanned IP (IP oculta)",
   ]);
-  assert.equal((await playerNamed(socketPath, "ElZorro")).ipBanned, false);
+  assert.equal((await playerNamed(socketPath, "ElZorro")).ipBan, null);
   server.join("ElZorro");
+});
+
+test("banear con el server apagado dice por qué no se pudo, y no cambia nada", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  await kickEveryone(server);
+  await ask(socketPath, "server.stop");
+  wait(server, 3);
+  const before = await consoleLines(socketPath);
+  for (const withIp of [true, false]) {
+    assert.deepEqual(await refused(socketPath, "players.ban", { name: "Cactus_7", withIp, reason: "spam" }), ["invalid_state", "El server está apagado."]);
+  }
+  assert.deepEqual(await consoleLines(socketPath), before);
+  assert.equal((await playerNamed(socketPath, "Cactus_7")).status, "offline");
+});
+
+test("si su IP ya estaba baneada por otro ban, banea solo el nombre, y sacarle el ban no libera esa IP", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  // Un ban de su IP sin su nombre en el motivo, escrito a mano. Lo mismo pasa si comparte la IP con alguien baneado.
+  await exchange(socketPath, "ban-ip ElZorro");
+  const other = await playerNamed(socketPath, "ElZorro");
+  assert.deepEqual([other.status, other.ipBan], ["offline", "other"]);
+  assert.deepEqual(await refused(socketPath, "players.unban", { name: "ElZorro" }), [
+    "invalid_state",
+    "ElZorro no está baneado. Su IP sí, por otro ban, que desde acá no se saca.",
+  ]);
+
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "players.ban", { name: "ElZorro", withIp: true })), [
+    "command: ban ElZorro",
+    "info: Banned ElZorro: Banned by an operator",
+  ]);
+  const banned = await playerNamed(socketPath, "ElZorro");
+  assert.deepEqual([banned.status, banned.ipBan], ["banned", "other"]);
+  assert.deepEqual(await refused(socketPath, "players.ban", { name: "ElZorro", withIp: true }), [
+    "invalid_state",
+    "ElZorro ya estaba baneado, y su IP también, por otro ban. No se cambió nada.",
+  ]);
+
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "players.unban", { name: "ElZorro" })), [
+    "command: pardon ElZorro",
+    "info: Unbanned ElZorro",
+  ]);
+  const freed = await playerNamed(socketPath, "ElZorro");
+  assert.deepEqual([freed.status, freed.ipBan], ["offline", "other"]);
+  assert.throws(() => server.join("ElZorro"), /ElZorro no puede entrar/);
 });
 
 test("sacar el ban dice por qué no se pudo", async (t) => {
@@ -674,7 +721,7 @@ test("banear a alguien que ya está baneado explica qué pasó, y no cambia nada
     "RompeTodo99 ya estaba baneado, solo por el nombre. No se cambió nada.",
   ]);
   assert.deepEqual(await consoleLines(socketPath), before);
-  assert.equal((await playerNamed(socketPath, "Lunita22")).ipBanned, false);
+  assert.equal((await playerNamed(socketPath, "Lunita22")).ipBan, null);
 });
 
 test("echar, banear y sacar el ban solo aceptan nombres de jugador válidos y conocidos: un selector como @a no es un nombre", async (t) => {

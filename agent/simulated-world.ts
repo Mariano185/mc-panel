@@ -10,7 +10,7 @@ const DAY = 24 * HOUR;
 /** Jugadores inventados. No corresponden a nadie. */
 export function inventedPlayers(now: number): Player[] {
   const player = (name: string, status: Player["status"], ago: number, hours: number, deaths: number, km: number, mobKills: number): Player => ({
-    name, status, since: now - ago, ipKnown: false, ipBanned: false, playedMinutes: hours * 60, deaths, walkedMeters: km * 1000, mobKills,
+    name, status, since: now - ago, ipKnown: false, ipBan: null, playedMinutes: hours * 60, deaths, walkedMeters: km * 1000, mobKills,
   });
   return [
     player("MateAmargo", "online", 2 * HOUR + 10 * MINUTE, 62, 41, 184, 1312),

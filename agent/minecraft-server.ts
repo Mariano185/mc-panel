@@ -48,7 +48,7 @@ export interface MinecraftServer extends ReadableServer {
    * El motivo lo ve el jugador.
    */
   ban(name: string, options: { withIp: boolean; reason?: string }): Promise<void>;
-  /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. */
+  /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. Un ban de su IP sin su nombre queda. */
   unban(name: string): Promise<void>;
 
   setWhitelistEnabled(enabled: boolean): Promise<void>;
@@ -117,13 +117,19 @@ export interface Player {
   since: number;
   /** Si el agente sabe desde qué IP entró la última vez: sin ella, se lo puede banear solo por el nombre. La IP no sale del agente. */
   ipKnown: boolean;
-  /** Si hay una IP baneada con su nombre en el motivo. */
-  ipBanned: boolean;
+  /**
+   * Si no puede entrar porque su IP está baneada: la que el agente sabe que usa, o una con su nombre en el motivo.
+   * "own" si ese ban es suyo, con su nombre en el motivo, y se libera al sacarle el ban. "other" si es de otro ban,
+   * como uno escrito a mano o el de alguien que entra desde la misma IP. La IP no sale del agente.
+   */
+  ipBan: IpBan;
   playedMinutes: number;
   deaths: number;
   walkedMeters: number;
   mobKills: number;
 }
+
+export type IpBan = "own" | "other" | null;
 
 export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" | ServerProblem;
 

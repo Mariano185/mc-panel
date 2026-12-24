@@ -6,24 +6,24 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { whyNoPlayerActions } from "@/lib/players";
 import { BlockButton } from "./ui/block-button";
-import { ConfirmDialog } from "./ui/confirm-dialog";
+import { ConfirmDialog, openerProps } from "./ui/confirm-dialog";
 
 /**
  * Echar, banear y sacar el ban. Echar y banear preguntan antes, porque molestan a alguien; sacar el ban, no.
  * Lo que se ve sale de lo que informa el agente, no de lo que se apretó.
  */
 export function PlayerActions({ player, status }: { player: Player; status: ServerStatus }) {
-  const { name, ipBanned } = player;
-  const moment = `${name} ${player.status} ${player.since} ${ipBanned} ${status.state}`;
+  const { name, ipBan } = player;
+  const moment = `${name} ${player.status} ${player.since} ${ipBan} ${status.state}`;
   const { send, busy, error } = useAction(moment);
   const group = useKeptFocus<HTMLDivElement>(moment);
   const blocked = whyNoPlayerActions(status);
   // La página llega armada desde el panel: hasta que React se engancha, un clic no haría nada.
   const hydrated = useHydrated();
   const disabled = !hydrated || busy || blocked !== null;
-  // Con `disabled` el botón perdería el foco: queda enfocable, pero no abre nada.
-  const opener: Opener = { "aria-disabled": disabled, onClick: (event) => disabled && event.preventDefault() };
-  const banned = player.status === "banned" || ipBanned;
+  const opener = openerProps(disabled);
+  // Un ban de su IP que no es suyo no se libera desde acá.
+  const banned = player.status === "banned" || ipBan === "own";
   return (
     <div {...group} role="group" aria-label="Echar o banear" className="flex flex-col gap-3 outline-none">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -34,9 +34,11 @@ export function PlayerActions({ player, status }: { player: Player; status: Serv
           <BanButton player={player} opener={opener} onBan={(reason, withIp) => send("players.ban", { name, reason, withIp })} />
         )}
         {banned && (
-          <BlockButton {...opener} onClick={() => !disabled && send("players.unban", { name })}>Sacar el ban</BlockButton>
+          <BlockButton aria-disabled={disabled} onClick={() => !disabled && send("players.unban", { name })}>Sacar el ban</BlockButton>
         )}
-        {ipBanned && <p className="text-muted-foreground text-sm">También libera su IP.</p>}
+        {banned && ipBan && (
+          <p className="text-muted-foreground text-sm">{ipBan === "own" ? "También libera su IP." : "Su IP queda baneada por otro ban."}</p>
+        )}
       </div>
       {blocked && <p className="text-muted-foreground">{blocked}</p>}
       <p role="alert" className={error ? "bg-destructive text-destructive-foreground rounded-sm px-4 py-2 font-medium" : undefined}>{error}</p>
@@ -44,16 +46,9 @@ export function PlayerActions({ player, status }: { player: Player; status: Serv
   );
 }
 
-/** Lo que se le pasa al botón que abre una confirmación. */
-interface Opener {
-  "aria-disabled": boolean;
-  onClick: (event: { preventDefault: () => void }) => void;
-}
+type Opener = ReturnType<typeof openerProps>;
 
-/** El motivo, que es opcional, como queda para mandarlo. */
-const typed = (text: string) => text.trim() || undefined;
-
-function KickButton({ name, opener, onKick }: { name: string; opener: Opener; onKick: (reason: string | undefined) => void }) {
+function KickButton({ name, opener, onKick }: { name: string; opener: Opener; onKick: (reason: string) => void }) {
   const reason = useReason();
   return (
     <ConfirmDialog
@@ -61,7 +56,7 @@ function KickButton({ name, opener, onKick }: { name: string; opener: Opener; on
       title={`¿Echar a ${name}?`}
       confirmLabel="Echar"
       onOpen={reason.clear}
-      onConfirm={() => reason.check() && void onKick(typed(reason.text))}
+      onConfirm={() => reason.check() && void onKick(reason.text)}
       fields={<ReasonField {...reason} hint="Lo ve en su pantalla al salir." />}
     >
       <p>Sale del server, pero puede volver a entrar cuando quiera.</p>
@@ -69,11 +64,14 @@ function KickButton({ name, opener, onKick }: { name: string; opener: Opener; on
   );
 }
 
-function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; onBan: (reason: string | undefined, withIp: boolean) => void }) {
+function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; onBan: (reason: string, withIp: boolean) => void }) {
   const reason = useReason();
   // Viene marcada: así el ban es más difícil de esquivar.
   const [withIp, setWithIp] = useState(true);
   const ipHint = useId();
+  // Sin su IP, o si ya está baneada por otro ban, se banea solo el nombre.
+  const canBanIp = player.ipKnown && player.ipBan === null;
+  const nameOnly = !player.ipKnown ? "No se conoce su IP" : "Su IP ya está baneada por otro ban";
   return (
     <ConfirmDialog
       trigger={<BlockButton variant="destructive" {...opener}>Banear</BlockButton>}
@@ -83,11 +81,11 @@ function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; 
         reason.clear();
         setWithIp(true);
       }}
-      onConfirm={() => reason.check() && void onBan(typed(reason.text), withIp && player.ipKnown)}
+      onConfirm={() => reason.check() && void onBan(reason.text, withIp && canBanIp)}
       fields={
         <>
           <ReasonField {...reason} hint="Lo ve cuando intenta entrar." />
-          {player.ipKnown ? (
+          {canBanIp ? (
             <label className="mt-4 flex items-start gap-3">
               <input
                 type="checkbox"
@@ -104,7 +102,7 @@ function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; 
               </span>
             </label>
           ) : (
-            <p className="mt-4">No se conoce su IP: se banea solo el nombre.</p>
+            <p className="mt-4">{nameOnly}: se banea solo el nombre.</p>
           )}
         </>
       }

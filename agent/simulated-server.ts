@@ -1,6 +1,6 @@
 import { ActionError } from "./action-error.ts";
 import {
-  type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type MetricsRange, type MetricsSample, type MinecraftServer,
+  type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type IpBan, type MetricsRange, type MetricsSample, type MinecraftServer,
   type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type Whitelist,
 } from "./minecraft-server.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
@@ -198,8 +198,14 @@ export class SimulatedServer implements MinecraftServer {
     return this.#players.map((player) => ({
       ...player,
       ipKnown: this.#addresses.has(player.name),
-      ipBanned: this.#ipBansOf(player.name).length > 0,
+      ipBan: this.#ipBan(player),
     }));
+  }
+
+  /** Si su IP está baneada, y si ese ban es suyo: así se sabe qué se libera al sacarle el ban. */
+  #ipBan(player: Player): IpBan {
+    if (this.#ipBansOf(player.name).length > 0) return "own";
+    return this.#ipBanned(player) ? "other" : null;
   }
 
   /** Las IPs baneadas con su nombre en el motivo. */
@@ -221,18 +227,22 @@ export class SimulatedServer implements MinecraftServer {
   async ban(name: string, { withIp, reason }: { withIp: boolean; reason?: string }) {
     const player = this.#find(name);
     const address = this.#addresses.get(player.name);
+    const ipBan = this.#ipBan(player);
     if (player.status === "banned") {
-      const ipBanned = this.#ipBansOf(player.name).length > 0;
-      throw new ActionError("invalid_state", alreadyBanned(player.name, { ipBanned, couldAddIp: withIp && address !== undefined }));
+      throw new ActionError("invalid_state", alreadyBanned(player.name, { ipBan, couldAddIp: withIp && address !== undefined && ipBan === null }));
     }
     await this.sendCommand(withReason(`ban ${player.name}`, reason));
-    if (withIp && address) await this.sendCommand(`ban-ip ${address} ${ipBanReason(player.name, reason)}`);
+    // Si su IP ya está baneada, con otro motivo, queda como está: no hay nada que sumar.
+    if (withIp && address && !this.#bannedIps.has(address)) await this.sendCommand(`ban-ip ${address} ${ipBanReason(player.name, reason)}`);
   }
 
   async unban(name: string) {
     const player = this.#find(name);
     const addresses = this.#ipBansOf(player.name);
-    if (player.status !== "banned" && addresses.length === 0) throw new ActionError("invalid_state", `${name} no está baneado.`);
+    if (player.status !== "banned" && addresses.length === 0) {
+      const other = this.#ipBanned(player) ? " Su IP sí, por otro ban, que desde acá no se saca." : "";
+      throw new ActionError("invalid_state", `${name} no está baneado.${other}`);
+    }
     if (player.status === "banned") await this.sendCommand(`pardon ${player.name}`);
     for (const address of addresses) await this.sendCommand(`pardon-ip ${address}`);
   }
@@ -319,7 +329,7 @@ export class SimulatedServer implements MinecraftServer {
     return !this.#ipBanned(player) && (!this.#whitelist.enabled || this.#whitelist.names.includes(player.name));
   }
 
-  /** Si entraría desde una IP baneada, con el motivo que sea. */
+  /** Si entraría desde una IP baneada, con el motivo que sea. Es la IP que se conoce. */
   #ipBanned(player: Player) {
     const address = this.#addresses.get(player.name);
     return address !== undefined && this.#bannedIps.has(address);
@@ -422,9 +432,10 @@ export class SimulatedServer implements MinecraftServer {
 /** Un comando para echar o banear, con el motivo al final si hay. */
 const withReason = (command: string, reason: string | undefined) => (reason ? `${command} ${reason}` : command);
 
-/** Qué pasó si se pide banear a alguien que ya está baneado. `couldAddIp`: se pidió también la IP, y se conoce. */
-function alreadyBanned(name: string, { ipBanned, couldAddIp }: { ipBanned: boolean; couldAddIp: boolean }) {
-  if (ipBanned) return `${name} ya estaba baneado, también por IP. No se cambió nada.`;
+/** Qué pasó si se pide banear a alguien que ya está baneado. `couldAddIp`: se pidió también la IP, se conoce y no está baneada. */
+function alreadyBanned(name: string, { ipBan, couldAddIp }: { ipBan: IpBan; couldAddIp: boolean }) {
+  if (ipBan === "own") return `${name} ya estaba baneado, también por IP. No se cambió nada.`;
+  if (ipBan === "other") return `${name} ya estaba baneado, y su IP también, por otro ban. No se cambió nada.`;
   const unchanged = `${name} ya estaba baneado, solo por el nombre. No se cambió nada`;
   return couldAddIp ? `${unchanged}: para banear también su IP, sacale el ban y volvé a banearlo.` : `${unchanged}.`;
 }

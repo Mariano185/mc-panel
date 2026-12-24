@@ -150,10 +150,14 @@ export const sinceText = ({ since }: Player, now: number) => `hace ${formatDurat
 /** Cómo está y desde cuándo. `now` es la hora del agente. */
 export const statusText = (player: Player, now: number) => `${STATUS_NAMES[player.status]} ${sinceText(player, now)}`;
 
-/** Qué incluye su ban. La IP nunca se muestra: solo si el ban la incluye. null si no tiene nada baneado. */
-export function banText({ status, ipBanned, ipKnown }: Player): string | null {
-  if (status !== "banned") return ipBanned ? "Su IP sigue baneada: no puede entrar." : null;
-  if (ipBanned) return "El ban también es por IP.";
+/** Qué incluye su ban. La IP nunca se muestra: solo si está baneada, y si es por su ban o por otro. null si no tiene nada baneado. */
+export function banText({ status, ipBan, ipKnown }: Player): string | null {
+  if (status !== "banned") {
+    if (ipBan === "own") return "Su IP sigue baneada: no puede entrar.";
+    return ipBan === "other" ? "Su IP está baneada por otro ban: no puede entrar." : null;
+  }
+  if (ipBan === "own") return "El ban también es por IP.";
+  if (ipBan === "other") return "Su IP también está baneada, por otro ban.";
   return ipKnown ? "El ban es solo por el nombre." : "El ban es solo por el nombre: no se conoce su IP.";
 }
 

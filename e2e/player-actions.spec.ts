@@ -99,6 +99,26 @@ test("si no se conoce la IP se banea solo el nombre, y la pantalla lo aclara", a
   expect((await consoleTexts(page)).filter((text) => text.startsWith("ban-ip"))).toEqual([]);
 });
 
+test("si su IP ya está baneada por otro ban, se banea solo el nombre, y al sacarle el ban la pantalla dice que sigue sin poder entrar", async ({ page, server }) => {
+  // Un ban de su IP escrito a mano, sin su nombre en el motivo.
+  await server.sendCommand("ban-ip ElZorro");
+  await page.goto("/jugadores?jugador=ElZorro");
+  await expect(detail(page).getByText(/^Desconectado hace \d+ s\. Su IP está baneada por otro ban: no puede entrar\.$/)).toBeVisible();
+  await expect(actions(page).getByRole("button")).toHaveText(["Banear"]);
+
+  await button(page, "Banear").click();
+  await expect(dialog(page)).toContainText("Su IP ya está baneada por otro ban: se banea solo el nombre.");
+  await expect(withIp(page)).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Banear" }).click();
+  await expect(detail(page).getByText(/^Baneado hace \d+ s\. Su IP también está baneada, por otro ban\.$/)).toBeVisible();
+  await expect(actions(page)).toContainText("Su IP queda baneada por otro ban.");
+
+  await button(page, "Sacar el ban").click();
+  await expect(detail(page).getByText(/^Desconectado hace \d+ s\. Su IP está baneada por otro ban: no puede entrar\.$/)).toBeVisible();
+  await expect(actions(page).getByRole("button")).toHaveText(["Banear"]);
+  expect(await page.content()).not.toMatch(DEMO_ADDRESS);
+});
+
 test("echar pregunta antes, acepta un motivo y Enter confirma; se va del paisaje y la consola lo muestra", async ({ page, context }, testInfo) => {
   const home = await context.newPage();
   await home.goto("/");
@@ -173,18 +193,31 @@ test("si mientras tanto alguien ya lo baneó, explica qué pasó", async ({ page
 });
 
 test("con el server apagado no se puede banear ni sacar un ban, y dice por qué", async ({ page, server }) => {
+  // Anota cada pedido de una acción en el momento en que sale, sin esperar respuesta.
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    const sent: unknown[] = [];
+    Object.assign(window, { sentActions: sent });
+    window.fetch = (input, init) => {
+      if (String(input).includes("/api/action")) sent.push(init?.body);
+      return original(input, init);
+    };
+  });
+  const sentActions = () => page.evaluate(() => (window as unknown as { sentActions: unknown[] }).sentActions);
   await kickEveryone(server);
   await server.stop();
   wait(server, 3);
   await page.goto("/jugadores?jugador=RompeTodo99");
   await expect(actions(page)).toContainText("El server está apagado. Prendelo desde el Inicio para banear o sacar un ban.");
   await expect(button(page, "Sacar el ban")).toHaveAttribute("aria-disabled", "true");
-  // Queda enfocable, pero no hace nada.
+  // Queda enfocable, pero no hace nada: el pedido saldría en el mismo clic.
   await button(page, "Sacar el ban").click({ force: true });
+  expect(await sentActions()).toEqual([]);
   await page.goto("/jugadores?jugador=Cactus_7");
   await expect(button(page, "Banear")).toHaveAttribute("aria-disabled", "true");
   await button(page, "Banear").click({ force: true });
   await expect(dialog(page)).toHaveCount(0);
+  expect(await sentActions()).toEqual([]);
   const players = await server.players();
   expect(players.map(({ name, status }) => [name, status])).toEqual(expect.arrayContaining([["RompeTodo99", "banned"], ["Cactus_7", "offline"]]));
 });

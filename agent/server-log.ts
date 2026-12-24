@@ -213,11 +213,8 @@ function chatOf({ thread, message }: Entry): { player: string; text: string } | 
 
 /** Sin IPs, sin colores de terminal y sin caracteres de control, salvo la tabulación de los errores. */
 function clean(text: string): string {
-  return text
-    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
-    .replace(/[\p{Cc}--\t]/gv, "")
-    .replace(ADDRESS, HIDDEN_ADDRESS)
-    .replace(LOGIN_ADDRESS, "$1$2");
+  const plain = text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/[\p{Cc}--\t]/gv, "");
+  return hideAddresses(plain).replace(LOGIN_ADDRESS, "$1$2");
 }
 
 function classify(entry: Entry): [ConsoleLineKind, string, string?] {

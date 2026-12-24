@@ -12,10 +12,19 @@ interface ConfirmDialogProps {
   fields?: ReactNode;
   confirmLabel: string;
   /** Si devuelve false queda abierto: por ejemplo, si lo que se completó no sirve. */
-  onConfirm: () => unknown;
+  onConfirm: () => boolean | void;
   /** Avisa cada vez que se abre, para empezar de cero lo que se completa. */
   onOpen?: () => void;
 }
+
+/**
+ * Lo que lleva el botón que abre una confirmación, para cuando no se puede usar. Con `disabled` perdería el foco:
+ * queda enfocable, pero no abre nada.
+ */
+export const openerProps = (unavailable: boolean) => ({
+  "aria-disabled": unavailable,
+  onClick: (event: { preventDefault: () => void }) => unavailable && event.preventDefault(),
+});
 
 /** Pregunta antes de hacer algo que molesta a alguien. */
 export function ConfirmDialog({ trigger, title, children, fields, confirmLabel, onConfirm, onOpen }: ConfirmDialogProps) {

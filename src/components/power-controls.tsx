@@ -1,9 +1,10 @@
 import type { ReactElement } from "react";
 import { type ServerProblem, type ServerStatus, SHUTDOWN_NOTICE_SECONDS } from "../../agent/minecraft-server.ts";
 import { useAction } from "@/hooks/use-action";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { BlockButton } from "./ui/block-button";
-import { ConfirmDialog } from "./ui/confirm-dialog";
+import { ConfirmDialog, openerProps } from "./ui/confirm-dialog";
 
 type PowerAction = "start" | "restart" | "stop";
 
@@ -35,17 +36,19 @@ export function PowerControls({ status }: { status: ServerStatus }) {
   const moment = `${state} ${since} ${shutdown?.at}`;
   const { send, busy, error } = useAction(moment);
   const group = useKeptFocus<HTMLDivElement>(moment);
-  // Con `disabled` el botón perdería el foco: queda enfocable, pero no abre nada.
-  const opener = { "aria-disabled": busy, onClick: (event: { preventDefault: () => void }) => busy && event.preventDefault() };
+  // La página llega armada desde el panel: hasta que React se engancha, un clic o una tecla no harían nada.
+  const hydrated = useHydrated();
+  const unavailable = busy || !hydrated;
+  const opener = openerProps(unavailable);
   const buttons: Record<PowerAction, ReactElement> = {
-    start: <BlockButton key="start" aria-disabled={busy} onClick={() => send("server.start", {})}>Prender</BlockButton>,
+    start: <BlockButton key="start" aria-disabled={unavailable} onClick={() => send("server.start", {})}>Prender</BlockButton>,
     restart: (
       <ConfirmDialog
         key="restart"
         trigger={<BlockButton variant="neutral" {...opener}>Reiniciar</BlockButton>}
         title="¿Reiniciar el server?"
         confirmLabel="Reiniciar"
-        onConfirm={() => send("server.restart", {})}
+        onConfirm={() => void send("server.restart", {})}
       >
         <p>{consequence(playersOnline, "reinicia")}</p>
         <p className="mt-2">Vuelve solo en alrededor de un minuto.</p>
@@ -57,7 +60,7 @@ export function PowerControls({ status }: { status: ServerStatus }) {
         trigger={<BlockButton variant="destructive" {...opener}>Apagar</BlockButton>}
         title="¿Apagar el server?"
         confirmLabel="Apagar"
-        onConfirm={() => send("server.stop", {})}
+        onConfirm={() => void send("server.stop", {})}
       >
         <p>{consequence(playersOnline, "apaga")}</p>
         <p className="mt-2">Nadie va a poder entrar hasta que lo prendas.</p>
