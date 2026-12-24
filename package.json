@@ -12,8 +12,9 @@
     "demo": "node scripts/demo.ts",
     "agent": "node --env-file-if-exists=.env agent/main.ts",
     "build": "astro build",
-    "start": "node --env-file-if-exists=.env dist/server/entry.mjs",
-    "test": "node --test \"agent/**/*.test.ts\"",
+    "start": "node --env-file-if-exists=.env scripts/start.ts",
+    "password": "node scripts/password.ts",
+    "test": "npm run build && node --test \"{agent,test}/**/*.test.ts\"",
     "check": "astro check && tsc --noEmit"
   },
   "dependencies": {

@@ -1,7 +1,14 @@
 // Levanta el agente simulado y el panel juntos. Se corta con Ctrl+C.
 import { spawn, type ChildProcess } from "node:child_process";
+import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
-const env = { ...process.env, AGENT_MODE: "simulated", AGENT_SOCKET: "data/demo.sock", ASTRO_TELEMETRY_DISABLED: "1" };
+const env = {
+  ...process.env,
+  AGENT_MODE: "simulated",
+  AGENT_SOCKET: "data/demo.sock",
+  PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH,
+  ASTRO_TELEMETRY_DISABLED: "1",
+};
 const run = (...args: string[]) => spawn(process.execPath, args, { env, stdio: "inherit" });
 
 // Con --ignore-lock Astro se queda siempre en primer plano, también cuando lo corre un agente de IA.
