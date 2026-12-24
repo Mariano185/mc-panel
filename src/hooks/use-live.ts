@@ -4,6 +4,7 @@ import { applyEvent, type Live, type LiveEvent } from "@/lib/live";
 /** Sin noticias por más de dos latidos, la conexión está muerta aunque el navegador no lo sepa. */
 const SILENCE_MS = 45_000;
 const RETRY_MS = 2000;
+const RECOVER_TIMEOUT_MS = 10_000;
 
 const NOTHING_YET: Live = { connection: "connecting", snapshot: null };
 
@@ -52,7 +53,7 @@ function watchSilence() {
 async function recover() {
   clearTimeout(silence);
   // EventSource no dice por qué lo rechazaron: hay que preguntar aparte.
-  const response = await fetch("/api/events", { method: "HEAD" }).catch(() => null);
+  const response = await fetch("/api/events", { method: "HEAD", signal: AbortSignal.timeout(RECOVER_TIMEOUT_MS) }).catch(() => null);
   if (response?.status === 401) return location.assign("/login");
   if (listeners.size > 0) retry = setTimeout(connect, RETRY_MS);
 }

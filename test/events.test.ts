@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { connect } from "node:net";
 import { test, type TestContext } from "node:test";
-import type { ServerEvent } from "../agent/minecraft-server.ts";
+import { ActionError } from "../agent/action-error.ts";
+import type { MetricsRange, ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
-import { startPanel } from "./panel.ts";
+import { startPanel, wait } from "./panel.ts";
 
 /** Cuenta cuántos lo están escuchando. */
 class CountingServer extends SimulatedServer {
@@ -69,10 +71,6 @@ async function panelWith<S extends SimulatedServer>(t: TestContext, server: S) {
   return { ...panel, server };
 }
 
-const wait = (server: SimulatedServer, seconds: number) => {
-  for (let i = 0; i < seconds; i++) server.tick();
-};
-
 test("manda primero la foto completa y después los cambios", async (t) => {
   const { url, server } = await panelWith(t, new SimulatedServer({ seed: 1 }));
   await server.sendCommand("say antes");
@@ -99,7 +97,9 @@ test("una caída y un arranque fallido no parecen un apagado pedido", async (t) 
   await tab.next("snapshot");
 
   server.crash();
-  const fallen = await tab.next("status", ({ status }) => status.state === "starting");
+  // El primer aviso ya tiene que decir que está volviendo a prender: si no, parece que ya volvió.
+  const fallen = await tab.next("status");
+  assert.equal(fallen.status.state, "starting");
   assert.ok(fallen.status.crashedAt);
   wait(server, 10);
   assert.ok((await tab.next("status", ({ status }) => status.state === "running")).status.crashedAt);
@@ -167,6 +167,51 @@ test("al cerrar las pestañas se liberan las conexiones con el agente", async (t
   assert.equal(server.listeners, 1);
   tabs[0]!.close();
   await eventually(() => server.listeners === 0, "todas cerradas");
+});
+
+test("tampoco quedan conexiones si el navegador se va antes de la respuesta", async (t) => {
+  const { url, server } = await panelWith(t, new CountingServer({ seed: 1 }));
+  const { hostname, port } = new URL(url);
+  await Promise.all(Array.from({ length: 80 }, (_, i) => new Promise<void>((resolve) => {
+    const socket = connect(Number(port), hostname, () => {
+      socket.write(`GET /api/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${cookieAt(Date.now())}\r\n\r\n`);
+      setTimeout(() => socket.destroy(), i % 8);
+    });
+    socket.on("close", () => resolve());
+  })));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(server.listeners, 0);
+});
+
+test("si falla una parte de la foto, la vuelve a pedir", async (t) => {
+  let failures = 1;
+  class FlakyServer extends SimulatedServer {
+    override async metricsHistory(range: MetricsRange) {
+      if (failures-- > 0) throw new ActionError("internal", "Se rompió a propósito.");
+      return super.metricsHistory(range);
+    }
+  }
+  const { url } = await panelWith(t, new FlakyServer({ seed: 1 }));
+  const tab = await openTab(t, url);
+  await tab.next("agent_down");
+  await tab.next("snapshot", undefined, 3000);
+});
+
+test("si el agente deja de contestar sin cortarse, también avisa", async (t) => {
+  class FreezableServer extends SimulatedServer {
+    frozen = false;
+    override status() {
+      return this.frozen ? new Promise<never>(() => {}) : super.status();
+    }
+  }
+  const { url, server } = await panelWith(t, new FreezableServer({ seed: 1 }));
+  const tab = await openTab(t, url);
+  await tab.next("snapshot");
+  server.frozen = true;
+  await tab.next("agent_down", undefined, 20_000);
+  server.frozen = false;
+  await tab.next("snapshot", undefined, 20_000);
+  assert.equal(tab.events.filter((event) => event.type === "agent_down").length, 1);
 });
 
 test("cuando vence la sesión se cortan los eventos", async (t) => {

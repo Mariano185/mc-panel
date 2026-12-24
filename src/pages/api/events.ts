@@ -9,7 +9,7 @@ const RECONNECT_MS = 1000;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Los datos en vivo, por SSE. Cada pestaña tiene su propia conexión con el agente. */
-export const GET: APIRoute = ({ locals }) => {
+export const GET: APIRoute = ({ locals, request }) => {
   const encoder = new TextEncoder();
   let release = () => {};
 
@@ -32,6 +32,9 @@ export const GET: APIRoute = ({ locals }) => {
     },
     cancel: () => release(),
   });
+  // Si el navegador se fue antes de recibir la respuesta, nadie llega a leer el stream ni a cancelarlo.
+  if (request.signal.aborted) release();
+  else request.signal.addEventListener("abort", () => release());
   return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
 };
 

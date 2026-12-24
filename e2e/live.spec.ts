@@ -1,11 +1,8 @@
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
+import { wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
-
-const wait = (server: SimulatedServer, seconds: number) => {
-  for (let i = 0; i < seconds; i++) server.tick();
-};
 
 test("los cambios del server se ven sin recargar", async ({ page, server, logIn }) => {
   await logIn();

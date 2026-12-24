@@ -7,6 +7,11 @@ import type { MinecraftServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
+/** Deja pasar segundos en el server simulado. */
+export function wait(server: SimulatedServer, seconds: number) {
+  for (let i = 0; i < seconds; i++) server.tick();
+}
+
 const START_TIMEOUT_MS = 15_000;
 
 /** Corre el panel compilado, o la demo, hasta que escucha o hasta que termina sin haber arrancado. */

@@ -92,8 +92,8 @@ export class SimulatedServer implements MinecraftServer {
   crash() {
     this.#requireRunning();
     this.#crashedAt = this.#now;
-    for (const player of this.#online()) this.#update(player, { status: "offline", since: this.#now });
     this.#boot();
+    for (const player of this.#online()) this.#update(player, { status: "offline", since: this.#now });
   }
 
   failNextStart() {

@@ -15,6 +15,8 @@ npm run demo
 
 Después abrí http://127.0.0.1:4321. La contraseña es `demo`.
 
+Para ver qué muestra el panel cuando algo sale mal, escribí en la terminal de la demo `simular caida`, `simular arranque fallido` o `simular apagado trabado`.
+
 La demo solo se puede abrir desde la misma máquina. Para verla desde otro equipo de la red, por ejemplo un celular: `npm run demo -- --lan`.
 
 ## Cómo está armado
