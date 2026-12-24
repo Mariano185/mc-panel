@@ -11,7 +11,8 @@ export interface ReadableServer {
   /** Todos los que jugaron alguna vez, conectados o no. */
   players(): Promise<Player[]>;
 
-  whitelist(): Promise<Whitelist>;
+  /** null si no se puede saber: por ahora, la del server verdadero. */
+  whitelist(): Promise<Whitelist | null>;
 
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */
   activity(): Promise<ActivityItem[]>;
@@ -51,7 +52,10 @@ export interface MinecraftServer extends ReadableServer {
   /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. Un ban de su IP sin su nombre queda. */
   unban(name: string): Promise<void>;
 
+  whitelist(): Promise<Whitelist>;
+  /** Prenderla no echa a los que están jugando, aunque no figuren: recién al salir no pueden volver a entrar. */
   setWhitelistEnabled(enabled: boolean): Promise<void>;
+  /** Cualquier nombre válido, aunque nunca haya entrado. */
   addToWhitelist(name: string): Promise<void>;
   removeFromWhitelist(name: string): Promise<void>;
 }
@@ -142,8 +146,10 @@ export interface ActivityItem {
   player?: string;
 }
 
+/** Quiénes pueden entrar cuando está prendida. Es opcional: el panel nunca la prende solo. */
 export interface Whitelist {
   enabled: boolean;
+  /** En el orden en que se agregaron. */
   names: string[];
 }
 
@@ -166,4 +172,5 @@ export type ServerEvent =
   | { type: "console"; line: ConsoleLine }
   | { type: "players"; players: Player[] }
   | { type: "activity"; item: ActivityItem }
-  | { type: "metrics"; sample: MetricsSample };
+  | { type: "metrics"; sample: MetricsSample }
+  | { type: "whitelist"; whitelist: Whitelist };

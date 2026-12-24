@@ -1,5 +1,6 @@
 import { parseCommand } from "./console-command.ts";
 import type { Player } from "./minecraft-server.ts";
+import { isPlayerName } from "./params.ts";
 import type { SimulatedServer } from "./simulated-server.ts";
 
 const MINUTE = 60 * 1000;
@@ -27,6 +28,10 @@ export interface Game {
   /** Banea una IP y saca a los que estén conectados desde ahí. */
   banIp(address: string, reason: string): void;
   pardonIp(address: string): void;
+  /** Prende o apaga la lista blanca. A los que están jugando no los echa. */
+  setWhitelistEnabled(enabled: boolean): void;
+  /** Suma o saca un nombre de la lista blanca, escrito como queda en ella. */
+  setWhitelisted(name: string, listed: boolean): void;
 }
 
 /** Lo que se escribió después del nombre del comando. */
@@ -140,25 +145,27 @@ const ANSWERS: Record<string, Answer> = {
     reply(`Unbanned IP ${address}`);
     game.pardonIp(address);
   },
-  whitelist: async ({ words: [what, name] }, { server, reply }) => {
+  whitelist: async ({ words: [what, name] }, { server, reply, game }) => {
+    const { enabled, names } = await server.whitelist();
     if (what === "on" || what === "off") {
-      await server.setWhitelistEnabled(what === "on");
+      if (enabled === (what === "on")) return reply(`Whitelist is already turned ${what}`);
+      game.setWhitelistEnabled(what === "on");
       return reply(`Whitelist is now turned ${what}`);
     }
-    const { names } = await server.whitelist();
     if (what === "list") return reply(names.length === 0 ? "There are no whitelisted players" : `There are ${names.length} whitelisted player(s): ${names.join(", ")}`);
     if ((what !== "add" && what !== "remove") || !name) return false;
-    const player = named(await server.players(), name);
-    if (!player) return reply("That player does not exist");
-    const listed = names.includes(player.name);
+    // Sirve cualquier nombre válido, aunque nunca haya entrado. Si ya jugó, queda escrito como él.
+    if (!isPlayerName(name)) return reply("That player does not exist");
+    const listed = names.find((other) => other.toLowerCase() === name.toLowerCase());
     if (what === "add") {
       if (listed) return reply("Player is already whitelisted");
-      await server.addToWhitelist(player.name);
-      return reply(`Added ${player.name} to the whitelist`);
+      const added = named(await server.players(), name)?.name ?? name;
+      game.setWhitelisted(added, true);
+      return reply(`Added ${added} to the whitelist`);
     }
     if (!listed) return reply("Player is not whitelisted");
-    await server.removeFromWhitelist(player.name);
-    reply(`Removed ${player.name} from the whitelist`);
+    game.setWhitelisted(listed, false);
+    reply(`Removed ${listed} from the whitelist`);
   },
   help: (_, { reply }) => reply(`Este server es simulado. Entiende: ${new Intl.ListFormat("es").format(Object.keys(ANSWERS))}.`),
   /** Solo existe en la demo, para ver cómo muestra el panel lo que sale mal. */

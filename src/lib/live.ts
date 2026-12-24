@@ -1,4 +1,4 @@
-import type { ActivityItem, ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus } from "../../agent/minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
 import { addActivity, addConsoleLine, addSample } from "../../agent/recent.ts";
 
 /** Todo lo que hace falta para dibujar las pantallas en un momento dado. */
@@ -11,6 +11,8 @@ export interface Snapshot {
   activity: ActivityItem[];
   /** La última hora, de la muestra más vieja a la más nueva. */
   metrics: MetricsSample[];
+  /** null si no se sabe: por ahora, con el server verdadero. */
+  whitelist: Whitelist | null;
 }
 
 /** Lo que llega al navegador por `/api/events`. */
@@ -46,5 +48,7 @@ function applyChange(snapshot: Snapshot, event: ServerEvent): Snapshot {
       return { ...snapshot, metrics: addSample(snapshot.metrics, event.sample) };
     case "activity":
       return { ...snapshot, activity: addActivity(snapshot.activity, event.item) };
+    case "whitelist":
+      return { ...snapshot, whitelist: event.whitelist };
   }
 }
