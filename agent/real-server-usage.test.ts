@@ -14,7 +14,7 @@ import { readUsage } from "./usage.ts";
 const S = 1000;
 const MIN = 60 * S;
 const T0 = Date.UTC(2026, 0, 31, 12);
-const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20 };
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] };
 const PASSWORD = "clave-de-prueba-81z";
 const GROUP = "/system.slice/minecraft.service";
 const RUNNING = systemctlShow("prendido", { startedAt: T0 - 60 * MIN, activeAt: T0 - 60 * MIN }) + `ControlGroup=${GROUP}\n`;

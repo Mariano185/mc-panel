@@ -81,6 +81,14 @@ export function emptyMessage(players: Player[], view: ListView): string {
     : "Ningún jugador coincide con la búsqueda.";
 }
 
+/** Si hay conectados que no se sabe quiénes son: en la lista no se los puede distinguir de los que no están. `count` es cuántos. */
+export function unnamedWarning(count: number): string | null {
+  if (count === 0) return null;
+  return count === 1
+    ? "Hay 1 conectado que no se sabe quién es: en la lista puede figurar como desconectado."
+    : `Hay ${count} conectados que no se sabe quiénes son: en la lista pueden figurar como desconectados.`;
+}
+
 const PATH = "/jugadores";
 const DEFAULT_ADDRESS: PlayersAddress = { player: null, order: "status", filter: "all" };
 /** Cómo se escriben en la dirección: es lo que se ve arriba en el navegador. */

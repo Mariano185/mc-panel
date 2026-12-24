@@ -32,7 +32,7 @@ const RCON_TIMEOUT = 5 * SECOND;
 const RCON_RETRY_FIRST = MINUTE;
 const RCON_RETRY_MAX = 15 * MINUTE;
 const MB = 1024 * 1024;
-/** El juego se mira cada tanto y el registro al instante: un rato pueden no coincidir en cuántos hay. */
+/** El juego se mira cada tanto, y rehace lo que contesta cada 5 segundos; el registro, al instante. Un rato pueden no coincidir en cuántos hay. */
 const MISMATCH_LIMIT = 10 * SECOND;
 
 interface Sources {
@@ -112,8 +112,12 @@ export class RealServer implements ReadOnlyServer {
   #history: History | null;
   /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
-  /** Desde cuándo el registro dice que hay más conectados que el juego. */
-  #mismatchSince: number | null = null;
+  /** Los que nombró el juego desde que está prendido, y cuándo los vio el agente. Solo valen los que el registro no nombra. */
+  #named = new Map<string, { name: string; since: number }>();
+  /** Desde cuándo se conocen más (1) o menos (-1) conectados que los que cuenta el juego. */
+  #mismatch: { sign: number; since: number } | null = null;
+  /** Cuántos conectados no se sabe quiénes son. */
+  #unnamed = 0;
 
   constructor(sources: Sources) {
     this.#sources = sources;
@@ -227,23 +231,55 @@ export class RealServer implements ReadOnlyServer {
     return () => void this.#listeners.delete(listener);
   }
 
-  /**
-   * Hace un cambio y avisa si cambiaron los jugadores. Quién está conectado sale del registro;
-   * si durante un rato el juego cuenta menos, manda el juego y quedan los que entraron último.
-   */
+  /** Hace un cambio y avisa si cambiaron los jugadores. */
   #updatePlayers(change: () => void) {
     const before = JSON.stringify(this.#players());
     change();
-    const now = this.#now();
-    const counted = this.#run ? this.#game!.playersOnline : null;
-    if (counted === null || this.#log.players().filter((player) => player.online).length <= counted) this.#mismatchSince = null;
-    else if (now - (this.#mismatchSince ??= now) >= MISMATCH_LIMIT) this.#log.keepLatest(counted, now);
+    this.#checkCount();
     const players = this.#players();
     if (JSON.stringify(players) !== before) this.#emit({ type: "players", players });
   }
 
   /**
-   * Los que jugaron alguna vez, según los archivos, y lo que el registro sabe de los de ahora.
+   * Los que nombró el juego y el registro no: ya estaban jugando cuando empezó ese registro, que cambia todos los días.
+   * Apenas el registro nombra a alguien, por ejemplo porque salió, manda el registro.
+   */
+  #namedByGame() {
+    const logged = new Set(this.#log.players().map(({ name }) => nameKey(name)));
+    return [...this.#named].filter(([key]) => !logged.has(key)).map(([, player]) => player);
+  }
+
+  /** Cuántos conectados hay según el registro. */
+  #loggedOnline() {
+    return this.#log.players().filter((player) => player.online).length;
+  }
+
+  /**
+   * Compara los conectados que se conocen con los que cuenta el juego. Si durante un rato no coinciden, manda el juego:
+   * si sobran, quedan los que nombra ahora y los que entraron último; si faltan, se dice cuántos no se sabe quiénes son.
+   */
+  #checkCount() {
+    const now = this.#now();
+    const logged = this.#loggedOnline();
+    const extra = this.#run ? logged + this.#namedByGame().length - this.#game!.playersOnline : 0;
+    if (extra === 0) this.#mismatch = null;
+    else if (this.#mismatch?.sign !== Math.sign(extra)) this.#mismatch = { sign: Math.sign(extra), since: now };
+    const lasts = this.#mismatch !== null && now - this.#mismatch.since >= MISMATCH_LIMIT;
+    if (lasts && extra > 0) {
+      const { playersOnline, names } = this.#game!;
+      const current = new Set(names.map(nameKey));
+      const kept = this.#namedByGame().filter(({ name }) => current.has(nameKey(name))).slice(0, Math.max(0, playersOnline - logged));
+      this.#named = new Map(kept.map((player) => [nameKey(player.name), player]));
+      this.#log.keepLatest(playersOnline, now);
+    }
+    const unnamed = lasts && extra < 0 ? -extra : 0;
+    if (unnamed === this.#unnamed) return;
+    this.#unnamed = unnamed;
+    if (this.#situation!.state === "running") this.#emit({ type: "status", status: this.#status() });
+  }
+
+  /**
+   * Los que jugaron alguna vez, según los archivos, y lo que el registro y el juego saben de los de ahora.
    * Si el server no está prendido no hay nadie conectado, diga lo que diga el registro: puede haberse caído sin despedirlos.
    */
   #players(): Player[] {
@@ -263,6 +299,7 @@ export class RealServer implements ReadOnlyServer {
         since: online && down ? Math.max(since, downSince) : since,
       });
     }
+    for (const { name, since } of this.#namedByGame()) players.set(nameKey(name), { ...NO_STATS, ...players.get(nameKey(name)), name, status: "online", since });
     for (const { name, at } of this.#records.bans) {
       const player = players.get(nameKey(name));
       // Si todavía está jugando, está conectado: el ban se nota cuando sale.
@@ -290,6 +327,7 @@ export class RealServer implements ReadOnlyServer {
       shutdown: null,
       version: this.#game?.version ?? null,
       playersOnline: state === "running" ? this.#game!.playersOnline : 0,
+      unnamedOnline: state === "running" ? this.#unnamed : 0,
       maxPlayers: this.#game?.maxPlayers ?? 0,
       memoryLimitMb: null,
       stopLimitMs: this.#stopLimitMs,
@@ -335,6 +373,10 @@ export class RealServer implements ReadOnlyServer {
       const noted = this.#activity.findLast(({ kind }) => kind === "started");
       if (before && !sameRun && !(noted && service.activeAt !== null && noted.at >= service.activeAt)) news.push(["started", now]);
     } else if (!sameRun) this.#run = null;
+    if (!sameRun) this.#named.clear();
+    if (game && game.playersOnline > this.#loggedOnline()) {
+      for (const name of game.names) if (!this.#named.has(nameKey(name))) this.#named.set(nameKey(name), { name, since: now });
+    }
 
     // Lo que espera systemd cuenta dos veces: para el programa que lo apaga y, si no alcanza, para el proceso.
     this.#stopLimitMs = service.stopTimeoutMs === null ? null : 2 * service.stopTimeoutMs;

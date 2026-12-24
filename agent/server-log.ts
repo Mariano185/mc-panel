@@ -7,7 +7,13 @@ import { addConsoleLine } from "./recent.ts";
 const PREFIX = /^\[(\d\d):(\d\d):(\d\d)\] \[([^\]]*)\/([A-Z]+)\]: (.*)$/;
 const CHAT = /^(?:\[Not Secure\] )?<([^\s<>]{1,32})> (.*)$/;
 /** Un nombre de Minecraft. Los de Bedrock pueden llevar un punto adelante. */
-export const NAME = String.raw`\.?[A-Za-z0-9_]{1,16}`;
+const NAME = String.raw`\.?[A-Za-z0-9_]{1,16}`;
+const WHOLE_NAME = new RegExp(`^${NAME}$`);
+/**
+ * Si puede ser el nombre de alguien que jugó, como lo escribe el server. Acepta el punto de los de Bedrock.
+ * Es más amplio que `isPlayerName` (params.ts), que revisa lo que llega desde el panel: hoy, sobre un nombre con punto no se puede actuar.
+ */
+export const isSeenName = (value: unknown): value is string => typeof value === "string" && WHOLE_NAME.test(value);
 const JOIN = new RegExp(`^(?:System chat: )?(${NAME}) joined the game$`);
 const LEAVE = new RegExp(`^(?:System chat: )?(${NAME}) left the game$`);
 /** Al entrar sale la IP, con el puerto y, si es IPv6, a veces entre corchetes: `Fulano[/203.0.113.7:50312] logged in with…`. */

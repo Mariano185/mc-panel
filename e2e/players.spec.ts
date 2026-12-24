@@ -222,7 +222,7 @@ test("con un server de verdad se ven todos los que jugaron, con sus números, lo
   const lines = [`[${clock}] [Server thread/INFO]: MateAmargo[/203.0.113.7:50312] logged in with entity id 9 at (0, 0, 0)`, `[${clock}] [Server thread/INFO]: MateAmargo joined the game`];
   const server = new RealServer({
     showService: async () => systemctlShow("prendido", { activeAt: now - HOUR }),
-    askGame: async () => ({ version: "Paper 26.4", playersOnline: 1, maxPlayers: 20 }),
+    askGame: async () => ({ version: "Paper 26.4", playersOnline: 1, maxPlayers: 20, names: [] }),
     log: { read: async () => ({ lines: lines.splice(0), writtenAt: now }) },
     playerFiles: new PlayerFiles(dir),
   });
@@ -261,10 +261,45 @@ test("con un server de verdad se ven todos los que jugaron, con sus números, lo
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("si hay conectados que no se sabe quiénes son, lo dice en vez de darlos por desconectados", async ({ page, panel }, testInfo) => {
+  const start = Math.floor(Date.now() / 1000) * 1000;
+  const { dir } = copySampleServer({ MateAmargo: start - 60_000, Lunita22: start - 60_000 });
+  const clock = { ahead: 0 };
+  const game = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: ["MateAmargo"] };
+  const server = new RealServer({
+    showService: async () => systemctlShow("prendido", { activeAt: start - 3_600_000 }),
+    askGame: async () => game,
+    playerFiles: new PlayerFiles(dir),
+    now: () => Date.now() + clock.ahead,
+  });
+  const lookAfter = async (elapsed: number) => {
+    clock.ahead += elapsed;
+    await server.look();
+  };
+  await server.look();
+  await server.readPlayers();
+  await panel.stopAgent();
+  await panel.startAgent(server);
+  await page.goto("/jugadores");
+  const warning = page.getByText("Hay 1 conectado que no se sabe quién es: en la lista puede figurar como desconectado.");
+  // El registro empezó con gente jugando: el juego nombra a uno solo de los dos.
+  await expect(row(page, "MateAmargo").getByRole("cell").first()).toHaveText(/^Conectado hace/);
+  await expect(row(page, "Lunita22").getByRole("cell").first()).toHaveText(/^Desconectado hace/);
+  await expect(warning).toHaveCount(0);
+  await lookAfter(12_000);
+  await expect(warning).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("sin-nombre.png") });
+  game.names = ["MateAmargo", "Lunita22"];
+  await lookAfter(2_000);
+  await expect(row(page, "Lunita22").getByRole("cell").first()).toHaveText(/^Conectado hace/);
+  await expect(warning).toHaveCount(0);
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("con un server de verdad que todavía no conoce a nadie, lo dice", async ({ page, panel }) => {
   const server = new RealServer({
     showService: async () => systemctlShow("prendido", { activeAt: Math.floor(Date.now() / 1000) * 1000 - 3_600_000 }),
-    askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20 }),
+    askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] }),
   });
   await server.look();
   await panel.stopAgent();

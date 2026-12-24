@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Player } from "../agent/minecraft-server.ts";
-import { banText, emptyMessage, formatPlayed, playersAddress, playerStats, readAddress, statusText, visiblePlayers } from "../src/lib/players.ts";
+import { banText, emptyMessage, formatPlayed, playersAddress, playerStats, readAddress, statusText, unnamedWarning, visiblePlayers } from "../src/lib/players.ts";
 
 const H = 3_600_000;
 const NOW = 100 * H;
@@ -57,6 +57,12 @@ test("si no se ve nadie, dice por qué", () => {
   assert.equal(empty({ search: "nadie" }), "Ningún jugador coincide con la búsqueda.");
   assert.equal(empty({ search: "nadie", filter: "online" }), "Ningún jugador coincide con la búsqueda.");
   assert.equal(empty({ search: "hoy", filter: "online" }), "Hay jugadores que coinciden, pero este filtro los oculta.");
+});
+
+test("si hay conectados que no se sabe quiénes son, avisa que la lista puede decir otra cosa", () => {
+  assert.equal(unnamedWarning(0), null);
+  assert.equal(unnamedWarning(1), "Hay 1 conectado que no se sabe quién es: en la lista puede figurar como desconectado.");
+  assert.equal(unnamedWarning(3), "Hay 3 conectados que no se sabe quiénes son: en la lista pueden figurar como desconectados.");
 });
 
 test("el jugador elegido, el orden y el filtro salen de la dirección de la página, y lo que no se entiende queda como de entrada", () => {

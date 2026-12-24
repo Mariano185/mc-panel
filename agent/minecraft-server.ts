@@ -90,6 +90,8 @@ export interface ServerStatus {
   /** null hasta que el juego la informa. */
   version: string | null;
   playersOnline: number;
+  /** Cuántos de los conectados no se sabe quiénes son: en la lista de jugadores pueden figurar como desconectados. */
+  unnamedOnline: number;
   /** 0 hasta que el juego lo informa. */
   maxPlayers: number;
   /** null si no se sabe. */

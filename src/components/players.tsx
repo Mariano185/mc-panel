@@ -7,7 +7,7 @@ import { useLive } from "@/hooks/use-live";
 import type { Snapshot } from "@/lib/live";
 import {
   emptyMessage, formatCount, formatPlayed, PLAYER_FILTERS, PLAYER_ORDERS, type PlayerFilter, type PlayerOrder, playersAddress, type PlayersAddress,
-  type PlayersView, readAddress, sinceText, STATUS_NAMES, visiblePlayers,
+  type PlayersView, readAddress, sinceText, STATUS_NAMES, unnamedWarning, visiblePlayers,
 } from "@/lib/players";
 import { cn } from "@/lib/utils";
 import { PlayerDetail } from "./player-detail";
@@ -95,6 +95,7 @@ function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { 
             </select>
           </label>
         </div>
+        {status.unnamedOnline > 0 && <p className="bg-muted rounded-md px-3 py-2">{unnamedWarning(status.unnamedOnline)}</p>}
         {/* Vale también para el detalle, que está al lado. */}
         {players.some((player) => player.status === "online") && (
           <p className="text-muted-foreground text-sm">Los números de los que están conectados pueden venir atrasados: el server los guarda cada tanto.</p>

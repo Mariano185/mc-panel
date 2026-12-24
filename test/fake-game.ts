@@ -14,8 +14,8 @@ const withLength = (content: Buffer) => Buffer.concat([varInt(content.length), c
 export const statusPacket = (text: string) => withLength(Buffer.concat([varInt(0), withLength(Buffer.from(text))]));
 
 /** Lo que contesta un Paper, con los datos inventados. */
-export const statusText = ({ online = 2, max = 20, name = "Paper 26.4" } = {}) =>
-  JSON.stringify({ version: { protocol: 800, name }, description: "Un server de Minecraft", players: { max, online, sample: [{ name: "MateAmargo", id: "0" }] }, favicon: `data:image/png;base64,${"A".repeat(9000)}` });
+export const statusText = ({ online = 2, max = 20, name = "Paper 26.4", sample = [{ name: "MateAmargo", id: "0" }] as unknown } = {}) =>
+  JSON.stringify({ version: { protocol: 800, name }, description: "Un server de Minecraft", players: { max, online, sample }, favicon: `data:image/png;base64,${"A".repeat(9000)}` });
 
 /** Lo que tiene que llegar: el saludo, que termina en 1 ("quiero el estado"), y el pedido vacío. */
 function isStatusRequest(received: Buffer, port: number) {

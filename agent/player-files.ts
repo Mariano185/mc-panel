@@ -3,7 +3,7 @@ import { join, resolve, sep } from "node:path";
 import { canonicalAddress } from "./ip-bans.ts";
 import type { Player, Whitelist } from "./minecraft-server.ts";
 import { nameKey } from "./params.ts";
-import { NAME } from "./server-log.ts";
+import { isSeenName } from "./server-log.ts";
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings, type PlayerSettings } from "./server-properties.ts";
 import { WatchedFile, type WatchOptions } from "./watched-file.ts";
 
@@ -26,7 +26,7 @@ export interface NameBan {
 }
 
 /** Una IP que no puede entrar. No sale del agente: solo se dice si es la de un jugador. */
-export interface IpBanned {
+export interface BannedIp {
   address: string;
   reason: string;
 }
@@ -35,7 +35,7 @@ export interface IpBanned {
 export interface PlayerRecords {
   played: PlayedPlayer[];
   bans: NameBan[];
-  bannedIps: IpBanned[];
+  bannedIps: BannedIp[];
   /** null si nunca se pudo leer. */
   whitelist: Whitelist | null;
 }
@@ -64,10 +64,14 @@ export class PlayerFiles {
   readonly #settings: WatchedFile<PlayerSettings>;
   readonly #names: WatchedFile<Listed[]>;
   readonly #bans: WatchedFile<ListedBan[]>;
-  readonly #bannedIps: WatchedFile<(IpBanned & Expiring)[]>;
+  readonly #bannedIps: WatchedFile<(BannedIp & Expiring)[]>;
   readonly #whitelisted: WatchedFile<Listed[]>;
   /** Las estadísticas de cada jugador, por la ruta de su archivo. */
   #stats = new Map<string, WatchedFile<PlayerStats>>();
+  /** Cuándo se guardaron los datos de los que no tienen estadísticas. */
+  readonly #savedAt = new Map<string, number>();
+  /** Los archivos de cada jugador en cada carpeta, la última vez que se pudo mirar, y si ahora se puede. */
+  readonly #folders = new Map<string, { files: Map<string, string>; readable: boolean }>();
   #warnedAboutWorld = false;
   /** De cuántos ya se avisó que no se sabe el nombre. */
   #unnamed = 0;
@@ -88,8 +92,8 @@ export class PlayerFiles {
     const whitelisted = (await this.#whitelisted.look()).value;
     const bans = await this.#bans.look();
     const remembered = namesById((await this.#names.look()).value);
-    // Si el server ya no recuerda el nombre de alguien, puede estar en la lista de baneados.
-    const names = new Map([...namesById(bans.value), ...remembered]);
+    // Si el server ya no recuerda el nombre de alguien, puede estar en la lista de baneados o en la lista blanca.
+    const names = new Map([...namesById(whitelisted), ...namesById(bans.value), ...remembered]);
     // Un mismo nombre puede tener más de un UUID: queda el que jugó último, que es el que se ve en el juego.
     const played = new Map<string, PlayedPlayer>();
     for (const player of await this.#played(this.#worldFolder(world), names)) {
@@ -98,13 +102,16 @@ export class PlayerFiles {
     }
     return {
       played: [...played.values()],
-      bans: (bans.value ?? []).filter(inForce(now)).map(({ id, name, at }) => ({ name: remembered.get(id) ?? name, at: at ?? bans.writtenAt })),
+      bans: (bans.value ?? []).filter(inForce(now)).map(({ id, name, at }) => ({ name: remembered.get(id) ?? name, at: at ?? bans.writtenAt ?? now })),
       bannedIps: ((await this.#bannedIps.look()).value ?? []).filter(inForce(now)),
       whitelist: whitelistEnabled !== null && whitelisted ? { enabled: whitelistEnabled, names: [...new Set(whitelisted.map(({ name }) => name))] } : null,
     };
   }
 
-  /** El nombre del mundo sale de un archivo: solo vale si queda adentro de la carpeta del server. */
+  /**
+   * El nombre del mundo sale de un archivo: solo vale si queda adentro de la carpeta del server. Mira cómo está escrita la ruta,
+   * no adónde lleva: los enlaces simbólicos se siguen a propósito, porque el mundo puede estar en otro disco.
+   */
   #worldFolder(world: string): string | null {
     const folder = resolve(this.#dir, world);
     if (folder.startsWith(resolve(this.#dir) + sep) && !/\p{Cc}/u.test(world)) return folder;
@@ -119,8 +126,8 @@ export class PlayerFiles {
    */
   async #played(world: string | null, names: Map<string, string>): Promise<PlayedPlayer[]> {
     if (!world) return [];
-    const stats = await filesById(join(world, "players", "stats"), ".json");
-    const saves = await filesById(join(world, "players", "data"), ".dat");
+    const { files: stats, readable } = await this.#filesById(join(world, "players", "stats"), ".json");
+    const { files: saves } = await this.#filesById(join(world, "players", "data"), ".dat");
     const watched = new Map<string, WatchedFile<PlayerStats>>();
     const played: PlayedPlayer[] = [];
     const ids = [...new Set([...stats.keys(), ...saves.keys()])];
@@ -130,18 +137,39 @@ export class PlayerFiles {
       if (!name) continue;
       const path = stats.get(id);
       if (!path) {
-        // De ese archivo solo importa la fecha. Si justo el server lo está cambiando por otro, se ve la próxima vez.
-        const saved = await stat(saves.get(id)!).catch(() => null);
-        if (saved) played.push({ name, lastSeen: Math.round(saved.mtimeMs), stats: NO_STATS });
+        // De ese archivo solo importa la fecha. Si no se deja mirar, por ejemplo porque justo el server lo está cambiando por otro, vale la de antes.
+        const lastSeen = await stat(saves.get(id)!).then(({ mtimeMs }) => Math.round(mtimeMs)).catch(() => this.#savedAt.get(id));
+        if (lastSeen === undefined) continue;
+        this.#savedAt.set(id, lastSeen);
+        played.push({ name, lastSeen, stats: NO_STATS });
         continue;
       }
       const file = this.#stats.get(path) ?? new WatchedFile(path, { parse: parseStats, missing: NO_STATS, ...this.#options });
       watched.set(path, file);
-      const { value, writtenAt } = await file.look();
-      played.push({ name, lastSeen: writtenAt, stats: value ?? NO_STATS });
+      // Si la carpeta no se deja mirar, sus archivos tampoco: alcanza con el aviso de la carpeta.
+      const { value, writtenAt } = readable ? await file.look() : file.last;
+      // Sin fecha, nunca se pudo ni mirar: no se sabe cuándo jugó.
+      if (writtenAt !== null) played.push({ name, lastSeen: writtenAt, stats: value ?? NO_STATS });
     }
     this.#stats = watched;
     return played;
+  }
+
+  /**
+   * Los archivos de una carpeta que se llaman como un UUID, por UUID. Si la carpeta no está, ninguno.
+   * Si no se deja mirar, avisa una vez y valen los de la última vez.
+   */
+  async #filesById(folder: string, extension: string) {
+    const before = this.#folders.get(folder);
+    let now;
+    try {
+      now = { files: await listById(folder, extension), readable: true };
+    } catch (error) {
+      if (before?.readable !== false) this.#options.warn?.(`No se puede mirar la carpeta ${folder} (${(error as NodeJS.ErrnoException).code}). Sigue valiendo lo último que se vio.`);
+      now = { files: before?.files ?? new Map<string, string>(), readable: false };
+    }
+    this.#folders.set(folder, now);
+    return now;
   }
 
   #warnAboutUnnamed(count: number) {
@@ -152,8 +180,7 @@ export class PlayerFiles {
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** Los archivos de una carpeta que se llaman como un UUID, por UUID. Si la carpeta no está, ninguno. */
-async function filesById(folder: string, extension: string): Promise<Map<string, string>> {
+async function listById(folder: string, extension: string): Promise<Map<string, string>> {
   const files = await readdir(folder).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -169,8 +196,6 @@ function parseDate(text: unknown): number | null {
   return Number.isNaN(at) ? null : at;
 }
 
-const PLAYER_NAME = new RegExp(`^${NAME}$`);
-
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -183,7 +208,7 @@ function parseList(text: string): Fields[] {
 
 /** Quién es, o nada si su nombre no puede ser de un jugador. */
 function parseListed({ name, uuid }: Fields): Listed[] {
-  return typeof name === "string" && PLAYER_NAME.test(name) ? [{ id: String(uuid).toLowerCase(), name }] : [];
+  return isSeenName(name) ? [{ id: String(uuid).toLowerCase(), name }] : [];
 }
 
 /** Los nombres que el server recuerda, del más viejo al más nuevo: puede haber más de uno para el mismo jugador. */
@@ -198,7 +223,7 @@ const parseWhitelist = (text: string): Listed[] => parseList(text).flatMap(parse
 const parseBans = (text: string): ListedBan[] =>
   parseList(text).flatMap((ban) => parseListed(ban).map((player) => ({ ...player, at: parseDate(ban.created), expires: parseDate(ban.expires) })));
 
-const parseIpBans = (text: string): (IpBanned & Expiring)[] =>
+const parseIpBans = (text: string): (BannedIp & Expiring)[] =>
   parseList(text).flatMap(({ ip, reason, expires }) => {
     const address = typeof ip === "string" ? canonicalAddress(ip) : null;
     return address ? [{ address, reason: typeof reason === "string" ? reason : "", expires: parseDate(expires) }] : [];

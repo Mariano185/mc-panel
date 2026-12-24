@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { appendFileSync, cpSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ask, serve } from "../test/agent.ts";
@@ -10,13 +9,14 @@ import type { GameStatus } from "./game-status.ts";
 import type { Player, ServerEvent } from "./minecraft-server.ts";
 import { PlayerFiles } from "./player-files.ts";
 import { RealServer } from "./real-server.ts";
+import { readText } from "./watched-file.ts";
 
 const S = 1000;
 const MIN = 60 * S;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 0, 31, 21);
-const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20 };
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 const RUNNING = systemctlShow("prendido", { startedAt: T0 - 60 * MIN, activeAt: T0 - 60 * MIN });
 /** Cuándo se guardaron las estadísticas de cada jugador de la carpeta de ejemplo. */
 const LAST_PLAYED: Partial<Record<SamplePlayer, number>> = {
@@ -28,7 +28,7 @@ async function watchPlayers(t: TestContext, files: Record<string, string> = {}) 
   const folder = copySampleServer(LAST_PLAYED);
   t.after(() => rmSync(folder.dir, { recursive: true, force: true }));
   for (const [file, content] of Object.entries(files)) folder.write(file, content);
-  const world = { now: T0, game: GAME, service: RUNNING, onRead: (_path: string) => {} };
+  const world = { now: T0, game: GAME, service: RUNNING, beforeRead: (_path: string) => {}, onRead: (_path: string) => {} };
   const logged: string[] = [];
   const reads: string[] = [];
   const warnings: string[] = [];
@@ -40,7 +40,8 @@ async function watchPlayers(t: TestContext, files: Record<string, string> = {}) 
       warn: (message) => void warnings.push(message),
       readText: async (path) => {
         reads.push(relative(folder.dir, path));
-        const text = await readFile(path, "utf8");
+        world.beforeRead(path);
+        const text = await readText(path);
         world.onRead(path);
         return text;
       },
@@ -57,6 +58,8 @@ async function watchPlayers(t: TestContext, files: Record<string, string> = {}) 
     warnings,
     /** Los archivos que se leyeron desde la última vez que se preguntó. */
     reads: () => reads.splice(0).sort(),
+    /** Algo que pasa justo antes de que lea un archivo que ya vio que cambió. */
+    beforeRead: (happens: (path: string) => void) => void (world.beforeRead = happens),
     /** Algo que pasa justo después de que el agente leyó un archivo. */
     onRead: (happens: (path: string) => void) => void (world.onRead = happens),
     pass: (elapsed: number) => void (world.now += elapsed),
@@ -116,6 +119,7 @@ test("un nombre repetido aparece una sola vez, con los números del que jugó ú
   assert.deepEqual(await zorros(), [["ElZorro", T0 - 5 * DAY, 1080, 33, 52_000, 409]]);
 
   write("banned-players.json", []);
+  write("whitelist.json", []);
   // Las mayúsculas no cuentan. Y si un mismo jugador cambió de nombre, vale el más nuevo, esté donde esté en el archivo.
   write("usercache.json", [
     { name: "ELZORRO", uuid: sampleId("ElZorroDeAntes"), expiresOn: "2026-02-28 10:00:00 +0000" },
@@ -227,6 +231,18 @@ test("un archivo dañado, enorme o raro no afecta al resto: queda lo último que
   assert.doesNotMatch(warnings.join(), /secreto-77/);
 });
 
+test("un archivo que crece mientras se lee no pasa del tope", async (t) => {
+  const { players, onRead, beforeRead, saveStats, statsPath, warnings } = await watchPlayers(t);
+  saveStats("MateAmargo", { "minecraft:deaths": 42 }, T0 - HOUR);
+  // Entero sigue siendo JSON válido: lo único malo es lo que ocupa.
+  beforeRead((path) => path === statsPath("MateAmargo") && appendFileSync(path, " ".repeat(5 * 1024 * 1024)));
+  assert.equal(byName(await players()).MateAmargo!.deaths, 41);
+  beforeRead(() => {});
+  onRead(() => assert.fail("no hace falta leerlo de nuevo"));
+  for (let i = 0; i < 3; i++) assert.equal(byName(await players()).MateAmargo!.deaths, 41);
+  assert.equal(warnings.filter((warning) => /0001\.json.*demasiado grande/.test(warning)).length, 1);
+});
+
 test("un archivo que no se deja leer no afecta al resto, y se prueba de nuevo aunque no cambie", async (t) => {
   const { players, onRead, saveStats, dir, warnings } = await watchPlayers(t);
   saveStats("MateAmargo", { "minecraft:deaths": 42 }, T0 - HOUR);
@@ -245,11 +261,50 @@ test("un archivo que no se deja leer no afecta al resto, y se prueba de nuevo au
   assert.equal(byName(await players()).MateAmargo!.deaths, 42);
 });
 
+test("si una carpeta de los jugadores no se deja mirar, avisa una vez y lo demás se sigue actualizando", async (t) => {
+  const { players, write, dir, socketPath, warnings, reads, saveData, saveStats } = await watchPlayers(t);
+  const folder = (name: string) => join(dir, "world", "players", name);
+  saveData("NuncaEntro", T0 - 4 * DAY);
+  const before = byName(await players());
+  const told = (name: string) => warnings.filter((warning) => warning.includes(folder(name)) && warning.includes("ENOTDIR"));
+
+  // En lugar de la carpeta hay un archivo.
+  renameSync(folder("stats"), folder("antes"));
+  write(join("world", "players", "stats"), "no es una carpeta");
+  write("banned-players.json", []);
+  write("whitelist.json", [{ uuid: sampleId("ElZorro"), name: "ElZorro" }]);
+  warnings.length = 0;
+  reads();
+  for (let i = 0; i < 4; i++) {
+    const { RompeTodo99, ...others } = byName(await players());
+    assert.deepEqual([RompeTodo99!.status, ...numbers(RompeTodo99!)], ["offline", 60, 2, 3000, 12]);
+    assert.deepEqual(others, (({ RompeTodo99: _, ...rest }) => rest)(before));
+  }
+  assert.deepEqual((await ask(socketPath, "whitelist.get")).data.names, ["ElZorro"]);
+  assert.deepEqual(reads(), ["banned-players.json", "whitelist.json"]);
+  assert.equal(told("stats").length, 1);
+  assert.equal(warnings.length, 1);
+
+  // Cuando se arregla, sigue como siempre. Con la otra carpeta pasa lo mismo.
+  rmSync(folder("stats"));
+  renameSync(folder("antes"), folder("stats"));
+  rmSync(folder("data"), { recursive: true });
+  write(join("world", "players", "data"), "no es una carpeta");
+  saveStats("MateAmargo", { "minecraft:deaths": 42 });
+  for (let i = 0; i < 3; i++) {
+    const { MateAmargo, NuncaEntro } = byName(await players());
+    assert.equal(MateAmargo!.deaths, 42);
+    assert.deepEqual(NuncaEntro, before.NuncaEntro);
+  }
+  assert.equal(told("data").length, 1);
+});
+
 test("un número, un nombre o un UUID raro se saltea, y no se sigue ninguna ruta que salga de un archivo", async (t) => {
   const { players, write, reads } = await watchPlayers(t);
   write(statsFile("MateAmargo"), '{"stats":{"minecraft:custom":{"minecraft:play_time":"1200","minecraft:deaths":-4,"minecraft:mob_kills":1e999,"minecraft:walk_one_cm":{"a":1},"minecraft:swim_one_cm":null,"minecraft:boat_one_cm":500}}}');
   assert.deepEqual(numbers(byName(await players()).MateAmargo!), [0, 0, 5, 0]);
   write("banned-players.json", []);
+  write("whitelist.json", []);
   await players();
   reads();
   const entry = (player: SamplePlayer, name: unknown) => ({ name, uuid: sampleId(player), expiresOn: "2026-02-24 18:05:00 +0000" });
@@ -303,7 +358,11 @@ test("los baneados por nombre figuran desde que los banearon, aunque nunca hayan
   assert.deepEqual(numbers(byName(await players()).RompeTodo99!), [60, 2, 3000, 12]);
   // Aunque el server ya no recuerde su nombre, está en la lista de bans.
   write("usercache.json", []);
+  write("whitelist.json", []);
   assert.deepEqual((await players()).map((player) => [player.name, ...numbers(player)]), [["RompeTodo99", 60, 2, 3000, 12]]);
+  // Y si tampoco está ahí, puede estar en la lista blanca.
+  write("whitelist.json", [{ uuid: sampleId("ElZorro"), name: "ElZorro" }, { uuid: sampleId("RompeTodo99"), name: "ElDeAntes" }]);
+  assert.deepEqual((await players()).map(({ name, deaths }) => [name, deaths]).sort(), [["ElZorro", 33], ["RompeTodo99", 2]]);
   cpSync(new URL("samples/server/usercache.json", import.meta.url), join(dir, "usercache.json"));
 
   const ban = (name: unknown, changes = {}) => ({ uuid: "00000000-0000-4000-8000-0000000000ff", name, created: "2026-01-30 15:00:00 -0300", source: "Server", expires: "forever", reason: "", ...changes });
