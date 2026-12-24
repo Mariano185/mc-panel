@@ -11,6 +11,7 @@ interface Props {
 const SECTIONS = [
   { href: "/", label: "Inicio" },
   { href: "/consola", label: "Consola" },
+  { href: "/jugadores", label: "Jugadores" },
 ];
 
 const status = await askAgent("server.status", {}).catch(() => null);

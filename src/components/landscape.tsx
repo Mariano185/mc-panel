@@ -7,7 +7,7 @@ interface Palette {
   far: string; grass: string; dirt: string; leaf: string; trunk: string; wall: string; roof: string; window: string; yellow: string; pink: string;
 }
 
-const DAY: Palette = {
+export const DAY: Palette = {
   far: "#8dbfa8", grass: "#6fa83f", dirt: "#80593a", leaf: "#4f8a3a", trunk: "#5f4329", wall: "#c9a877", roof: "#8a4b34", window: "#fff2b8", yellow: "#f4d35e", pink: "#e8708a",
 };
 const NIGHT: Palette = {

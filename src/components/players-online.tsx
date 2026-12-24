@@ -1,5 +1,6 @@
 import type { Player } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "@/lib/format";
+import { playersAddress } from "@/lib/players";
 
 function withoutNames(count: number) {
   if (count === 0) return "No hay nadie conectado.";
@@ -16,8 +17,11 @@ export function PlayersOnline({ players, count, running, now }: { players: Playe
       ) : (
         <ul>
           {players.map(({ name, since }) => (
-            <li key={name} className="flex min-h-13 items-center justify-between gap-4 border-b">
-              <span className="font-semibold">{name}</span> <span className="text-muted-foreground">Hace {formatDuration(now - since)}</span>
+            <li key={name} className="flex min-h-13 items-center gap-4 border-b">
+              <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{name}</span> <span className="text-muted-foreground">Hace {formatDuration(now - since)}</span>{" "}
+              <a href={playersAddress({ player: name })} aria-label={`Ver a ${name}`} className="text-link-light flex min-h-11 items-center px-2 font-semibold hover:underline">
+                Ver
+              </a>
             </li>
           ))}
         </ul>

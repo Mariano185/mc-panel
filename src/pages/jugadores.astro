@@ -1,0 +1,11 @@
+---
+import { Players } from "../components/players";
+import Panel from "../layouts/panel.astro";
+import { takeSnapshot } from "../lib/snapshot";
+
+const snapshot = await takeSnapshot();
+---
+
+<Panel title="Jugadores">
+  <Players client:load initial={snapshot} search={Astro.url.search} />
+</Panel>

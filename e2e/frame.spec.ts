@@ -29,7 +29,7 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
 
-  for (const name of ["Inicio", "Consola", "Salir"]) {
+  for (const name of ["Inicio", "Consola", "Jugadores", "Salir"]) {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name, visible: true });
   }
@@ -40,9 +40,9 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
 test("el menú solo tiene pantallas que existen y marca la actual", async ({ page, logIn }) => {
   await logIn();
   const links = page.getByRole("navigation", { name: "Secciones" }).getByRole("link");
-  for (const [path, current] of [["/", "Inicio"], ["/consola", "Consola"]] as const) {
+  for (const [path, current] of [["/", "Inicio"], ["/consola", "Consola"], ["/jugadores?jugador=ElZorro", "Jugadores"]] as const) {
     await page.goto(path);
-    await expect(links).toHaveText(["Inicio", "Consola"]);
+    await expect(links).toHaveText(["Inicio", "Consola", "Jugadores"]);
     await expect(page.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
     await expect(links.and(page.locator("[aria-current]"))).toHaveCount(1);
   }
@@ -94,6 +94,10 @@ for (const width of [360, 768, 1360]) {
 
     await page.goto("/consola");
     await expect(page.getByRole("region", { name: "Líneas del registro" }).getByRole("listitem").first()).toBeVisible();
+    expect(await overflow()).toBe(0);
+
+    await page.goto("/jugadores?jugador=MateAmargo");
+    await expect(page.getByRole("complementary", { name: "Detalle del jugador" }).getByRole("heading")).toBeVisible();
     expect(await overflow()).toBe(0);
   });
 }
