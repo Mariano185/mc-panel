@@ -112,6 +112,11 @@
   transform: rotate(-155deg);
   animation: wave 0.28s ease-in-out infinite alternate;
 }
+/* Saluda con la mano en alto y cada tanto la mueve. Quieto, queda con la mano en alto. */
+.greeting {
+  transform: rotate(-155deg);
+  animation: greet 5s ease-in-out infinite;
+}
 .eyes {
   transform-box: fill-box;
   transform-origin: 50% 50%;
@@ -148,6 +153,11 @@
 }
 @keyframes breathe {
   to { transform: translateY(0.7px); }
+}
+@keyframes greet {
+  0%, 30%, 100% { transform: rotate(-155deg); }
+  5%, 15%, 25% { transform: rotate(-125deg); }
+  10%, 20% { transform: rotate(-165deg); }
 }
 @keyframes wave {
   from { transform: rotate(-165deg); }

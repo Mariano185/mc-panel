@@ -91,11 +91,11 @@ Los nombres que pueden entrar cuando está prendida. Es opcional.
 _Evitar_: whitelist
 
 **Paisaje**:
-El dibujo de bloques del Inicio, que muestra si el server está prendido y quién juega. El login lo usa de fondo, siempre de noche.
+El dibujo de bloques del Inicio, que muestra si el server está prendido y quién juega. El login lo usa de fondo, siempre de noche. El detalle de un jugador tiene un pedazo, siempre de día.
 _Evitar_: fondo, escena
 
 **Muñequito**:
-El dibujo de un jugador conectado dentro del paisaje.
+El dibujo de un jugador. En el paisaje del Inicio caminan los conectados. En el detalle de Jugadores está el elegido, que saluda si está conectado, duerme si no y tiene una reja si está baneado. La tabla muestra solo su cara.
 _Evitar_: avatar, personaje, skin
 
 **Globito**:

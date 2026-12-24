@@ -1,0 +1,63 @@
+/*
+ * El pedazo de paisaje del detalle de un jugador. Es un `.landscape`, siempre de día: el cielo, el movimiento reducido
+ * y la pestaña en segundo plano salen de `landscape.css`. Acá va solo lo propio.
+ */
+
+.player-landscape {
+  height: 230px;
+}
+.player-landscape > :is(svg, .player-figure, .snores) {
+  position: absolute;
+  left: 50%;
+}
+
+.player-ground {
+  bottom: 0;
+  margin-left: -600px;
+}
+.player-cloud {
+  top: 34px;
+  margin-left: -180px;
+  animation: player-cloud 80s linear infinite;
+  animation-delay: -30s;
+}
+
+.player-figure {
+  bottom: 60px;
+  translate: -50% 0;
+}
+
+.snores {
+  bottom: 176px;
+  margin-left: 28px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.snore {
+  position: absolute;
+  animation: snore 2.4s linear infinite;
+}
+.snore + .snore {
+  top: -18px;
+  left: 16px;
+  animation-delay: -1.2s;
+}
+
+.bars {
+  bottom: 56px;
+  margin-left: -56px;
+  animation: bars 0.5s cubic-bezier(0.5, 0, 0.8, 0.6);
+}
+
+@keyframes player-cloud {
+  from { transform: translateX(-420px); }
+  to { transform: translateX(560px); }
+}
+@keyframes snore {
+  from { transform: translate(0, 8px); opacity: 1; }
+  to { transform: translate(12px, -24px); opacity: 0; }
+}
+@keyframes bars {
+  from { transform: translateY(-260px); }
+}

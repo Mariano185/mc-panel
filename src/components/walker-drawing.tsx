@@ -15,8 +15,28 @@ function colorsOf(name: string) {
   return { shirt: `hsl(${hash % 360} 45% 52%)`, hair: HAIR[(hash >>> 9) % HAIR.length], skin: SKIN[(hash >>> 13) % SKIN.length] };
 }
 
-/** Lo que puede estar haciendo: lo del paisaje, y dormir, que es solo para el detalle de un jugador. */
-export type Pose = Walker["pose"] | "sleep";
+/**
+ * Lo que puede estar haciendo: lo del paisaje del Inicio, y saludar con la mano en alto o dormir,
+ * que son del detalle de un jugador.
+ */
+export type Pose = Walker["pose"] | "greet" | "sleep";
+
+/** La cabeza, en el lugar que ocupa en el dibujo entero. Con los ojos abiertos, pestañea. */
+function Head({ name, eyes }: { name: string; eyes: "blinking" | "open" | "closed" }) {
+  const { hair, skin } = colorsOf(name);
+  return (
+    <>
+      <path fill={skin} d="M4 0h8v8h-8z" />
+      <path fill={hair} d="M4 0h8v3h-8z" />
+      {eyes === "closed" ? (
+        <path fill="#6b4630" d="M5 5h2v.75h-2zM9 5h2v.75h-2z" />
+      ) : (
+        <path className={eyes === "blinking" ? "eyes" : undefined} fill="#2a2018" d="M5 4h2v1.5h-2zM9 4h2v1.5h-2z" />
+      )}
+      <path fill="#a8704e" d="M7 6h2v1h-2z" />
+    </>
+  );
+}
 
 /** Un muñequito. `scale` es cuántos píxeles mide cada punto del dibujo. */
 export function WalkerDrawing({ name, pose, facing = 1, scale = 2 }: { name: string; pose: Pose; facing?: 1 | -1; scale?: number }) {
@@ -52,29 +72,23 @@ export function WalkerDrawing({ name, pose, facing = 1, scale = 2 }: { name: str
       <path fill="#2f3d53" d="M8 20h4v12h-4z" />
       <g className={pose === "sleep" ? "breathe-slow" : "breathe"}>
         <path fill={shirt} d="M4 8h8v12h-8zM0 8h4v8h-4z" />
-        <path fill={skin} d="M0 16h4v4h-4zM4 0h8v8h-8z" />
-        <g className={cn("arm", pose === "wave" && "waving")}>
+        <path fill={skin} d="M0 16h4v4h-4z" />
+        <g className={cn("arm", pose === "wave" && "waving", pose === "greet" && "greeting")}>
           <path fill={shirt} d="M12 8h4v8h-4z" />
           <path fill="#000000" fillOpacity=".16" d="M12 8h4v8h-4z" />
           <path fill={skin} d="M12 16h4v4h-4z" />
         </g>
-        <path fill={hair} d="M4 0h8v3h-8z" />
-        {pose === "sleep" ? <path fill="#6b4630" d="M5 5h2v.75h-2zM9 5h2v.75h-2z" /> : <path className="eyes" fill="#2a2018" d="M5 4h2v1.5h-2zM9 4h2v1.5h-2z" />}
-        <path fill="#a8704e" d="M7 6h2v1h-2z" />
+        <Head name={name} eyes={pose === "sleep" ? "closed" : "blinking"} />
       </g>
     </svg>
   );
 }
 
-/** Solo la cara, para las listas. */
+/** Solo la cara, para las listas. No pestañea: fuera del paisaje nada se mueve solo. */
 export function WalkerFace({ name, size = 24 }: { name: string; size?: number }) {
-  const { hair, skin } = colorsOf(name);
   return (
-    <svg width={size} height={size} viewBox="0 0 8 8" shapeRendering="crispEdges" aria-hidden="true" className="shrink-0">
-      <path fill={skin} d="M0 0h8v8h-8z" />
-      <path fill={hair} d="M0 0h8v3h-8z" />
-      <path fill="#2a2018" d="M1 4h2v1.5h-2zM5 4h2v1.5h-2z" />
-      <path fill="#a8704e" d="M3 6h2v1h-2z" />
+    <svg width={size} height={size} viewBox="4 0 8 8" shapeRendering="crispEdges" aria-hidden="true" className="shrink-0">
+      <Head name={name} eyes="open" />
     </svg>
   );
 }

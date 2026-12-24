@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { Player } from "../../agent/minecraft-server.ts";
 import { playerStats, statusText } from "@/lib/players";
+import { DAY } from "./landscape";
 import { type Pose, WalkerDrawing } from "./walker-drawing";
-import "../styles/player-scene.css";
+import "../styles/landscape.css";
+import "../styles/player-landscape.css";
 
 /** Saluda si está conectado, duerme si no y, si está baneado, queda quieto tras las rejas. */
-const POSES: Record<Player["status"], Pose> = { online: "wave", offline: "sleep", banned: "idle" };
+const POSES: Record<Player["status"], Pose> = { online: "greet", offline: "sleep", banned: "idle" };
 
 /**
  * El jugador elegido: su muñequito grande y sus números. `name` es el que pide la dirección de la página,
@@ -30,7 +32,7 @@ export function PlayerDetail({ name, player, now }: { name: string | null; playe
           </div>
         ) : (
           <>
-            <PlayerScene key={player.name} player={player} />
+            <PlayerLandscape key={player.name} player={player} />
             <div className="flex flex-col gap-5 px-4 py-6 md:px-8">
               <div>
                 <h2 className="text-2xl font-bold [overflow-wrap:anywhere]">{player.name}</h2>
@@ -55,20 +57,24 @@ export function PlayerDetail({ name, player, now }: { name: string | null; playe
   );
 }
 
-/** Un pedazo de paisaje con el muñequito grande. Es decorativo: lo que cuenta está escrito al lado. */
-function PlayerScene({ player }: { player: Player }) {
+/**
+ * Un pedazo de paisaje con el muñequito grande. Es decorativo: lo que cuenta está escrito al lado.
+ * Siempre es de día: acá el cielo no cuenta el estado del server, que se ve en el Inicio.
+ */
+function PlayerLandscape({ player }: { player: Player }) {
   const pose = POSES[player.status];
   return (
-    <div className="player-scene" aria-hidden="true">
-      <svg className="scene-cloud" width="160" height="40" viewBox="0 0 160 40" shapeRendering="crispEdges">
+    <div className="landscape player-landscape" data-state="running" aria-hidden="true">
+      <div className="sky sky-day" />
+      <svg className="player-cloud" width="160" height="40" viewBox="0 0 160 40" shapeRendering="crispEdges">
         <path fill="#ffffff" d="M40 0h80v20h40v20h-160v-20h40z" />
       </svg>
-      <svg className="scene-ground" width="1200" height="230" viewBox="0 0 1200 230" shapeRendering="crispEdges">
-        <path fill="#8dbfa8" d="M0 130H420V110H560V130H680V90H760V110H1200V230H0Z" />
-        <path fill="#6fa83f" d="M0 170H1200V230H0Z" />
-        <path fill="#80593a" d="M0 190H1200V230H0Z" />
+      <svg className="player-ground" width="1200" height="230" viewBox="0 0 1200 230" shapeRendering="crispEdges">
+        <path fill={DAY.far} d="M0 130H420V110H560V130H680V90H760V110H1200V230H0Z" />
+        <path fill={DAY.grass} d="M0 170H1200V230H0Z" />
+        <path fill={DAY.dirt} d="M0 190H1200V230H0Z" />
       </svg>
-      <div className="figure-place">
+      <div className="player-figure">
         <WalkerDrawing name={player.name} pose={pose} scale={4} />
       </div>
       {pose === "sleep" && (

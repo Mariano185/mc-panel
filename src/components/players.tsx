@@ -2,6 +2,7 @@ import { type MouseEvent, useState } from "react";
 import type { Player } from "../../agent/minecraft-server.ts";
 import { goTo, useAddressSearch } from "@/hooks/use-address";
 import { useAgentNow } from "@/hooks/use-agent-now";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useLive } from "@/hooks/use-live";
 import type { Snapshot } from "@/lib/live";
 import {
@@ -15,6 +16,9 @@ import { WalkerFace } from "./walker-drawing";
 /** Cómo queda ordenada cada columna cuando se ordena por ella. */
 const SORTED: Record<PlayerOrder, "ascending" | "descending" | "other"> = { name: "ascending", status: "other", played: "descending", deaths: "descending" };
 const DOTS: Record<Player["status"], string> = { online: "bg-primary", offline: "bg-muted-foreground", banned: "bg-banned" };
+/** Con el server verdadero, para que la lista corta y los ceros no parezcan datos. */
+const NOT_READ_YET =
+  "Del server verdadero, por ahora, solo aparecen los que entraron desde su último arranque, y todavía no se leen las estadísticas ni los bans: los números quedan en cero y nadie figura como baneado.";
 
 /**
  * Todos los que jugaron alguna vez, con un orden, un filtro y un buscador, y el detalle del que se elija.
@@ -36,8 +40,10 @@ export function Players({ initial, search }: { initial: Snapshot | null; search:
 
 function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: Snapshot; address: PlayersAddress }) {
   const now = useAgentNow(status);
+  // La página llega armada desde el panel: hasta que React se engancha, los controles no harían nada o quedarían desfasados.
+  const hydrated = useHydrated();
   const [search, setSearch] = useState("");
-  const view: PlayersView = { order: address.order, filter: address.filter, search };
+  const view: PlayersView = { ...address, search };
   // El orden y el filtro reemplazan la dirección: volver atrás es volver al jugador de antes.
   const change = (changes: Partial<PlayersAddress>) => goTo(playersAddress({ ...address, ...changes }), { push: false });
   const pick = (event: MouseEvent<HTMLAnchorElement>, name: string) => {
@@ -54,6 +60,7 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
             <span className="sr-only">Buscar jugador</span>
             <input
               type="search"
+              disabled={!hydrated}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar jugador"
@@ -61,18 +68,15 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
             />
           </label>
         </header>
-        {/* Hasta que el agente lea las estadísticas y los bans del server verdadero: que los ceros no parezcan datos. */}
-        {!status.simulated && (
-          <p className="bg-muted rounded-md px-3 py-2">
-            Del server verdadero todavía no se leen las estadísticas ni los bans: los números quedan en cero y nadie figura como baneado.
-          </p>
-        )}
+        {/* Hasta que el agente lea los jugadores, las estadísticas y los bans de los archivos del server verdadero. */}
+        {!status.simulated && <p className="bg-muted rounded-md px-3 py-2">{NOT_READ_YET}</p>}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div role="group" aria-label="Mostrar" className="flex flex-wrap gap-1">
             {Object.entries(PLAYER_FILTERS).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
+                disabled={!hydrated}
                 aria-pressed={key === address.filter}
                 onClick={() => change({ filter: key as PlayerFilter })}
                 className="hover:bg-muted aria-pressed:bg-muted min-h-11 rounded-md px-3 font-medium aria-pressed:font-semibold"
@@ -84,6 +88,7 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
           <label className="flex items-center gap-3 sm:ml-auto">
             Ordenar por
             <select
+              disabled={!hydrated}
               value={address.order}
               onChange={(event) => change({ order: event.target.value as PlayerOrder })}
               className="bg-card border-input h-11 rounded-md border px-2"
@@ -94,7 +99,7 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
             </select>
           </label>
         </div>
-        <PlayersTable players={players} view={view} address={address} now={now} onPick={pick} />
+        <PlayersTable players={players} view={view} now={now} onPick={pick} />
       </div>
       <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} now={now} />
     </div>
@@ -104,13 +109,12 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
 interface TableProps {
   players: Player[];
   view: PlayersView;
-  address: PlayersAddress;
   now: number;
   onPick: (event: MouseEvent<HTMLAnchorElement>, name: string) => void;
 }
 
 /** En el celular no entra la columna del estado: va abajo del nombre. */
-function PlayersTable({ players, view, address, now, onPick }: TableProps) {
+function PlayersTable({ players, view, now, onPick }: TableProps) {
   const shown = visiblePlayers(players, view);
   const sort = (order: PlayerOrder) => (view.order === order ? SORTED[order] : undefined);
   const cell = "py-2 pr-3 first:pl-2 last:pr-0";
@@ -129,12 +133,12 @@ function PlayersTable({ players, view, address, now, onPick }: TableProps) {
         <tbody>
           {shown.map((player) => {
             const { name, status, playedMinutes, deaths } = player;
-            const current = name === address.player;
+            const current = name === view.player;
             return (
               <tr key={name} className={cn("border-b", current && "bg-muted/60")}>
                 <th scope="row" className={cn(cell, "text-left font-normal")}>
                   <a
-                    href={playersAddress({ ...address, player: name })}
+                    href={playersAddress({ order: view.order, filter: view.filter, player: name })}
                     aria-current={current ? "true" : undefined}
                     onClick={(event) => onPick(event, name)}
                     className="text-link-light flex min-h-11 items-center gap-3 font-semibold hover:underline"

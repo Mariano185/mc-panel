@@ -18,11 +18,18 @@ export const PLAYER_FILTERS = {
 } as const;
 export type PlayerFilter = keyof typeof PLAYER_FILTERS;
 
+/** Cómo se está mirando la lista. Todo menos la búsqueda va en la dirección de la página, para poder recargar o volver atrás. */
 export interface PlayersView {
+  /** El elegido para ver su detalle. */
+  player: string | null;
   order: PlayerOrder;
   filter: PlayerFilter;
   search: string;
 }
+/** Lo que va en la dirección. La búsqueda no va: se escribe de nuevo. */
+export type PlayersAddress = Omit<PlayersView, "search">;
+/** Lo que decide quiénes se ven y en qué orden. */
+type ListView = Omit<PlayersView, "player">;
 
 const STATUS_RANK: Record<Player["status"], number> = { online: 0, offline: 1, banned: 2 };
 
@@ -52,7 +59,7 @@ function comparable(text: string): string {
 }
 
 /** Los que se ven con un orden, un filtro y una búsqueda. */
-export function visiblePlayers(players: Player[], { order, filter, search }: PlayersView): Player[] {
+export function visiblePlayers(players: Player[], { order, filter, search }: ListView): Player[] {
   const wanted = comparable(search.trim());
   return players
     .filter(({ name, status }) => (filter === "all" || status === filter) && comparable(name).includes(wanted))
@@ -66,19 +73,12 @@ const NOBODY: Record<Exclude<PlayerFilter, "all">, string> = {
 };
 
 /** Por qué no se ve a nadie. No repite lo buscado, para que un lector de pantalla no lo vuelva a anunciar con cada tecla. */
-export function emptyMessage(players: Player[], view: PlayersView): string {
+export function emptyMessage(players: Player[], view: ListView): string {
   if (players.length === 0) return "Todavía no hay jugadores para mostrar.";
   if (view.search.trim() === "") return view.filter === "all" ? "" : NOBODY[view.filter];
   return visiblePlayers(players, { ...view, filter: "all" }).length > 0
     ? "Hay jugadores que coinciden, pero este filtro los oculta."
     : "Ningún jugador coincide con la búsqueda.";
-}
-
-/** Lo que va en la dirección de la página, para poder recargar o volver atrás. La búsqueda no va: se escribe de nuevo. */
-export interface PlayersAddress {
-  player: string | null;
-  order: PlayerOrder;
-  filter: PlayerFilter;
 }
 
 const PATH = "/jugadores";
