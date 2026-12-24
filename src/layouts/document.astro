@@ -17,7 +17,7 @@ interface Props {
   <body class="font-sans">
     <slot />
     <script>
-      // Con la pestaña en segundo plano no se mueve nada: los estilos miran esta marca.
+      // Con la pestaña en segundo plano se frenan las animaciones: los estilos miran esta marca.
       const mark = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);
       document.addEventListener("visibilitychange", mark);
       mark();

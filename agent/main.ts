@@ -14,7 +14,11 @@ if (mode !== "simulated") {
 await mkdir(dirname(socketPath), { recursive: true });
 const server = new SimulatedServer({ seed: Date.now() });
 const agent = await startAgent({ server, socketPath });
-const clock = setInterval(() => server.tick(), 1000);
+// setInterval se atrasa de a poco: se recupera, para que la hora del server no se separe de la de verdad.
+let simulatedUntil = Date.now();
+const clock = setInterval(() => {
+  for (; simulatedUntil + 1000 <= Date.now(); simulatedUntil += 1000) server.tick();
+}, 250);
 console.log(`Agente simulado escuchando en ${socketPath}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

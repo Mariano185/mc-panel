@@ -1,0 +1,147 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+
+const walker = (page: Page, name: string) => page.getByRole("button", { name: `Hacer saltar a ${name}` });
+const walkers = (page: Page) => page.getByRole("button", { name: /^Hacer saltar a / });
+const positions = (page: Page) => walkers(page).evaluateAll((all) => all.map((button) => button.getBoundingClientRect().left));
+/** Avanza lo que duran las entradas y las caídas del cielo. */
+const settle = (page: Page) => page.waitForTimeout(1200);
+const list = (page: Page) => page.getByRole("region", { name: "Jugando ahora" });
+
+test.beforeEach(async ({ logIn }) => logIn());
+
+test("hay un muñequito por cada conectado, con su nombre, y también una lista", async ({ page }) => {
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) {
+    await expect(walker(page, name)).toBeVisible();
+    await expect(list(page).getByText(name)).toBeVisible();
+  }
+  await expect(list(page).getByRole("listitem")).toHaveCount(3);
+});
+
+test("entran y salen junto con los jugadores", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  server.join("Cactus_7");
+  await expect(walker(page, "Cactus_7")).toBeVisible();
+  await expect(list(page).getByText("Cactus_7")).toBeVisible();
+  await server.kick("ElZorro");
+  await expect(list(page).getByText("ElZorro")).toBeHidden();
+  await expect(walker(page, "ElZorro")).toBeHidden();
+  await server.stop();
+  await expect(walkers(page)).toHaveCount(0);
+  await expect(list(page)).toContainText("No hay nadie conectado.");
+});
+
+test("solo cae del cielo el que entra, y no aparece el cartel si hay lugar", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  const falling = () => page.evaluate(() => document.getAnimations().filter((animation) => (animation as CSSAnimation).animationName === "walker-arrives").length);
+  expect(await falling()).toBe(0);
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (/y \d+ más/.test(document.querySelector("main")!.textContent!)) document.title = "apareció el cartel";
+    }).observe(document.querySelector("main")!, { childList: true, subtree: true, characterData: true });
+  });
+  server.join("Cactus_7");
+  await expect.poll(falling, { intervals: [50] }).toBe(1);
+  await settle(page);
+  expect(await page.title()).not.toBe("apareció el cartel");
+});
+
+test("caminan sin pisarse ni salirse de la pantalla", async ({ page, server }) => {
+  server.join("Cactus_7");
+  server.join("PampaDev");
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(5);
+  const { left: floorLeft, right: floorRight } = await page.locator(".landscape").evaluate((element) => element.getBoundingClientRect());
+  const starts = new Set<number>();
+  for (let i = 0; i < 25; i++) {
+    const boxes = await walkers(page).evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+    boxes.sort((a, b) => a.left - b.left);
+    boxes.forEach(({ left, right }, j) => {
+      expect(left).toBeGreaterThanOrEqual(floorLeft);
+      expect(right).toBeLessThanOrEqual(floorRight);
+      if (boxes[j + 1]) expect(boxes[j + 1]!.left).toBeGreaterThan(right);
+    });
+    starts.add(Math.round(boxes[0]!.left));
+    await page.waitForTimeout(200);
+  }
+  expect(starts.size).toBeGreaterThan(3);
+});
+
+test("si no entran todos, un cartel dice cuántos faltan", async ({ page, server }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  server.join("Cactus_7");
+  server.join("PampaDev");
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  await expect(page.getByText("y 2 más")).toBeVisible();
+  await expect(list(page).getByRole("listitem")).toHaveCount(5);
+});
+
+test("el globito muestra el chat como texto, y corta lo largo", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  server.chat("Lunita22", "<img src=x onerror=alert(1)> <b>hola</b> 🧉👩‍🚀");
+  const bubble = page.getByText("<b>hola</b>");
+  await expect(bubble).toHaveText("<img src=x onerror=alert(1)> <b>hola</b> 🧉👩‍🚀");
+  await expect(page.locator("main img")).toHaveCount(0);
+
+  server.chat("ElZorro", "un mensaje larguísimo ".repeat(12));
+  const long = page.getByText("un mensaje larguísimo");
+  await expect(long).toBeVisible();
+  const { width, overflow, cut } = await long.evaluate((element) => ({ width: element.getBoundingClientRect().width, overflow: getComputedStyle(element).textOverflow, cut: element.scrollWidth > element.clientWidth }));
+  expect(width).toBeLessThanOrEqual(230);
+  expect([overflow, cut]).toEqual(["ellipsis", true]);
+  await expect(long).toBeHidden({ timeout: 8000 });
+});
+
+test("al hacerles clic, saltan", async ({ page }) => {
+  await page.goto("/");
+  const button = walker(page, "MateAmargo");
+  await expect(button).toBeVisible();
+  await settle(page);
+  const ground = (await button.boundingBox())!.y;
+  await button.click({ force: true });
+  await expect.poll(async () => (await button.boundingBox())!.y, { intervals: [30] }).toBeLessThan(ground - 15);
+  await expect.poll(async () => Math.abs((await button.boundingBox())!.y - ground)).toBeLessThan(4);
+});
+
+test("con movimiento reducido están todos, quietos", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  const before = await positions(page);
+  await page.waitForTimeout(3000);
+  expect(await positions(page)).toEqual(before);
+});
+
+function setHidden(page: Page, hidden: boolean) {
+  return page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { value, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+test("con la pestaña oculta dejan de caminar, y al volver nadie salta de lugar", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(walkers(page)).toHaveCount(3);
+  await page.waitForTimeout(2500);
+  await setHidden(page, true);
+  // Lo que ya habían empezado a caminar lo terminan.
+  await page.waitForTimeout(6000);
+  const before = await positions(page);
+  await page.waitForTimeout(2500);
+  expect(await positions(page)).toEqual(before);
+
+  for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) await server.kick(name);
+  await expect(list(page)).toContainText("No hay nadie conectado.");
+  await setHidden(page, false);
+  for (let i = 0; i < 8; i++) {
+    for (const left of await positions(page)) expect(Math.min(...before.map((x) => Math.abs(x - left)))).toBeLessThan(5);
+    await page.waitForTimeout(50);
+  }
+  await expect(walkers(page)).toHaveCount(0);
+});

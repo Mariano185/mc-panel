@@ -1,20 +1,13 @@
 import { connect, type Socket } from "node:net";
-import type { ActionName } from "../../agent/actions.ts";
 import type { ServerEvent } from "../../agent/minecraft-server.ts";
 import { agentSocketPath } from "./agent.ts";
 import type { LiveEvent, Snapshot } from "./live.ts";
+import { SNAPSHOT_KEYS, SNAPSHOT_REQUESTS } from "./snapshot.ts";
 
 const RETRY_MS = 1000;
 /** Cada cuánto se le pregunta algo al agente para saber que sigue contestando. */
 const CHECK_MS = 5000;
 
-const SNAPSHOT_REQUESTS: { [K in keyof Snapshot]: { action: ActionName; params?: object } } = {
-  status: { action: "server.status" },
-  players: { action: "players.list" },
-  console: { action: "console.history" },
-  metrics: { action: "metrics.history", params: { range: "1h" } },
-};
-const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_REQUESTS) as (keyof Snapshot)[];
 const CHECK_ID = -1;
 
 /** Un aviso, o la respuesta a un pedido. */

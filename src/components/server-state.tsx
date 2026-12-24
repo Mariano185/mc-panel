@@ -1,5 +1,4 @@
 import type { ServerProblem, ServerState as State, ServerStatus } from "../../agent/minecraft-server.ts";
-import { useAgentNow } from "@/hooks/use-agent-now";
 import { formatDuration } from "@/lib/format";
 
 const TITLES: Record<State, string> = {
@@ -29,9 +28,8 @@ function crashNotice({ state, crashedAt }: ServerStatus) {
   return state === "starting" ? "Se cayó y está volviendo a prender." : "Se cayó y no pudo volver a prender.";
 }
 
-/** El estado del server en palabras: cuál es, desde cuándo y por qué. */
-export function ServerState({ status }: { status: ServerStatus }) {
-  const now = useAgentNow(status);
+/** El estado del server en palabras: cuál es, desde cuándo y por qué. `now` es la hora del agente. */
+export function ServerState({ status, now }: { status: ServerStatus; now: number }) {
   const crash = crashNotice(status);
   return (
     <div>

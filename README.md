@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Por ahora están el agente simulado, el login y un Inicio con un paisaje animado que muestra el estado en vivo.
+> En construcción. Por ahora están el agente simulado, el login y un Inicio con un paisaje animado que muestra en vivo el estado y quién juega.
 
 ## Probarlo
 
@@ -48,7 +48,7 @@ Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí
 |---|---|
 | `npm run demo` | Compila el panel y lo levanta con el server simulado |
 | `npm run dev` | Lo mismo sin compilar: se recarga al cambiar el código |
-| `npm test` | Compila y corre los tests, que hablan con el agente por su socket y con el panel por HTTP |
+| `npm test` | Compila y corre los tests, que hablan con el agente por su socket y con el panel por HTTP, y revisan los cálculos difíciles |
 | `npm run password` | Pide una contraseña y devuelve el valor para el `.env` |
 | `npm run e2e` | Compila y prueba las pantallas en un navegador. La primera vez necesita `npx playwright install chromium` |
 | `npm run check` | Revisa los tipos |
