@@ -21,15 +21,18 @@ export function useAction(moment: string) {
     return () => clearTimeout(timer);
   }, [error]);
 
-  const send = async <A extends ActionName>(action: A, params: ActionParams<A>) => {
-    if (busy) return;
+  /** true si el agente lo hizo. */
+  const send = async <A extends ActionName>(action: A, params: ActionParams<A>): Promise<boolean> => {
+    if (busy) return false;
     setSentDuring(moment);
     setError(null);
     try {
       await sendAction(action, params);
+      return true;
     } catch (reason) {
       setSentDuring(null);
       setError((reason as Error).message);
+      return false;
     }
   };
   return { send, busy, error };

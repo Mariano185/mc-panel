@@ -230,6 +230,8 @@ test("con un server de verdad, sin estadísticas todavía, se ven ceros", async 
   await expect(detail(page).locator("[data-pose]")).toHaveAttribute("data-pose", "greet");
   // Que los ceros no parezcan datos.
   await expect(page.getByText(NOT_READ_YET)).toBeVisible();
+  // Su lista blanca todavía no se lee: no se sabe si está prendida, así que no se muestra.
+  await expect(page.getByRole("region", { name: "Lista blanca" })).toHaveCount(0);
 });
 
 test("con un server de verdad que todavía no conoce a nadie, lo dice", async ({ page, panel }) => {

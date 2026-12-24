@@ -29,7 +29,7 @@ export function PlayerDetail({ name, player, status, now }: Props) {
     if (name && box && (box.top > innerHeight * 0.75 || box.bottom < 0)) content.current!.scrollIntoView({ block: "start" });
   }, [name]);
   return (
-    <aside aria-label="Detalle del jugador" className="bg-card">
+    <aside aria-label="Detalle del jugador" className="bg-card lg:row-span-2">
       <div ref={content} className="lg:sticky lg:top-0">
         {!name ? (
           <p className="text-muted-foreground px-4 py-8 md:px-8">Elegí a alguien de la lista para ver sus números.</p>
