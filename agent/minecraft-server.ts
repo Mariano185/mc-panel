@@ -41,8 +41,14 @@ export interface MinecraftServer extends ReadableServer {
 
   sendCommand(command: string): Promise<void>;
 
-  kick(name: string): Promise<void>;
-  ban(name: string, options: { withIp: boolean }): Promise<void>;
+  /** Lo saca del server, con el motivo que ve en su pantalla. Puede volver a entrar. */
+  kick(name: string, options?: { reason?: string }): Promise<void>;
+  /**
+   * Le impide volver a entrar, y si está conectado lo saca. Con `withIp`, también a su IP, si se conoce: si no, solo el nombre.
+   * El motivo lo ve el jugador.
+   */
+  ban(name: string, options: { withIp: boolean; reason?: string }): Promise<void>;
+  /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. */
   unban(name: string): Promise<void>;
 
   setWhitelistEnabled(enabled: boolean): Promise<void>;
@@ -109,6 +115,9 @@ export interface Player {
   status: "online" | "offline" | "banned";
   /** Cuándo entró, salió o fue baneado, en milisegundos. */
   since: number;
+  /** Si el agente sabe desde qué IP entró la última vez: sin ella, se lo puede banear solo por el nombre. La IP no sale del agente. */
+  ipKnown: boolean;
+  /** Si hay una IP baneada con su nombre en el motivo. */
   ipBanned: boolean;
   playedMinutes: number;
   deaths: number;

@@ -234,7 +234,7 @@ export class RealServer implements ReadOnlyServer {
       name,
       status: online && !down ? "online" : "offline",
       since: online && down ? Math.max(since, downSince) : since,
-      ipBanned: false, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0,
+      ipKnown: false, ipBanned: false, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0,
     }));
   }
 

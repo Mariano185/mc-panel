@@ -269,7 +269,7 @@ test("los conectados son los que entraron y no salieron, desde que entraron", as
   await read();
   assert.deepEqual(await online(), [["MateAmargo", at("20:59:03")]]);
   const players = (await ask(socketPath, "players.list")).data;
-  assert.deepEqual(players[1], { name: "Lunita22", status: "offline", since: at("21:05:44"), ipBanned: false, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0 });
+  assert.deepEqual(players[1], { name: "Lunita22", status: "offline", since: at("21:05:44"), ipKnown: false, ipBanned: false, playedMinutes: 0, deaths: 0, walkedMeters: 0, mobKills: 0 });
   const told = events.filter((event: any) => event.type === "players").map((event: any) => event.players.filter((player: any) => player.status === "online").map(({ name }: any) => name));
   assert.deepEqual(told, [["MateAmargo", "Lunita22"], ["MateAmargo"]]);
 });

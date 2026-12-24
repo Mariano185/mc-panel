@@ -7,7 +7,7 @@ const H = 3_600_000;
 const NOW = 100 * H;
 
 const player = (name: string, status: Player["status"], ago: number, played = 0, deaths = 0): Player => ({
-  name, status, since: NOW - ago, ipBanned: false, playedMinutes: played, deaths, walkedMeters: 0, mobKills: 0,
+  name, status, since: NOW - ago, ipKnown: false, ipBanned: false, playedMinutes: played, deaths, walkedMeters: 0, mobKills: 0,
 });
 
 // Desordenados a propósito.

@@ -1,6 +1,6 @@
 import { ActionError } from "./action-error.ts";
 import { type AnyServer, METRICS_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
-import { consoleCommand, powerCommand } from "./console-command.ts";
+import { consoleCommand, powerCommand, reason } from "./console-command.ts";
 import { flag, oneOf, params, playerName } from "./params.ts";
 
 type ParamsCheck<P> = (value: unknown) => P;
@@ -39,8 +39,9 @@ export const actions = {
   }),
 
   "players.list": reads(params({}), (server) => server.players()),
-  "players.kick": changes(params({ name: playerName }), (server, { name }) => server.kick(name)),
-  "players.ban": changes(params({ name: playerName, withIp: flag }), (server, { name, withIp = false }) => server.ban(name, { withIp })),
+  "players.kick": changes(params({ name: playerName, reason }), (server, { name, reason }) => server.kick(name, { reason })),
+  "players.ban": changes(params({ name: playerName, withIp: flag, reason }), (server, { name, withIp = false, reason }) =>
+    server.ban(name, { withIp, reason })),
   "players.unban": changes(params({ name: playerName }), (server, { name }) => server.unban(name)),
 
   "whitelist.get": reads(params({}), (server) => server.whitelist()),

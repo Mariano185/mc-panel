@@ -10,7 +10,7 @@ const DAY = 24 * HOUR;
 /** Jugadores inventados. No corresponden a nadie. */
 export function inventedPlayers(now: number): Player[] {
   const player = (name: string, status: Player["status"], ago: number, hours: number, deaths: number, km: number, mobKills: number): Player => ({
-    name, status, since: now - ago, ipBanned: false, playedMinutes: hours * 60, deaths, walkedMeters: km * 1000, mobKills,
+    name, status, since: now - ago, ipKnown: false, ipBanned: false, playedMinutes: hours * 60, deaths, walkedMeters: km * 1000, mobKills,
   });
   return [
     player("MateAmargo", "online", 2 * HOUR + 10 * MINUTE, 62, 41, 184, 1312),
@@ -21,6 +21,9 @@ export function inventedPlayers(now: number): Player[] {
     player("RompeTodo99", "banned", 2 * DAY, 1, 2, 3, 12),
   ];
 }
+
+/** De dónde entra el jugador que está en ese lugar de la lista. Son IPs reservadas para ejemplos: no son de nadie. */
+export const inventedAddress = (index: number) => `203.0.113.${10 + index}`;
 
 /** Cómo llegaron a estar así esos jugadores. */
 export function inventedActivity(startedAt: number, players: Player[]): ActivityItem[] {

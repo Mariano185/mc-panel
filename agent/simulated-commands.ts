@@ -4,10 +4,29 @@ import type { SimulatedServer } from "./simulated-server.ts";
 
 const MINUTE = 60 * 1000;
 
-/** Lo que tiene a mano un comando: el server simulado y cómo contestar en la consola. */
+/** Lo que tiene a mano un comando: el server simulado, cómo contestar en la consola y lo que puede cambiar en el juego. */
 export interface CommandContext {
   server: SimulatedServer;
   reply: (text: string) => void;
+  game: Game;
+}
+
+/**
+ * Lo que cambian los comandos en el juego, sin revisar nada: eso lo hace cada comando. Las acciones del agente
+ * no lo tocan: echar o banear mandan los mismos comandos que se pueden escribir en la consola.
+ */
+export interface Game {
+  /** Lo saca del server. */
+  disconnect(name: string): void;
+  /** Le saca o le pone el ban al nombre. Si está conectado, banearlo lo saca. */
+  setBanned(name: string, banned: boolean): void;
+  /** La IP desde la que entró por última vez, si se sabe. */
+  addressOf(name: string): string | undefined;
+  /** Las IPs baneadas, con su motivo. */
+  readonly bannedIps: ReadonlyMap<string, string>;
+  /** Banea una IP y saca a los que estén conectados desde ahí. */
+  banIp(address: string, reason: string): void;
+  pardonIp(address: string): void;
 }
 
 /** Lo que se escribió después del nombre del comando. */
@@ -29,6 +48,9 @@ const lookUp = <T>(table: Record<string, T>, word = ""): T | undefined => (Objec
 
 /** Cómo muestra Minecraft un objeto: `minecraft:oak_log` es "Oak Log". */
 const itemName = (id: string) => id.replace(/^minecraft:/, "").split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
+/** Las IPs de la demo son todas IPv4. */
+const isAddress = (text: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(text);
 
 /** En Minecraft los nombres no distinguen mayúsculas. */
 const named = (players: Player[], name = "") => players.find((player) => player.name.toLowerCase() === name.toLowerCase());
@@ -75,28 +97,48 @@ const ANSWERS: Record<string, Answer> = {
     const player = named(await online(server), target);
     reply(player ? `Gave ${count} [${itemName(item)}] to ${player.name}` : "No player was found");
   },
-  kick: async ({ words, from }, { server, reply }) => {
+  kick: async ({ words, from }, { server, reply, game }) => {
     if (words.length === 0) return false;
     const player = named(await online(server), words[0]);
     if (!player) return reply("No player was found");
     reply(`Kicked ${player.name}: ${words.length > 1 ? from(1) : "Kicked by an operator"}`);
-    await server.kick(player.name);
+    game.disconnect(player.name);
   },
-  ban: async ({ words, from }, { server, reply }) => {
+  ban: async ({ words, from }, { server, reply, game }) => {
     if (words.length === 0) return false;
     const player = named(await server.players(), words[0]);
     if (!player) return reply("That player does not exist");
     if (player.status === "banned") return reply("Nothing changed. The player is already banned");
     reply(`Banned ${player.name}: ${words.length > 1 ? from(1) : "Banned by an operator"}`);
-    await server.ban(player.name, { withIp: false });
+    game.setBanned(player.name, true);
   },
-  pardon: async ({ words: [name] }, { server, reply }) => {
+  // Como en Minecraft, acepta una IP o el nombre de alguien conectado.
+  "ban-ip": async ({ words, from }, { server, reply, game }) => {
+    if (words.length === 0) return false;
+    const players = await online(server);
+    const address = isAddress(words[0]!) ? words[0]! : game.addressOf(named(players, words[0])?.name ?? "");
+    if (!address) return reply("Invalid IP address or unknown player");
+    if (game.bannedIps.has(address)) return reply("Nothing changed. That IP is already banned");
+    const affected = players.filter(({ name }) => game.addressOf(name) === address).map(({ name }) => name);
+    const reason = words.length > 1 ? from(1) : "Banned by an operator";
+    reply(`Banned IP ${address}: ${reason}`);
+    if (affected.length > 0) reply(`This ban affects ${affected.length} player(s): ${affected.join(", ")}`);
+    game.banIp(address, reason);
+  },
+  pardon: async ({ words: [name] }, { server, reply, game }) => {
     if (!name) return false;
     const player = named(await server.players(), name);
     if (!player) return reply("That player does not exist");
     if (player.status !== "banned") return reply("Nothing changed. The player isn't banned");
     reply(`Unbanned ${player.name}`);
-    await server.unban(player.name);
+    game.setBanned(player.name, false);
+  },
+  "pardon-ip": ({ words: [address] }, { reply, game }) => {
+    if (!address) return false;
+    if (!isAddress(address)) return reply("Invalid IP address");
+    if (!game.bannedIps.has(address)) return reply("Nothing changed. That IP isn't banned");
+    reply(`Unbanned IP ${address}`);
+    game.pardonIp(address);
   },
   whitelist: async ({ words: [what, name] }, { server, reply }) => {
     if (what === "on" || what === "off") {
