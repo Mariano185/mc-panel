@@ -1,0 +1,37 @@
+---
+import Document from "./document.astro";
+
+interface Props {
+  title: string;
+  /** true si los datos salen del server simulado. */
+  demo: boolean;
+}
+
+/** Solo las pantallas que existen. */
+const SECTIONS = [{ href: "/", label: "Inicio" }];
+
+const { title, demo } = Astro.props;
+const item = "flex min-h-11 items-center rounded-md px-3 transition-colors hover:bg-muted motion-reduce:transition-none";
+---
+
+<Document title={`${title} · Panel`}>
+  <div class="flex min-h-dvh flex-col md:flex-row">
+    <nav aria-label="Secciones" class="bg-card flex flex-wrap items-center gap-1 px-4 py-2 md:w-52 md:flex-none md:flex-col md:items-stretch md:py-6">
+      <p class="font-display px-3 text-2xl font-semibold md:pb-5">Panel</p>
+      {
+        SECTIONS.map(({ href, label }) => (
+          <a href={href} aria-current={href === Astro.url.pathname ? "page" : undefined} class:list={[item, "aria-[current]:bg-muted aria-[current]:font-semibold"]}>
+            {label}
+          </a>
+        ))
+      }
+      <form method="post" action="/logout" class="ml-auto md:mt-auto md:ml-0">
+        <button class:list={[item, "text-muted-foreground w-full"]}>Salir</button>
+      </form>
+    </nav>
+    <main class="min-w-0 flex-1">
+      {demo && <p class="bg-muted px-4 py-2 text-sm md:px-8">Modo demo: los datos son inventados.</p>}
+      <slot />
+    </main>
+  </div>
+</Document>

@@ -1,5 +1,6 @@
 ---
-import "../styles/global.css";
+import { BlockButton } from "../components/ui/block-button";
+import Document from "../layouts/document.astro";
 import { configuredPasswordHash, DEMO_PASSWORD_HASH, verifyPassword } from "../lib/password";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../lib/session";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
@@ -35,50 +36,41 @@ if (blockedMs > 0) {
 }
 ---
 
-<!doctype html>
-<html lang="es">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
-    <meta name="robots" content="noindex" />
-    <title>Entrar al panel</title>
-  </head>
-  <body class="bg-night font-sans">
-    <main class="flex min-h-dvh items-center justify-center px-4 py-6">
-      <form method="post" class="bg-paper text-paper-foreground flex w-full max-w-[25rem] flex-col gap-4 rounded-lg p-8">
-        <h1 class="font-display text-4xl font-semibold">Entrar al panel</h1>
-        <div class="flex flex-col gap-1.5">
-          <label for="password" class="font-semibold">Contraseña</label>
-          <div class="border-paper-border flex overflow-hidden rounded-md border-2 bg-white">
-            <input
-              id="password"
-              name="password"
-              type="password"
-              required
-              autofocus
-              autocomplete="current-password"
-              aria-describedby={error ? "error" : undefined}
-              aria-invalid={error ? "true" : undefined}
-              class="h-12 min-w-0 flex-1 px-3.5 text-lg"
-            />
-            <button type="button" id="reveal" class="text-link px-3.5 font-semibold" hidden>Mostrar</button>
-          </div>
+<Document title="Entrar al panel">
+  <main class="bg-night flex min-h-dvh items-center justify-center px-4 py-6">
+    <form method="post" class="bg-paper text-paper-foreground flex w-full max-w-[25rem] flex-col gap-4 rounded-lg p-8">
+      <h1 class="font-display text-4xl font-semibold">Entrar al panel</h1>
+      <div class="flex flex-col gap-1.5">
+        <label for="password" class="font-semibold">Contraseña</label>
+        <div class="border-paper-border flex overflow-hidden rounded-md border-2 bg-white">
+          <input
+            id="password"
+            name="password"
+            type="password"
+            required
+            autofocus
+            autocomplete="current-password"
+            aria-describedby={error ? "error" : undefined}
+            aria-invalid={error ? "true" : undefined}
+            class="h-12 min-w-0 flex-1 px-3.5 text-lg"
+          />
+          <button type="button" id="reveal" class="text-link px-3.5 font-semibold" hidden>Mostrar</button>
         </div>
-        {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
-        <button class="bg-primary text-primary-foreground min-h-13 rounded-md text-lg font-bold">Entrar</button>
-        {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}
-        <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
-      </form>
-    </main>
-    <script>
-      const input = document.querySelector<HTMLInputElement>("#password")!;
-      const reveal = document.querySelector<HTMLButtonElement>("#reveal")!;
-      reveal.hidden = false;
-      reveal.addEventListener("click", () => {
-        const visible = input.type === "password";
-        input.type = visible ? "text" : "password";
-        reveal.textContent = visible ? "Ocultar" : "Mostrar";
-      });
-    </script>
-  </body>
-</html>
+      </div>
+      {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
+      <BlockButton className="text-lg">Entrar</BlockButton>
+      {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}
+      <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
+    </form>
+  </main>
+  <script>
+    const input = document.querySelector<HTMLInputElement>("#password")!;
+    const reveal = document.querySelector<HTMLButtonElement>("#reveal")!;
+    reveal.hidden = false;
+    reveal.addEventListener("click", () => {
+      const visible = input.type === "password";
+      input.type = visible ? "text" : "password";
+      reveal.textContent = visible ? "Ocultar" : "Mostrar";
+    });
+  </script>
+</Document>

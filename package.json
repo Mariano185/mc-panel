@@ -9,12 +9,14 @@
     "node": ">=26"
   },
   "scripts": {
-    "demo": "node scripts/demo.ts",
+    "demo": "npm run build && node scripts/demo.ts",
+    "dev": "node scripts/demo.ts --dev",
     "agent": "node --env-file-if-exists=.env agent/main.ts",
     "build": "astro build",
     "start": "node --env-file-if-exists=.env scripts/start.ts",
     "password": "node scripts/password.ts",
     "test": "npm run build && node --test \"{agent,test}/**/*.test.ts\"",
+    "e2e": "npm run build && playwright test",
     "check": "astro check && tsc --noEmit"
   },
   "dependencies": {
@@ -30,6 +32,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

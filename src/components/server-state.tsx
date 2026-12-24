@@ -27,7 +27,6 @@ export function ServerState({ initial }: { initial: ServerStatus | null }) {
       <p className="text-muted-foreground mt-2">
         {status.playersOnline} de {status.maxPlayers} jugadores, {status.version}
       </p>
-      {status.simulated && <p className="text-muted-foreground mt-6 text-sm">Modo demo: los datos son inventados.</p>}
     </>
   );
 }
