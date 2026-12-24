@@ -27,6 +27,7 @@ const REASONS: Record<ServerState, string> = {
 
 /** Un server de mentira, para la demo y para desarrollar sin tocar el de verdad. */
 export class SimulatedServer implements MinecraftServer {
+  readonly readOnly: boolean;
   readonly #seed: number;
   readonly #random: () => number;
   readonly #listeners = new Set<(event: ServerEvent) => void>();
@@ -48,7 +49,8 @@ export class SimulatedServer implements MinecraftServer {
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
 
-  constructor(options: { seed: number; now?: number }) {
+  constructor(options: { seed: number; now?: number; readOnly?: boolean }) {
+    this.readOnly = options.readOnly ?? false;
     this.#seed = options.seed;
     this.#random = seededRandom(options.seed);
     this.#now = options.now ?? Date.now();
@@ -82,7 +84,9 @@ export class SimulatedServer implements MinecraftServer {
       playersOnline: this.#online().length,
       maxPlayers: MAX_PLAYERS,
       memoryLimitMb: 4096,
+      stopLimitMs: 6 * MINUTE,
       simulated: true,
+      readOnly: this.readOnly,
     };
   }
 

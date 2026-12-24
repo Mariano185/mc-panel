@@ -2,7 +2,7 @@ import { lstat, unlink } from "node:fs/promises";
 import { connect, createServer, type Socket } from "node:net";
 import { ActionError } from "./action-error.ts";
 import { actions, type ActionName } from "./actions.ts";
-import type { MinecraftServer } from "./minecraft-server.ts";
+import type { AnyServer } from "./minecraft-server.ts";
 
 const MAX_REQUEST_LENGTH = 16 * 1024;
 const MAX_PENDING_OUTPUT = 1024 * 1024;
@@ -18,7 +18,7 @@ export interface Agent {
  * `{ id, action, params }` → `{ id, ok: true, data }` o `{ id, ok: false, error }`.
  * Con la acción `events.subscribe`, además van llegando líneas `{ event }`.
  */
-export async function startAgent(options: { server: MinecraftServer; socketPath: string }): Promise<Agent> {
+export async function startAgent(options: { server: AnyServer; socketPath: string }): Promise<Agent> {
   await removeStaleSocket(options.socketPath);
   const sockets = new Set<Socket>();
   const listener = createServer((socket) => {
@@ -42,7 +42,7 @@ export async function startAgent(options: { server: MinecraftServer; socketPath:
   };
 }
 
-function serve(socket: Socket, server: MinecraftServer) {
+function serve(socket: Socket, server: AnyServer) {
   let buffer = "";
   let unsubscribe: (() => void) | undefined;
   const send = (message: object) => {
@@ -73,7 +73,7 @@ function serve(socket: Socket, server: MinecraftServer) {
   });
 }
 
-async function answer(line: string, server: MinecraftServer, subscribe: () => void) {
+async function answer(line: string, server: AnyServer, subscribe: () => void) {
   let id: number | null = null;
   try {
     if (line.length > MAX_REQUEST_LENGTH) {

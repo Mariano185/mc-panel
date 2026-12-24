@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { ask, statusOf } from "../test/agent.ts";
+import { answerWell, startFakeGame } from "../test/fake-game.ts";
+import { systemctlShow } from "../test/systemctl.ts";
+
+const MAIN = ["agent/main.ts"];
+/** El entorno sin la configuración que pueda haber en esta máquina. */
+const CLEAN = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(AGENT|MINECRAFT)_/.test(name)));
+
+/** Una carpeta con un `systemctl` de mentira, que contesta lo que diga un archivo y anota lo que le piden. */
+function fakeSystemctl(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "mc-panel-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [program, answer, calls] = [join(dir, "systemctl"), join(dir, "respuesta.txt"), join(dir, "pedidos.txt")];
+  writeFileSync(program, `#!/bin/sh\necho "$@" >> ${calls}\ncat ${answer}\n`);
+  chmodSync(program, 0o755);
+  const says = (output: string) => writeFileSync(answer, output);
+  says(systemctlShow("nunca se prendió"));
+  const env = { PATH: `${dir}:${process.env.PATH}`, AGENT_SOCKET: join(dir, "agent.sock"), AGENT_MODE: "real", MINECRAFT_DIR: dir, MINECRAFT_SERVICE: "minecraft.service", MINECRAFT_PORT: "25565" };
+  return { dir, env, says, calls: () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : []) };
+}
+
+/** Corre el agente esperando que no arranque, y devuelve lo que dice. */
+function failsToStart(env: Record<string, string>) {
+  const { status, stderr, error } = spawnSync(process.execPath, MAIN, { env: { ...CLEAN, ...env }, encoding: "utf8", timeout: 5000 });
+  assert.equal(error, undefined, "el agente arrancó igual");
+  assert.equal(status, 1);
+  assert.doesNotMatch(stderr, /at .*\.ts/);
+  return stderr;
+}
+
+test("si falta configuración no arranca, y dice todo lo que falta de una vez", (t) => {
+  const { env, calls } = fakeSystemctl(t);
+  const nothing = failsToStart({ PATH: env.PATH, AGENT_SOCKET: env.AGENT_SOCKET, AGENT_MODE: "real" });
+  for (const name of ["MINECRAFT_DIR", "MINECRAFT_SERVICE", "MINECRAFT_PORT"]) assert.match(nothing, new RegExp(`Falta ${name}`));
+  assert.match(failsToStart({ ...env, MINECRAFT_SERVICE: "" }), /Falta MINECRAFT_SERVICE/);
+  assert.deepEqual(calls(), []);
+});
+
+test("si algo está mal configurado no arranca, y dice qué", (t) => {
+  const { env, dir, calls } = fakeSystemctl(t);
+  for (const [changes, message] of [
+    [{ AGENT_MODE: "verdadero" }, /AGENT_MODE/],
+    [{ AGENT_READ_ONLY: "si" }, /AGENT_READ_ONLY.*true o false/],
+    // Todavía no hay nada que sepa manejar un server de verdad.
+    [{ AGENT_READ_ONLY: "false" }, /AGENT_READ_ONLY/],
+    [{ MINECRAFT_DIR: join(dir, "no-existe") }, /MINECRAFT_DIR/],
+    [{ MINECRAFT_DIR: join(dir, "systemctl") }, /MINECRAFT_DIR/],
+    [{ MINECRAFT_PORT: "70000" }, /MINECRAFT_PORT/],
+    [{ MINECRAFT_PORT: "25565; reboot" }, /MINECRAFT_PORT/],
+    [{ MINECRAFT_SERVICE: "--root=/tmp" }, /MINECRAFT_SERVICE/],
+    [{ MINECRAFT_SERVICE: "mine craft" }, /MINECRAFT_SERVICE/],
+    [{ MINECRAFT_SERVICE: "mine*" }, /MINECRAFT_SERVICE/],
+  ] as const) {
+    assert.match(failsToStart({ ...env, ...changes }), message, JSON.stringify(changes));
+  }
+  assert.deepEqual(calls(), []);
+});
+
+test("si no puede mirar el servicio no arranca, y dice por qué", (t) => {
+  const { env, says } = fakeSystemctl(t);
+  says(systemctlShow("no existe"));
+  assert.match(failsToStart(env), /minecraft\.service.*no existe/);
+  says("algo raro");
+  assert.match(failsToStart(env), /minecraft\.service/);
+  assert.match(failsToStart({ ...env, PATH: "/no-existe" }), /systemctl/);
+});
+
+/** Corre el agente hasta que escucha. */
+async function startMain(t: TestContext, env: Record<string, string>) {
+  const child = spawn(process.execPath, MAIN, { env: { ...CLEAN, ...env }, stdio: ["ignore", "pipe", "inherit"] });
+  const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+  t.after(async () => {
+    child.kill("SIGKILL");
+    await exited;
+  });
+  const greeting = await new Promise<string>((resolve, reject) => {
+    child.stdout.setEncoding("utf8").once("data", resolve);
+    void exited.then((code) => reject(new Error(`El agente terminó con ${code}`)));
+  });
+  return { greeting, stop: () => (child.kill("SIGTERM"), exited) };
+}
+
+/** Espera a que el agente vea el cambio. */
+async function until(socketPath: string, state: string) {
+  for (let i = 0; i < 100; i++) {
+    const status = await statusOf(socketPath);
+    if (status.state === state) return status;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`Nunca llegó a "${state}"`);
+}
+
+test("sigue de punta a punta un arranque y un apagado hechos por fuera, sin pedir nada más que mirar", async (t) => {
+  const { env, says, calls } = fakeSystemctl(t);
+  const game = await startFakeGame(t, () => {});
+  const { greeting, stop } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  const socketPath = env.AGENT_SOCKET;
+  assert.match(greeting, /solo lectura/);
+  assert.equal((await statusOf(socketPath)).state, "stopped");
+  for (const action of ["server.start", "server.stop", "server.restart", "console.send"]) assert.equal((await ask(socketPath, action)).error.code, "read_only");
+
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  says(systemctlShow("prendido", { startedAt: now, activeAt: now }));
+  await until(socketPath, "starting");
+  // Algo que no es una respuesta de Minecraft no lo tira.
+  game.answer = (socket) => socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  assert.equal((await statusOf(socketPath)).state, "starting");
+  game.answer = answerWell({ online: 4 });
+  const { version, playersOnline, simulated } = await until(socketPath, "running");
+  assert.deepEqual([version, playersOnline, simulated], ["Paper 26.4", 4, false]);
+  says(systemctlShow("apagado pedido", { endedAt: now, activeAt: now }));
+  await until(socketPath, "stopping");
+  says(systemctlShow("apagado"));
+  await until(socketPath, "stopped");
+
+  assert.equal(await stop(), 0);
+  assert.ok(calls().length > 4);
+  for (const call of calls()) assert.match(call, /^show --timestamp=unix --property=[A-Za-z,]+ -- minecraft\.service$/);
+});
+
+test("el modo simulado también arranca en solo lectura, salvo que se pida lo contrario", async (t) => {
+  const { env } = fakeSystemctl(t);
+  const { PATH, AGENT_SOCKET } = env;
+  const first = await startMain(t, { PATH, AGENT_SOCKET });
+  assert.equal((await ask(AGENT_SOCKET, "server.stop")).error.code, "read_only");
+  await first.stop();
+  await startMain(t, { PATH, AGENT_SOCKET, AGENT_READ_ONLY: "false" });
+  assert.equal((await ask(AGENT_SOCKET, "server.stop")).ok, true);
+});

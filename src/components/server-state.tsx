@@ -12,20 +12,26 @@ const TITLES: Record<State, string> = {
 const PROBLEMS: Record<ServerProblem, string> = {
   start_failed: "El server no logra arrancar.",
   stop_stuck: "El apagado no termina.",
+  stop_forced: "El apagado no terminó y el sistema lo cortó. Puede faltar lo último que se jugó.",
+  not_responding: "Está prendido, pero el juego no contesta.",
 };
 
+const MINUTE = 60 * 1000;
+/** Para arriba: lo que se promete como máximo tiene que ser cierto. */
+const wholeMinutes = (ms: number) => Math.ceil(ms / MINUTE) * MINUTE;
+
 const NOTES: Record<State, (status: ServerStatus) => string> = {
-  running: ({ version }) => version,
-  stopped: () => "Nadie puede entrar hasta que lo prendas",
+  running: ({ version }) => version ?? "",
+  stopped: ({ readOnly }) => (readOnly ? "Nadie puede entrar" : "Nadie puede entrar hasta que lo prendas"),
   starting: () => "Tarda alrededor de un minuto",
-  stopping: () => "Puede tardar hasta 3 minutos",
+  stopping: ({ stopLimitMs }) => (stopLimitMs === null ? "Puede tardar unos minutos" : `Puede tardar hasta ${formatDuration(wholeMinutes(stopLimitMs))}`),
   problem: ({ problem }) => (problem ? PROBLEMS[problem] : ""),
 };
 
-function crashNotice({ state, crashedAt }: ServerStatus) {
+function crashNotice({ state, problem, crashedAt }: ServerStatus) {
   if (crashedAt === null) return null;
-  if (state === "running") return "Se cayó y volvió a prender.";
-  return state === "starting" ? "Se cayó y está volviendo a prender." : "Se cayó y no pudo volver a prender.";
+  if (problem === "start_failed") return "Se cayó y no pudo volver a prender.";
+  return state === "starting" ? "Se cayó y está volviendo a prender." : "Se cayó y volvió a prender.";
 }
 
 const secondsLeft = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));

@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Por ahora están el agente simulado, el login y un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo.
+> En construcción. Con el server simulado ya andan el login y un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo. De un server de verdad, por ahora se ven el estado, la versión y cuántos juegan, sin poder cambiar nada.
 
 ## Probarlo
 
@@ -31,6 +31,23 @@ navegador ──HTTP──▶ panel (Astro + React) ──socket Unix──▶ a
 - **Los datos en vivo** llegan al navegador por SSE: primero una foto completa y después cada cambio.
 
 Están separados para que un error en la web no alcance para ejecutar cualquier cosa en la máquina.
+
+## Mirar un server de verdad
+
+El agente puede seguir un server que corra como servicio de systemd en la misma máquina. Copiá `.env.example` como `.env` y completá:
+
+| Variable | Qué es |
+|---|---|
+| `AGENT_MODE` | `real` |
+| `MINECRAFT_DIR` | La carpeta del server |
+| `MINECRAFT_SERVICE` | El nombre de su servicio |
+| `MINECRAFT_PORT` | El puerto del juego |
+
+Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta systemd 251 o más nuevo, y `enable-status=true` en la configuración de Minecraft, que es como viene. Si el puerto no es el del juego, el panel va a decir que el server está prendido pero no contesta.
+
+**Solo mira.** Cada 2 segundos le pregunta a systemd por el servicio y al juego por su estado, con la misma consulta que hace Minecraft para su lista de servers. No necesita permisos especiales ni claves, y no deja líneas en el registro. `AGENT_READ_ONLY` viene prendida: todas las acciones que cambian algo se rechazan, y para un server de verdad ni siquiera están programadas.
+
+Todavía no lee el registro del server. Por eso no sabe quiénes juegan, y si alguien escribe `stop` en el juego y el servicio lo vuelve a prender, lo cuenta como una caída.
 
 ## La contraseña
 

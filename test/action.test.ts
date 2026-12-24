@@ -60,6 +60,18 @@ test("lo que no está en la lista cerrada, o viene mal armado, se rechaza con su
   assert.equal(await state(), "running");
 });
 
+test("en solo lectura, lo que cambia algo se rechaza con su motivo", async (t) => {
+  const { post, stopAgent, startAgent } = await panelWith(t);
+  await stopAgent();
+  const server = new SimulatedServer({ seed: 1, readOnly: true });
+  await startAgent(server);
+  const { status, body } = await post({ action: "server.stop" });
+  assert.deepEqual([status, body.code], [403, "read_only"]);
+  assert.match(body.error, /solo lectura/);
+  assert.equal((await server.status()).shutdown, null);
+  assert.equal((await post({ action: "players.list" })).status, 200);
+});
+
 test("la misma acción dos veces se hace una sola", async (t) => {
   const { server, post } = await panelWith(t);
   const replies = await Promise.all([post({ action: "server.stop" }), post({ action: "server.stop" })]);

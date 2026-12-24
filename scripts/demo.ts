@@ -17,6 +17,7 @@ if (options.lan && options.dev) {
 const env = {
   ...process.env,
   AGENT_MODE: "simulated",
+  AGENT_READ_ONLY: "false",
   AGENT_SOCKET: `data/demo-${process.pid}.sock`,
   HOST: options.lan ? "0.0.0.0" : "127.0.0.1",
   PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH,

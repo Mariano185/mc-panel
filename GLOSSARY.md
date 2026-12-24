@@ -53,7 +53,7 @@ El tramo entre que el server empieza a apagarse y que queda apagado, mientras gu
 _Evitar_: apagando, deteniendo
 
 **Con problemas**:
-El estado del server cuando no logra arrancar o cuando un apagado no termina.
+El estado del server cuando no logra arrancar, cuando un apagado no termina o hay que cortarlo a la fuerza, o cuando está prendido y el juego no contesta.
 _Evitar_: error, roto
 
 **Caída**:

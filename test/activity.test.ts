@@ -24,6 +24,7 @@ test("mientras no volvió, una caída no dice que volvió", () => {
   assert.deepEqual(texts(activity(["crashed"], ["crashed"], ["started"])), ["Se cayó y volvió a prender", "Se cayó"]);
 });
 
-test("un apagado trabado también se cuenta", () => {
+test("lo que sale mal también se cuenta", () => {
   assert.deepEqual(texts(activity(["stop_stuck"], ["stopped"])), ["Se apagó", "El apagado no terminó"]);
+  assert.deepEqual(texts(activity(["not_responding"], ["stop_forced"])), ["Se cortó a la fuerza", "Dejó de contestar"]);
 });

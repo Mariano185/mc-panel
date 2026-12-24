@@ -1,13 +1,18 @@
 import type { Player } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "@/lib/format";
 
-/** Los conectados, por escrito: el paisaje no lo ve todo el mundo. `now` es la hora del agente. */
-export function PlayersOnline({ players, running, now }: { players: Player[]; running: boolean; now: number }) {
+function withoutNames(count: number) {
+  if (count === 0) return "No hay nadie conectado.";
+  return count === 1 ? "Hay 1 jugador conectado, pero no se sabe quién es." : `Hay ${count} jugadores conectados, pero no se sabe quiénes son.`;
+}
+
+/** Los conectados, por escrito: el paisaje no lo ve todo el mundo. `count` es cuántos dice el juego que hay, y `now` la hora del agente. */
+export function PlayersOnline({ players, count, running, now }: { players: Player[]; count: number; running: boolean; now: number }) {
   return (
     <section aria-labelledby="players-online">
       <h2 id="players-online" className="mb-2 text-xl font-semibold">Jugando ahora</h2>
       {players.length === 0 ? (
-        <p className="text-muted-foreground">{running ? "No hay nadie conectado." : "El server no está prendido, así que no hay nadie."}</p>
+        <p className="text-muted-foreground">{running ? withoutNames(count) : "El server no está prendido, así que no hay nadie."}</p>
       ) : (
         <ul>
           {players.map(({ name, since }) => (
