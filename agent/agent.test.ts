@@ -180,7 +180,10 @@ test("stop y restart escritos de cualquier forma hacen lo mismo que Apagar y Rei
       assert.equal((await ask(socketPath, "console.send", { command })).ok, true, command);
       // Como con los botones: se avisa a los que juegan y se espera.
       assert.equal((await statusOf(socketPath)).shutdown?.restart, power === "restart", command);
-      assert.match((await consoleTexts(socketPath)).at(-1)!, /^\[Server\] El server se (apaga|reinicia) en 10 segundos\.$/, command);
+      // Lo escrito aparece antes del aviso, como cualquier comando.
+      const [sent, notice] = (await consoleLines(socketPath)).slice(-2);
+      assert.deepEqual([sent!.kind, sent!.text], ["command", command.trim()], command);
+      assert.match(notice!.text, /^\[Server\] El server se (apaga|reinicia) en 10 segundos\.$/, command);
       wait(server, 10);
       assert.equal(await stateOf(socketPath), "stopping", command);
       wait(server, 60);
@@ -191,7 +194,8 @@ test("stop y restart escritos de cualquier forma hacen lo mismo que Apagar y Rei
 });
 
 test("lo que solo se parece a stop o restart va a la consola como cualquier comando", async (t) => {
-  for (const command of ["stopwatch", "say stop", "say restart ya", "tellraw @a stop", "plugin:stop"]) {
+  // En un execute cuenta solo lo que sigue al primer run: acá corre say.
+  for (const command of ["stopwatch", "say stop", "say restart ya", "tellraw @a stop", "plugin:stop", "execute as @a run say run stop"]) {
     const { socketPath } = await agentWith(t);
     assert.equal((await ask(socketPath, "console.send", { command })).ok, true, command);
     assert.deepEqual([(await statusOf(socketPath)).shutdown, await stateOf(socketPath)], [null, "running"], command);
@@ -199,9 +203,10 @@ test("lo que solo se parece a stop o restart va a la consola como cualquier coma
   }
 });
 
-test("stop o restart dentro de execute se rechazan, porque no avisarían a los que juegan", async (t) => {
+test("stop o restart dentro de execute o return se rechazan, porque no avisarían a los que juegan", async (t) => {
   const { socketPath } = await agentWith(t);
-  for (const command of ["execute run stop", "execute as @a run minecraft:stop", "EXECUTE if entity @a run /restart"]) {
+  const hidden = ["execute run stop", "execute as @a run minecraft:stop", "EXECUTE if entity @a run /restart", "return run stop", "execute as @a run return run paper:restart"];
+  for (const command of hidden) {
     const { error } = await ask(socketPath, "console.send", { command });
     assert.deepEqual([error.code, error.message], ["invalid_params", "Para apagar o reiniciar, escribí stop o restart solos: así se avisa a los que juegan."], command);
   }
@@ -315,23 +320,19 @@ test("el server simulado contesta como Minecraft a los comandos comunes", async 
   const { socketPath } = await agentWith(t);
   const answers: Record<string, (string | RegExp)[]> = {
     "list": ["There are 3 of a max of 20 players online: MateAmargo, Lunita22, ElZorro"],
+    // El prefijo del server, la barra y las mayúsculas se leen igual que para stop.
+    "/Paper:LIST": ["There are 3 of a max of 20 players online: MateAmargo, Lunita22, ElZorro"],
     "/TPS": [/^TPS from last 1m, 5m, 15m: (1\d|20)\.\d, (1\d|20)\.\d, (1\d|20)\.\d$/],
     "say  Hola a  todos": ["[Server] Hola a  todos"],
-    "me se va a dormir": ["* Server se va a dormir"],
-    "msg Lunita22 traé hierro": ["You whisper to Lunita22: traé hierro"],
     "save-all": ["Saving the game (this may take a moment!)", "Saved the game"],
     "time set day": ["Set the time to 1000"],
     "minecraft:time set 18000": ["Set the time to 18000"],
     "weather thunder": ["Set the weather to rain & thunder"],
     "gamemode creative mateamargo": ["Set MateAmargo's game mode to Creative Mode"],
     "gamemode survival @a": ["Set MateAmargo's game mode to Survival Mode", "Set Lunita22's game mode to Survival Mode", "Set ElZorro's game mode to Survival Mode"],
-    "tp Lunita22 MateAmargo": ["Teleported Lunita22 to MateAmargo"],
     "give ElZorro minecraft:diamond_sword": ["Gave 1 [Diamond Sword] to ElZorro"],
     "give ElZorro oak_log 32": ["Gave 32 [Oak Log] to ElZorro"],
-    "op MateAmargo": ["Made MateAmargo a server operator"],
-    "deop MateAmargo": ["Made MateAmargo no longer a server operator"],
-    "difficulty hard": ["The difficulty has been set to Hard"],
-    "difficulty": ["The difficulty is Hard"],
+    "help": ["Este server es simulado. Entiende: list, tps, say, save-all, time, weather, gamemode, give, kick, ban, pardon, whitelist, help y simular."],
   };
   for (const [command, answer] of Object.entries(answers)) {
     const [sent, ...replies] = await exchange(socketPath, command);
@@ -375,8 +376,11 @@ test("a lo que no entiende, el server simulado le contesta como Minecraft", asyn
   for (const command of ["weather toString", "time set constructor", "gamemode __proto__ MateAmargo"]) {
     assert.equal((await exchange(socketPath, command))[1], "info: Unknown or incomplete command. See below for error", command);
   }
-  assert.deepEqual((await exchange(socketPath, "tp Nadie MateAmargo")).slice(1), ["info: No player was found"]);
-  assert.deepEqual((await exchange(socketPath, "msg Cactus_7 hola")).slice(1), ["info: No player was found"]);
+  assert.deepEqual((await exchange(socketPath, "gamemode creative Nadie")).slice(1), ["info: No player was found"]);
+  // Cactus_7 jugó, pero no está conectado.
+  assert.deepEqual((await exchange(socketPath, "give Cactus_7 diamond")).slice(1), ["info: No player was found"]);
+  // Con el prefijo de un plugin es otro comando.
+  assert.deepEqual((await exchange(socketPath, "otro:list")).slice(1), unknown("otro:list"));
 });
 
 const consoleLines = async (socketPath: string) =>
@@ -432,11 +436,14 @@ test("un comando es siempre una sola línea, y si no se puede mandar dice por qu
     ["say hola\nstop", lines],
     ["say hola\rstop", lines],
     ["say hola\r\nstop\n", lines],
-    ["say hola stop", lines],
+    ["say hola\u2028stop", lines],
     ["say hola\u0085stop", lines],
     ["say \u0003", control],
     ["say \u001b[2J", control],
     ["say a\tb", control],
+    ["say \u202Eolleh", "El comando tiene caracteres invisibles o rotos que la consola no acepta."],
+    ["say \u2066hola\u2069", "El comando tiene caracteres invisibles o rotos que la consola no acepta."],
+    ["say \ud800", "El comando tiene caracteres invisibles o rotos que la consola no acepta."],
     ["", "Escribí un comando."],
     ["   ", "Escribí un comando."],
     ["say " + "x".repeat(253), "El comando es demasiado largo: puede tener hasta 256 caracteres y tiene 257."],
@@ -449,8 +456,8 @@ test("un comando es siempre una sola línea, y si no se puede mandar dice por qu
   assert.equal(await stateOf(socketPath), "running");
   assert.equal((await consoleTexts(socketPath)).filter((text) => text.startsWith("say ")).length, 0);
 
-  // Una línea copiada con su salto al final sirve, y el largo justo también.
-  for (const command of ["list\n", "  say hola  ", "say " + "x".repeat(252)]) {
+  // Una línea copiada con su salto al final sirve, el largo justo también, y un emoji armado con varios, como una familia.
+  for (const command of ["list\n", "  say hola  ", "say " + "x".repeat(252), "say \u{1F468}\u200D\u{1F469}\u200D\u{1F467}"]) {
     assert.equal((await ask(socketPath, "console.send", { command })).ok, true, JSON.stringify(command));
     assert.ok((await consoleTexts(socketPath)).includes(command.trim()), JSON.stringify(command));
   }

@@ -11,10 +11,25 @@ const lines = (page: Page) => page.getByRole("region", { name: "Líneas del regi
 const filter = (page: Page, name: string) => page.getByRole("group", { name: "Qué mostrar" }).getByRole("button", { name, exact: true });
 const search = (page: Page) => page.getByRole("searchbox", { name: "Buscar en el registro" });
 
-/** Escribe un comando y lo manda con Enter. */
-async function send(page: Page, command: string) {
+/** Escribe un comando y lo manda con Enter, sin esperar a ver qué pasa. */
+async function trySend(page: Page, command: string) {
   await field(page).fill(command);
   await field(page).press("Enter");
+}
+
+/** Manda un comando que se acepta: el campo se vacía recién cuando el agente contestó que sí. */
+async function send(page: Page, command: string) {
+  await trySend(page, command);
+  await expect(field(page)).toHaveValue("");
+}
+
+/** Los comandos que salieron del navegador, en orden. */
+function sentCommands(page: Page): string[] {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/action") sent.push(request.postDataJSON().params.command);
+  });
+  return sent;
 }
 
 /** Pega un texto en el campo, como con Ctrl+V. */
@@ -37,7 +52,6 @@ test("el comando y su respuesta aparecen en la consola, sin pedir confirmación"
   await expect(lines(page).last()).toContainText("There are 3 of a max of 20 players online: MateAmargo, Lunita22, ElZorro");
   await expect(lines(page).nth(-2)).toContainText("list");
   await expect(lines(page).nth(-2)).toHaveAttribute("data-kind", "command");
-  await expect(field(page)).toHaveValue("");
   await expect(field(page)).toBeFocused();
 
   // También uno que molesta a alguien, y con el botón en vez de Enter.
@@ -48,13 +62,12 @@ test("el comando y su respuesta aparecen en la consola, sin pedir confirmación"
   await page.screenshot({ path: testInfo.outputPath("consola.png") });
 });
 
-test("un botón rápido completa el campo y no lo manda", async ({ page, server }) => {
-  const sent = (await server.consoleHistory()).length;
+test("un botón rápido completa el campo y no lo manda", async ({ page }) => {
+  const sent = sentCommands(page);
   await quick(page, "say").click();
   await expect(field(page)).toHaveValue("say ");
   await expect(field(page)).toBeFocused();
   await page.keyboard.type("hola a todos");
-  expect((await server.consoleHistory()).length).toBe(sent);
   await page.keyboard.press("Enter");
   await expect(lines(page).last()).toContainText("[Server] hola a todos");
 
@@ -62,16 +75,18 @@ test("un botón rápido completa el campo y no lo manda", async ({ page, server 
   await field(page).fill("algo a medias");
   await quick(page, "time set day").click();
   await expect(field(page)).toHaveValue("time set day");
+  await send(page, "list");
+  // Si un botón hubiera mandado algo, ese pedido habría salido antes que el siguiente.
+  expect(sent).toEqual(["say hola a todos", "list"]);
 });
 
 test("las flechas recorren lo que se mandó, y el historial vive solo mientras la pestaña está abierta", async ({ page, context }) => {
+  const sent = sentCommands(page);
   await send(page, "list");
-  await expect(lines(page).last()).toContainText("There are 3");
   await send(page, "tps");
-  await expect(lines(page).last()).toContainText("TPS from last");
-  // Mandar dos veces seguidas lo mismo no lo repite en el historial.
+  // Mandar dos veces seguidas lo mismo no lo repite en el historial: después de tps viene list.
   await send(page, "tps");
-  await expect(field(page)).toHaveValue("");
+  expect(sent).toEqual(["list", "tps", "tps"]);
 
   await field(page).fill("say a medio escribir");
   for (const [key, value] of [
@@ -122,14 +137,14 @@ test("un texto pegado con varias líneas se rechaza con una explicación", async
 test("lo que no se puede mandar dice por qué y queda en el campo para corregirlo", async ({ page, server }) => {
   const sent = (await server.consoleHistory()).length;
   const long = `say ${"x".repeat(300)}`;
-  await send(page, long);
+  await trySend(page, long);
   await expect(problem(page)).toHaveText("El comando es demasiado largo: puede tener hasta 256 caracteres y tiene 304.");
   await expect(field(page)).toHaveValue(long);
-  await send(page, "say a\tb");
+  await trySend(page, "say a\tb");
   await expect(problem(page)).toHaveText("El comando tiene caracteres de control, como un tabulador, que la consola no acepta.");
-  await send(page, "execute run stop");
+  await trySend(page, "execute run stop");
   await expect(problem(page)).toHaveText("Para apagar o reiniciar, escribí stop o restart solos: así se avisa a los que juegan.");
-  await send(page, "   ");
+  await trySend(page, "   ");
   await expect(problem(page)).toHaveText("Escribí un comando.");
   expect((await server.consoleHistory()).length).toBe(sent);
 });
@@ -140,7 +155,7 @@ test("si el agente lo rechaza, se ve el motivo", async ({ page, server }) => {
     server.crash();
     await route.continue();
   });
-  await send(page, "list");
+  await trySend(page, "list");
   await expect(problem(page)).toHaveText("El server todavía está prendiendo.");
   await expect(field(page)).toHaveValue("list");
 });
@@ -148,6 +163,9 @@ test("si el agente lo rechaza, se ve el motivo", async ({ page, server }) => {
 test("stop escrito apaga como el botón, avisando, y el server no se vuelve a prender solo", async ({ page, server }) => {
   await send(page, "/STOP");
   await expect(lines(page).last()).toContainText("[Server] El server se apaga en 10 segundos.");
+  // Lo escrito aparece antes del aviso, como cualquier comando.
+  await expect(lines(page).nth(-2)).toHaveAttribute("data-kind", "command");
+  await expect(lines(page).nth(-2)).toContainText("/STOP");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect((await server.status()).shutdown?.restart).toBe(false);
   wait(server, 10);

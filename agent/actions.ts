@@ -33,8 +33,8 @@ export const actions = {
   // Se manda sin confirmación: quien escribe un comando ya sabe lo que hace.
   "console.send": changes(params({ command: consoleCommand }), (server, { command }) => {
     const power = powerCommand(command);
-    if (power === "stop") return server.stop();
-    if (power === "restart") return server.restart();
+    if (power === "stop") return server.stop({ command });
+    if (power === "restart") return server.restart({ command });
     return server.sendCommand(command);
   }),
 
