@@ -137,6 +137,8 @@ export interface MetricsSample {
   memoryMb: number;
   cpuPercent: number;
   players: number;
+  /** Si la muestra resume un tramo, cuánto dura, en milisegundos. Tiene los peores valores del tramo. */
+  span?: number;
 }
 
 export type ServerEvent =

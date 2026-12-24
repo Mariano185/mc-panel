@@ -1,11 +1,12 @@
 import { ActionError } from "./action-error.ts";
 import type { GameStatus } from "./game-status.ts";
+import type { History } from "./history.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ConsoleLine, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
+  ActivityItem, ActivityKind, ConsoleLine, MetricsRange, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
 } from "./minecraft-server.ts";
 import { Rcon } from "./rcon.ts";
-import { addActivity, addSample } from "./recent.ts";
+import { ACTIVITY_ITEMS, addActivity, addSample } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
 import { parseService, type Service } from "./systemd.ts";
@@ -45,6 +46,10 @@ interface Sources {
   usage?: (controlGroup: string) => Promise<Usage>;
   /** Cuántos procesadores tiene la máquina: el uso se muestra sobre el total. */
   cpus?: number;
+  /** Dónde se guarda el historial de uso y la actividad. Sin él, solo queda lo de la última hora mientras corre. */
+  history?: History | null;
+  /** Para avisar lo que sale mal sin dejar de andar, como una base del historial que no se puede usar. */
+  warn?: (message: string) => void;
   now?: () => number;
 }
 
@@ -73,7 +78,13 @@ export class RealServer implements ReadOnlyServer {
   #tryingSince: number | null = null;
   #activity: ActivityItem[] = [];
   #nextActivityId = 1;
-  readonly #log = new ServerLog((line) => this.#emit({ type: "console", line }));
+  readonly #log = new ServerLog((line) => {
+    this.#emit({ type: "console", line });
+    // Lo que ya estaba en el registro cuando arrancó el agente no es novedad: si no, cada reinicio lo repetiría.
+    if ((line.kind === "join" || line.kind === "leave") && line.player && line.at >= this.#startedAt - SECOND) this.#record(line.kind, line.at, line.player);
+  });
+  /** Cuándo empezó a mirar el agente. */
+  readonly #startedAt: number;
   /** Cuándo terminó la última vez que se apagó por un `stop` escrito en el juego: si después vuelve solo, no es una caída. */
   #endedAfterStop: number | null = null;
   #rcon: Rcon | null = null;
@@ -89,12 +100,20 @@ export class RealServer implements ReadOnlyServer {
   #lastUsage: { at: number; cpuUsec: number } | null = null;
   /** Las muestras de la última hora. */
   #samples: MetricsSample[] = [];
+  /** Lo peor del minuto que está corriendo, que se guarda cuando termina. */
+  #minute: MetricsSample | null = null;
+  /** Si lo último que se intentó con el historial salió mal: se avisa una sola vez. */
+  #historyFailing = false;
   /** Desde cuándo el registro dice que hay más conectados que el juego. */
   #mismatchSince: number | null = null;
 
   constructor(sources: Sources) {
     this.#sources = sources;
     this.#now = sources.now ?? Date.now;
+    this.#startedAt = this.#now();
+    // La actividad del Inicio sigue ahí después de reiniciar el agente.
+    this.#activity = this.#withHistory((history) => history.activity(ACTIVITY_ITEMS)) ?? [];
+    this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
   }
 
   /** Lee lo nuevo del registro y avisa cada línea. Conviene llamarla seguido: una línea queda esperando hasta la vez siguiente, por si sigue abajo. */
@@ -163,8 +182,13 @@ export class RealServer implements ReadOnlyServer {
     return this.#players();
   }
 
-  async metricsHistory(): Promise<MetricsSample[]> {
-    return [...this.#samples];
+  /** Lo guardado del período. La última hora suma, después de lo guardado, las muestras de cada 2 segundos desde que arrancó. */
+  async metricsHistory(range: MetricsRange): Promise<MetricsSample[]> {
+    const stored = this.#withHistory((history) => history.samples(range));
+    if (!stored) return [...this.#samples];
+    if (range !== "1h") return stored;
+    const firstLive = this.#samples[0]?.at ?? Infinity;
+    return [...stored.filter(({ at, span = 0 }) => at + span <= firstLive), ...this.#samples];
   }
 
   async whitelist(): Promise<Whitelist> {
@@ -277,6 +301,7 @@ export class RealServer implements ReadOnlyServer {
     const controlGroup = this.#situation?.state === "running" ? this.#service?.controlGroup : null;
     const before = this.#lastUsage;
     this.#lastUsage = null;
+    if (!controlGroup) this.#storeMinute();
     if (!controlGroup || !this.#sources.usage) return;
     const usage = await this.#sources.usage(controlGroup);
     const now = this.#now();
@@ -291,7 +316,45 @@ export class RealServer implements ReadOnlyServer {
       players: this.#game?.playersOnline ?? 0,
     };
     this.#samples = addSample(this.#samples, sample);
+    this.#addToMinute(sample);
     this.#emit({ type: "metrics", sample });
+  }
+
+  /** Suma una muestra a la del minuto, que conserva los peores valores. Cuando empieza otro minuto, guarda el anterior. */
+  #addToMinute(sample: MetricsSample) {
+    const at = Math.floor(sample.at / MINUTE) * MINUTE;
+    if (this.#minute && this.#minute.at !== at) this.#storeMinute();
+    const worst = this.#minute ?? { ...sample, at };
+    const tps = [worst.tps, sample.tps].filter((value) => value !== null);
+    this.#minute = {
+      at,
+      tps: tps.length > 0 ? Math.min(...tps) : null,
+      memoryMb: Math.max(worst.memoryMb, sample.memoryMb),
+      cpuPercent: Math.max(worst.cpuPercent, sample.cpuPercent),
+      players: Math.max(worst.players, sample.players),
+    };
+  }
+
+  /** Guarda el minuto que estaba juntando. Con el server apagado no hay minutos: queda un hueco, no ceros. */
+  #storeMinute() {
+    const minute = this.#minute;
+    this.#minute = null;
+    if (minute) this.#withHistory((history) => history.addMinute(minute));
+  }
+
+  /** Usa el historial, si hay. Si sale mal, avisa una vez y devuelve undefined: el agente sigue andando sin él. */
+  #withHistory<T>(use: (history: History) => T): T | undefined {
+    const history = this.#sources.history;
+    if (!history) return undefined;
+    try {
+      const result = use(history);
+      this.#historyFailing = false;
+      return result;
+    } catch (error) {
+      if (!this.#historyFailing) this.#sources.warn?.(`${(error as Error).message}. El agente sigue, sin guardar historial.`);
+      this.#historyFailing = true;
+      return undefined;
+    }
   }
 
   /** Cuándo le pidieron `stop` desde el juego, si fue en la vez que está prendido ahora. */
@@ -329,9 +392,10 @@ export class RealServer implements ReadOnlyServer {
     return as("problem", late, staysUp ? "not_responding" : "start_failed");
   }
 
-  #record(kind: ActivityKind, at: number) {
-    const item: ActivityItem = { id: this.#nextActivityId++, at, kind };
+  #record(kind: ActivityKind, at: number, player?: string) {
+    const item: ActivityItem = { id: this.#nextActivityId++, at, kind, ...(player && { player }) };
     this.#activity = addActivity(this.#activity, item);
+    this.#withHistory((history) => history.addActivity(item));
     this.#emit({ type: "activity", item });
   }
 

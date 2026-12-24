@@ -1,5 +1,5 @@
 import type { ActivityItem, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
-import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
+import { RANGE_LENGTH, RANGE_STEP } from "./ranges.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,12 +30,9 @@ export function inventedActivity(startedAt: number, players: Player[]): Activity
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
 }
 
-const SAMPLE_EVERY: Record<MetricsRange, number> = { "1h": KEEP_EVERY_MS, "24h": 5 * MINUTE, "7d": HOUR, "30d": 4 * HOUR };
-const LENGTH: Record<MetricsRange, number> = { "1h": RECENT_MS, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY };
-
 export function inventedHistory(range: MetricsRange, now: number, seed: number): MetricsSample[] {
   const samples: MetricsSample[] = [];
-  for (let at = now - LENGTH[range]; at <= now; at += SAMPLE_EVERY[range]) samples.push(pastSample(at, seed));
+  for (let at = now - RANGE_LENGTH[range]; at <= now; at += RANGE_STEP[range]) samples.push(pastSample(at, seed));
   return samples;
 }
 

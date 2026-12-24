@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 
-export type Config = { socketPath: string } & ({ mode: "simulated"; readOnly: boolean } | { mode: "real"; dir: string; service: string; port: number });
+export type Config = { socketPath: string } & ({ mode: "simulated"; readOnly: boolean } | { mode: "real"; dir: string; service: string; port: number; historyPath: string });
 
 /** Los nombres que acepta systemd, sin comodines ni nada que parezca una opción. */
 const SERVICE_NAME = /^[A-Za-z0-9_][A-Za-z0-9:_.@-]*$/;
@@ -39,6 +39,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       dir: required("MINECRAFT_DIR", "la carpeta del server", isDirectory, "no es una carpeta que se pueda ver"),
       service: required("MINECRAFT_SERVICE", "el servicio de systemd que lo prende", (name) => SERVICE_NAME.test(name), "no es un nombre de servicio válido"),
       port: Number(required("MINECRAFT_PORT", "el puerto del juego", isPort, "tiene que ser un puerto, de 1 a 65535")),
+      historyPath: env.AGENT_HISTORY || "data/history.sqlite",
     };
   }
   if (problems.length > 0) throw new ConfigError(problems);

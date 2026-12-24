@@ -64,3 +64,10 @@ test("un TPS sin datos corta la línea, igual que un hueco", () => {
   const lines = chartLines(samples, ({ tps }) => tps, { from: NOON, to: NOON + 6 * SECOND, max: 20 });
   assert.deepEqual(lines.map((line) => line.map(({ x }) => Math.round(x * 3))), [[0, 1], [3]]);
 });
+
+test("las muestras que resumen un minuto, como las guardadas, se dibujan seguidas, y un minuto que falta se nota", () => {
+  const minutes = [0, 1, 2, 4, 5].map((minute) => ({ ...sample(NOON + minute * MINUTE), span: MINUTE }));
+  const live = [330, 360].map((seconds) => sample(NOON + seconds * SECOND));
+  const lines = chartLines([...minutes, ...live], players, { from: NOON, to: NOON + 6 * MINUTE, max: 1 });
+  assert.deepEqual(lines.map((line) => line.length), [3, 4]);
+});

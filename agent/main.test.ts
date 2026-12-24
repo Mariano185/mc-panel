@@ -22,7 +22,7 @@ function fakeSystemctl(t: TestContext) {
   chmodSync(program, 0o755);
   const says = (output: string) => writeFileSync(answer, output);
   says(systemctlShow("nunca se prendió"));
-  const env = { PATH: `${dir}:${process.env.PATH}`, AGENT_SOCKET: join(dir, "agent.sock"), AGENT_MODE: "real", MINECRAFT_DIR: dir, MINECRAFT_SERVICE: "minecraft.service", MINECRAFT_PORT: "25565" };
+  const env = { PATH: `${dir}:${process.env.PATH}`, AGENT_SOCKET: join(dir, "agent.sock"), AGENT_MODE: "real", MINECRAFT_DIR: dir, MINECRAFT_SERVICE: "minecraft.service", MINECRAFT_PORT: "25565", AGENT_HISTORY: join(dir, "historial.sqlite") };
   return { dir, env, says, calls: () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : []) };
 }
 
@@ -187,6 +187,34 @@ test("el propio agente gasta menos de 1% de un procesador, mientras mide de verd
   const samples = (await ask(socketPath, "metrics.history", { range: "1h" })).data;
   assert.ok(samples.length > 0, "no midió nada");
   assert.equal(samples.at(-1).tps, 20);
+});
+
+test("la actividad sigue ahí después de reiniciar el agente", async (t) => {
+  const { env, says } = fakeSystemctl(t);
+  const game = await startFakeGame(t, answerWell({ online: 0 }));
+  const first = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  says(systemctlShow("prendido", { startedAt: now, activeAt: now }));
+  await until(env.AGENT_SOCKET, "running");
+  const seen = (await ask(env.AGENT_SOCKET, "activity.list")).data;
+  assert.deepEqual(seen.map(({ kind }: { kind: string }) => kind), ["started"]);
+  assert.equal(await first.stop(), 0);
+
+  await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  assert.deepEqual((await ask(env.AGENT_SOCKET, "activity.list")).data, seen);
+});
+
+test("si no puede abrir el historial arranca igual, sin historial, y lo avisa", async (t) => {
+  const { env, says, dir } = fakeSystemctl(t);
+  const game = await startFakeGame(t, answerWell({ online: 0 }));
+  const broken = join(dir, "dañado.sqlite");
+  writeFileSync(broken, "esto no es una base de datos ".repeat(200));
+  const { stderr } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port), AGENT_HISTORY: broken });
+  assert.match(stderr(), /historial/);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  says(systemctlShow("prendido", { startedAt: now, activeAt: now }));
+  await until(env.AGENT_SOCKET, "running");
+  assert.equal((await ask(env.AGENT_SOCKET, "activity.list")).data.length, 1);
 });
 
 test("el modo simulado también arranca en solo lectura, salvo que se pida lo contrario", async (t) => {
