@@ -1,0 +1,65 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startAgent } from "../agent/agent.ts";
+import type { MinecraftServer } from "../agent/minecraft-server.ts";
+import { SimulatedServer } from "../agent/simulated-server.ts";
+import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
+
+const START_TIMEOUT_MS = 15_000;
+
+/** Corre el panel compilado hasta que escucha, o hasta que termina sin haber arrancado. */
+export async function runPanel(env: Record<string, string | undefined>) {
+  const child = spawn(process.execPath, ["scripts/start.ts"], {
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PANEL_PASSWORD_HASH: undefined, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+  let output = "";
+  const url = await new Promise<string | null>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`El panel no arrancó:\n${output}`));
+    }, START_TIMEOUT_MS);
+    const finish = (value: string | null) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding("utf8").on("data", (chunk: string) => {
+        output += chunk;
+        const listening = /https?:\/\/[^\s/]+:\d+/.exec(output);
+        if (listening) finish(listening[0]);
+      });
+    }
+    void exited.then(() => finish(null));
+  });
+  return {
+    url,
+    output: () => output,
+    exited,
+    close: async () => {
+      child.kill("SIGKILL");
+      await exited;
+    },
+  };
+}
+
+/** El panel compilado con un agente simulado propio. La contraseña es `demo`. */
+export async function startPanel(options: { server?: MinecraftServer; env?: Record<string, string> } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
+  const socketPath = join(dir, "agent.sock");
+  const server = options.server ?? new SimulatedServer({ seed: 1 });
+  const agent = await startAgent({ server, socketPath });
+  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env });
+  if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
+  return {
+    url: panel.url,
+    close: async () => {
+      await panel.close();
+      await agent.close();
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}

@@ -13,7 +13,7 @@ npm ci
 npm run demo
 ```
 
-Después abrí http://127.0.0.1:4321.
+Después abrí http://127.0.0.1:4321. La contraseña es `demo`.
 
 ## Cómo está armado
 
@@ -27,12 +27,23 @@ navegador ──HTTP──▶ panel (Astro + React) ──socket Unix──▶ a
 
 Están separados para que un error en la web no alcance para ejecutar cualquier cosa en la máquina.
 
+## La contraseña
+
+El panel tiene un solo usuario y no arranca sin una contraseña configurada. Para crearla:
+
+```bash
+npm run password
+```
+
+Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí queda solo un hash (scrypt), y con otra contraseña se cierran todas las sesiones abiertas. La sesión dura 30 días, y 5 intentos fallidos bloquean esa IP durante 15 minutos.
+
 ## Comandos
 
 | Comando | Qué hace |
 |---|---|
 | `npm run demo` | Levanta el agente simulado y el panel |
-| `npm test` | Corre los tests, que hablan con el agente por su socket |
+| `npm test` | Compila y corre los tests, que hablan con el agente por su socket y con el panel por HTTP |
+| `npm run password` | Pide una contraseña y devuelve el valor para el `.env` |
 | `npm run check` | Revisa los tipos |
 | `npm run build` | Compila el panel |
 | `npm run agent` y `npm start` | Corren por separado el agente y el panel compilado |

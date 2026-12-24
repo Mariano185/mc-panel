@@ -1,6 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "agent", "shared", "scripts", "src", "astro.config.mjs"],
+  "include": [".astro/types.d.ts", "agent", "shared", "scripts", "src", "test", "astro.config.mjs"],
   "exclude": ["dist"],
   "compilerOptions": {
     "erasableSyntaxOnly": true,

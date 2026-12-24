@@ -17,6 +17,7 @@ const status = await askAgent("server.status", {}).catch(() => null);
   <body class="font-sans">
     <main class="p-8">
       <ServerState client:load initial={status} />
+      <form method="post" action="/logout" class="mt-8"><button class="underline">Salir</button></form>
     </main>
   </body>
 </html>
