@@ -21,6 +21,8 @@
 
     &:is([data-state="running"], [data-state="starting"]) {
       color: #13212b;
+      /* El amarillo del foco no se distingue del cielo de día. */
+      --ring: #13212b;
       transition-delay: 0.6s;
     }
   }

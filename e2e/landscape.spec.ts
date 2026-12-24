@@ -1,14 +1,14 @@
 import type { Page } from "@playwright/test";
 import type { ServerState } from "../agent/minecraft-server.ts";
 import type { SimulatedServer } from "../agent/simulated-server.ts";
-import { wait } from "../test/panel.ts";
+import { stopServer, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
 /** Lo que dice la pantalla en cada estado, y cómo se llega desde un server prendido. */
 const STATES: Record<ServerState, { title: string; reach: (server: SimulatedServer) => Promise<void> }> = {
   running: { title: "Prendido", reach: async () => {} },
-  stopping: { title: "Guardando el mundo…", reach: (server) => server.stop() },
-  stopped: { title: "Apagado", reach: async (server) => { await server.stop(); wait(server, 10); } },
+  stopping: { title: "Guardando el mundo…", reach: (server) => stopServer(server) },
+  stopped: { title: "Apagado", reach: async (server) => { await stopServer(server); wait(server, 10); } },
   starting: { title: "Prendiendo…", reach: async (server) => { await STATES.stopped.reach(server); await server.start(); } },
   problem: { title: "Con problemas", reach: async (server) => { server.failNextStart(); await STATES.starting.reach(server); wait(server, 10); } },
 };
@@ -29,8 +29,8 @@ async function throughStates(page: Page, server: SimulatedServer, check: (state:
 const landscape = (page: Page) => page.getByRole("region", { name: "Estado del server" });
 const texts = (page: Page) => landscape(page).locator("header");
 
-/** El dibujo solo, sin los textos: así se compara lo que cuenta el paisaje. */
-const drawing = (page: Page) => landscape(page).screenshot({ mask: [texts(page)] });
+/** El dibujo solo, sin los textos ni los botones: así se compara lo que cuenta el paisaje. */
+const drawing = (page: Page) => landscape(page).screenshot({ mask: [texts(page), landscape(page).getByRole("group")] });
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`los cinco estados se distinguen (movimiento: ${reducedMotion})`, async ({ page, server, logIn }, testInfo) => {
@@ -75,7 +75,7 @@ test("solo se animan transform y opacity, y con la pestaña oculta se detiene to
       return [...new Set(names)].filter((name) => !["offset", "computedOffset", "easing", "composite"].includes(name)).sort();
     });
   expect(await animated()).toEqual(["opacity", "transform"]);
-  await server.stop();
+  await stopServer(server);
   await expect(page.getByRole("heading", { name: "Guardando el mundo…" })).toBeVisible();
   expect(await animated()).toEqual(["opacity", "transform"]);
 
@@ -174,7 +174,7 @@ test("dice desde cuándo está así, y lo actualiza", async ({ page, server, log
   await logIn();
   await page.goto("/");
   await expect(landscape(page)).toContainText("Hace 4 h 56 min");
-  await server.stop();
+  await stopServer(server);
   await expect(landscape(page)).toContainText("Hace 1 s", { timeout: 3000 });
   await expect(landscape(page)).toContainText("Hace 2 s", { timeout: 3000 });
 });

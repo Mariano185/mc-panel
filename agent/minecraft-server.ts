@@ -2,8 +2,12 @@
 export interface MinecraftServer {
   status(): Promise<ServerStatus>;
   start(): Promise<void>;
-  /** Guarda el mundo y apaga. */
+  /**
+   * Guarda el mundo y apaga. Si hay alguien jugando, antes avisa en el chat y espera
+   * SHUTDOWN_NOTICE_SECONDS. La promesa termina enseguida: cómo sigue lo cuenta el estado.
+   */
   stop(): Promise<void>;
+  /** Igual que apagar, y después vuelve a prender. */
   restart(): Promise<void>;
 
   /** Las últimas líneas de la consola, de la más vieja a la más nueva. */
@@ -31,6 +35,9 @@ export interface MinecraftServer {
   subscribe(listener: (event: ServerEvent) => void): () => void;
 }
 
+/** Lo que tienen los que juegan para terminar lo que estén haciendo. No se cancela. */
+export const SHUTDOWN_NOTICE_SECONDS = 10;
+
 export type ServerState = "stopped" | "starting" | "running" | "stopping" | "problem";
 
 /** No logró arrancar, o un apagado no termina. */
@@ -46,6 +53,8 @@ export interface ServerStatus {
   problem: ServerProblem | null;
   /** Cuándo se cayó sin que nadie lo pidiera. Se borra al prenderlo, apagarlo o reiniciarlo a mano. */
   crashedAt: number | null;
+  /** Cuándo se apaga, si ya avisó a los que juegan y está esperando. */
+  shutdown: { at: number; restart: boolean } | null;
   version: string;
   playersOnline: number;
   maxPlayers: number;

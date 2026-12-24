@@ -3,13 +3,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startAgent, type Agent } from "../agent/agent.ts";
-import type { MinecraftServer } from "../agent/minecraft-server.ts";
+import { SHUTDOWN_NOTICE_SECONDS, type MinecraftServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
 /** Deja pasar segundos en el server simulado. */
 export function wait(server: SimulatedServer, seconds: number) {
   for (let i = 0; i < seconds; i++) server.tick();
+}
+
+/** Apaga y deja pasar la espera que hay cuando alguien está jugando. */
+export async function stopServer(server: SimulatedServer) {
+  await server.stop();
+  wait(server, SHUTDOWN_NOTICE_SECONDS);
 }
 
 const START_TIMEOUT_MS = 15_000;

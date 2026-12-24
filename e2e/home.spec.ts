@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { wait } from "../test/panel.ts";
+import { stopServer, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
 const LABELS = ["TPS", "Memoria", "Procesador", "Jugadores"];
@@ -33,7 +33,7 @@ test("con el server apagado hay una raya, no un cero, y el gráfico queda cortad
   await page.goto("/");
   const lines = indicator(page, "TPS").locator("[data-line]");
   await expect(lines).toHaveCount(1);
-  await server.stop();
+  await stopServer(server);
   wait(server, 3);
   for (const label of LABELS) {
     await expect(indicator(page, label)).toContainText("—");

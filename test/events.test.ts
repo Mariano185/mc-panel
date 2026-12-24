@@ -6,7 +6,7 @@ import type { MetricsRange, ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
-import { startPanel, wait } from "./panel.ts";
+import { startPanel, stopServer, wait } from "./panel.ts";
 
 /** Cuenta cuántos lo están escuchando. */
 class CountingServer extends SimulatedServer {
@@ -106,7 +106,7 @@ test("una caída y un arranque fallido no parecen un apagado pedido", async (t) 
   wait(server, 10);
   assert.ok((await tab.next("status", ({ status }) => status.state === "running")).status.crashedAt);
 
-  await server.stop();
+  await stopServer(server);
   assert.equal((await tab.next("status", ({ status }) => status.state === "stopping")).status.crashedAt, null);
   wait(server, 10);
   await tab.next("status", ({ status }) => status.state === "stopped");

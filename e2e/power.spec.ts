@@ -1,0 +1,145 @@
+import type { Page } from "@playwright/test";
+import { wait } from "../test/panel.ts";
+import { expect, test } from "./fixtures.ts";
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const controls = (page: Page) => page.getByRole("group", { name: "Prender y apagar" });
+const button = (page: Page, name: string) => controls(page).getByRole("button", { name });
+const dialog = (page: Page) => page.getByRole("alertdialog");
+const landscape = (page: Page) => page.getByRole("region", { name: "Estado del server" });
+
+test.beforeEach(async ({ page, logIn }) => {
+  await logIn();
+  await page.goto("/");
+});
+
+test("el ciclo completo: apagar, prender y reiniciar", async ({ page, server }, testInfo) => {
+  let step = 0;
+  const shows = async (text: string, buttons: string[]) => {
+    await expect(title(page)).toHaveText(text);
+    await expect(controls(page).getByRole("button")).toHaveText(buttons);
+    await landscape(page).screenshot({ path: testInfo.outputPath(`${++step}.png`) });
+  };
+  await shows("Prendido", ["Reiniciar", "Apagar"]);
+  await button(page, "Apagar").click();
+  await expect(dialog(page)).toContainText("Hay 3 jugadores conectados. Se les avisa en el chat y a los 10 segundos se apaga.");
+  await page.screenshot({ path: testInfo.outputPath("dialogo.png") });
+  await dialog(page).getByRole("button", { name: "Apagar" }).click();
+  await expect(landscape(page)).toContainText(/Se apaga en \d+ s/);
+  await shows("Prendido", []);
+  wait(server, 10);
+  await shows("Guardando el mundo…", []);
+  wait(server, 3);
+  await shows("Apagado", ["Prender"]);
+
+  await button(page, "Prender").click();
+  await shows("Prendiendo…", []);
+  await expect(dialog(page)).toHaveCount(0);
+  wait(server, 6);
+  await shows("Prendido", ["Reiniciar", "Apagar"]);
+
+  for (const { name, status } of await server.players()) if (status === "online") await server.kick(name);
+  await button(page, "Reiniciar").click();
+  await expect(dialog(page)).toContainText("No hay nadie jugando: se reinicia en el momento.");
+  await dialog(page).getByRole("button", { name: "Reiniciar" }).click();
+  await shows("Guardando el mundo…", []);
+  wait(server, 3);
+  await shows("Prendiendo…", []);
+  wait(server, 6);
+  await shows("Prendido", ["Reiniciar", "Apagar"]);
+});
+
+test("durante la espera se ve cuánto falta, segundo a segundo", async ({ page, server }) => {
+  await button(page, "Reiniciar").click();
+  await dialog(page).getByRole("button", { name: "Reiniciar" }).click();
+  await expect(landscape(page)).toContainText(/Se reinicia en (10|9) s/);
+  await expect(landscape(page)).toContainText("Se reinicia en 8 s", { timeout: 4000 });
+  await expect(landscape(page)).toContainText("Se reinicia en 7 s", { timeout: 2000 });
+  // Al recargar, o en otra pestaña, la cuenta sigue: es del agente.
+  await page.reload();
+  await expect(landscape(page)).toContainText("Se reinicia en");
+  expect((await server.status()).shutdown?.restart).toBe(true);
+});
+
+test("el diálogo atrapa el foco, se cierra con Escape y lo devuelve al botón", async ({ page, server }) => {
+  const apagar = button(page, "Apagar");
+  await apagar.focus();
+  for (const close of ["Escape", "Cancelar"]) {
+    await page.keyboard.press("Enter");
+    await expect(dialog(page).getByRole("button", { name: "Cancelar" })).toBeFocused();
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press(i < 3 ? "Tab" : "Shift+Tab");
+      await expect(dialog(page).locator(":focus")).toHaveCount(1);
+    }
+    if (close === "Escape") await page.keyboard.press("Escape");
+    else await dialog(page).getByRole("button", { name: close }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(apagar).toBeFocused();
+  }
+  expect((await server.status()).shutdown).toBeNull();
+});
+
+test("la cantidad de jugadores se actualiza con la confirmación abierta", async ({ page, server }) => {
+  await button(page, "Apagar").click();
+  await expect(dialog(page)).toContainText("Hay 3 jugadores conectados");
+  server.join("Cactus_7");
+  await expect(dialog(page)).toContainText("Hay 4 jugadores conectados");
+  for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) await server.kick(name);
+  await expect(dialog(page)).toContainText("Hay 1 jugador conectado. Se le avisa");
+  await server.kick("Cactus_7");
+  await expect(dialog(page)).toContainText("No hay nadie jugando");
+});
+
+test("dos clics seguidos mandan un solo pedido", async ({ page, server }) => {
+  const sent: string[] = [];
+  // Con el panel lento, el segundo clic llega antes que la respuesta.
+  await page.route("**/api/action", async (route) => {
+    sent.push(route.request().postDataJSON().action);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await button(page, "Apagar").click();
+  await dialog(page).getByRole("button", { name: "Apagar" }).dblclick();
+  // Mientras espera la respuesta tampoco se abre de nuevo la confirmación.
+  await expect(button(page, "Apagar")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(landscape(page)).toContainText("Se apaga en");
+  wait(server, 13);
+  await button(page, "Prender").dblclick();
+  await expect(title(page)).toHaveText("Prendiendo…");
+  expect(sent).toEqual(["server.stop", "server.start"]);
+});
+
+test("si el agente rechaza la acción, se ve el motivo", async ({ page, server, panel }) => {
+  await page.route("**/api/action", async (route) => {
+    // Justo antes, otra pestaña pidió lo mismo.
+    await server.stop().catch(() => {});
+    await route.continue();
+  });
+  await button(page, "Reiniciar").click();
+  await dialog(page).getByRole("button", { name: "Reiniciar" }).click();
+  await expect(controls(page).getByRole("alert")).toHaveText("El server ya está por apagarse.");
+  expect((await server.status()).shutdown?.restart).toBe(false);
+
+  wait(server, 13);
+  await expect(button(page, "Prender")).toBeVisible();
+  await panel.stopAgent();
+  await button(page, "Prender").click();
+  await expect(controls(page).getByRole("alert")).toHaveText("El agente no responde. Fijate que esté corriendo.");
+});
+
+test("con problemas ofrece volver a probar", async ({ page, server }) => {
+  server.crash();
+  server.failNextStart();
+  wait(server, 6);
+  await expect(controls(page).getByRole("button")).toHaveText(["Prender"]);
+  await server.start();
+  wait(server, 6);
+  for (const { name, status } of await server.players()) if (status === "online") await server.kick(name);
+  server.hangNextStop();
+  await server.stop();
+  wait(server, 3);
+  await expect(title(page)).toHaveText("Con problemas");
+  await expect(controls(page).getByRole("button")).toHaveText(["Apagar"]);
+});

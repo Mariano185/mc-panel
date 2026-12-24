@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { SimulatedServer } from "../agent/simulated-server.ts";
+import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
+import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
+import { startPanel } from "./panel.ts";
+
+async function panelWith(t: TestContext) {
+  const server = new SimulatedServer({ seed: 1 });
+  const panel = await startPanel({ server });
+  t.after(panel.close);
+  /** Hace el pedido como el navegador, con sesión y desde el mismo sitio. */
+  const post = async (body: unknown, headers: Record<string, string> = {}) => {
+    const response = await fetch(`${panel.url}/api/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", origin: panel.url, cookie: `${SESSION_COOKIE}=${createSession(DEMO_PASSWORD_HASH, Date.now())}`, ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+    return { status: response.status, body: response.headers.get("content-type")?.includes("json") ? await response.json() : await response.text() };
+  };
+  return { ...panel, server, post, state: async () => (await server.status()).state };
+}
+
+test("pasa la acción al agente, con sus parámetros", async (t) => {
+  const { server, post } = await panelWith(t);
+  assert.equal((await post({ action: "players.kick", params: { name: "ElZorro" } })).status, 200);
+  assert.equal((await server.status()).playersOnline, 2);
+  const list = await post({ action: "players.list" });
+  assert.equal(list.body.data.length, 6);
+});
+
+test("sin sesión o desde otro sitio no pasa nada", async (t) => {
+  const { server, post } = await panelWith(t);
+  const noSession = await post({ action: "server.stop" }, { cookie: "" });
+  assert.equal(noSession.status, 401);
+  assert.match(noSession.body.error, /contraseña/);
+  assert.equal((await post({ action: "server.stop" }, { origin: "https://ejemplo.com" })).status, 403);
+  assert.equal((await post({ action: "server.stop" }, { origin: "null" })).status, 403);
+  assert.equal((await server.status()).shutdown, null);
+});
+
+test("lo que no está en la lista cerrada, o viene mal armado, se rechaza con su motivo", async (t) => {
+  const { post, state } = await panelWith(t);
+  for (const [body, status, code] of [
+    [{ action: "shell.run" }, 404, "unknown_action"],
+    [{ action: "__proto__" }, 404, "unknown_action"],
+    [{ action: "server.stop", params: { now: true } }, 400, "invalid_params"],
+    [{ action: "players.kick", params: { name: "NoExiste" } }, 404, "not_found"],
+    [{ action: "console.send", params: { command: "stop" } }, 409, "needs_confirmation"],
+    [{ action: 7 }, 400, "invalid_request"],
+    ["[]", 400, "invalid_request"],
+    ["null", 400, "invalid_request"],
+    ["hola", 400, "invalid_request"],
+    ["", 400, "invalid_request"],
+  ] as const) {
+    const reply = await post(body);
+    assert.deepEqual([reply.status, reply.body.code], [status, code], JSON.stringify(body));
+    assert.ok(reply.body.error.length > 5);
+  }
+  assert.equal(await state(), "running");
+});
+
+test("la misma acción dos veces se hace una sola", async (t) => {
+  const { server, post } = await panelWith(t);
+  const replies = await Promise.all([post({ action: "server.stop" }), post({ action: "server.stop" })]);
+  assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 409]);
+  assert.equal(replies.find(({ status }) => status === 409)!.body.error, "El server ya está por apagarse.");
+  const lines = await server.consoleHistory();
+  assert.equal(lines.filter(({ text }) => text.includes("en 10 segundos")).length, 1);
+});
+
+test("si el agente no está, lo dice", async (t) => {
+  const { post, stopAgent } = await panelWith(t);
+  await stopAgent();
+  const { status, body } = await post({ action: "server.stop" });
+  assert.deepEqual([status, body.code], [503, "unreachable"]);
+  assert.match(body.error, /El agente no responde/);
+});

@@ -1,7 +1,7 @@
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
-import { wait } from "../test/panel.ts";
+import { stopServer, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
 test("los cambios del server se ven sin recargar", async ({ page, server, logIn }) => {
@@ -9,7 +9,7 @@ test("los cambios del server se ven sin recargar", async ({ page, server, logIn 
   await page.goto("/");
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("Prendido");
-  await server.stop();
+  await stopServer(server);
   await expect(title).toHaveText("Guardando el mundo…", { timeout: 1000 });
   wait(server, 10);
   await expect(title).toHaveText("Apagado");
@@ -25,11 +25,11 @@ test("una caída y los problemas se leen con su motivo", async ({ page, server, 
   await expect(page.getByText("Se cayó y volvió a prender.")).toBeVisible();
 
   server.hangNextStop();
-  await server.stop();
+  await stopServer(server);
   wait(server, 10);
   await expect(page.getByRole("heading", { name: "Con problemas" })).toBeVisible();
   await expect(page.getByText("El apagado no termina.")).toBeVisible();
-  await server.stop();
+  await stopServer(server);
   wait(server, 10);
   server.failNextStart();
   await server.start();
@@ -46,7 +46,7 @@ test("si se corta el agente avisa, y se recupera solo", async ({ page, panel, lo
   await panel.stopAgent();
   await expect(notice).toBeVisible();
   const restarted = new SimulatedServer({ seed: 2 });
-  await restarted.stop();
+  await stopServer(restarted);
   await panel.startAgent(restarted);
   await expect(notice).toBeHidden();
   await expect(page.getByRole("heading", { name: "Guardando el mundo…" })).toBeVisible();
