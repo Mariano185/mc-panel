@@ -6,7 +6,7 @@ import type { MetricsRange, ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
-import { startPanel, wait } from "./panel.ts";
+import { startPanel, stopServer, wait } from "./panel.ts";
 
 /** Cuenta cuántos lo están escuchando. */
 class CountingServer extends SimulatedServer {
@@ -106,7 +106,7 @@ test("una caída y un arranque fallido no parecen un apagado pedido", async (t) 
   wait(server, 10);
   assert.ok((await tab.next("status", ({ status }) => status.state === "running")).status.crashedAt);
 
-  await server.stop();
+  await stopServer(server);
   assert.equal((await tab.next("status", ({ status }) => status.state === "stopping")).status.crashedAt, null);
   wait(server, 10);
   await tab.next("status", ({ status }) => status.state === "stopped");
@@ -134,9 +134,20 @@ test("no se pierden ni se repiten líneas al conectarse mientras pasan cosas", a
   await writer;
 
   for (const tab of tabs) {
-    await tab.next("console", (event) => event.line.text === `[Server] ${last}`);
-    const ids: number[] = tab.events.flatMap((event) => (event.type === "snapshot" ? event.snapshot.console.map((line: any) => line.id) : event.type === "console" ? [event.line.id] : []));
-    assert.deepEqual(ids, Array.from({ length: ids.length }, (_, i) => ids[0]! + i));
+    // Lo que muestra la pestaña después de cada foto. Si se atrasa mucho, el agente la corta y ella pide otra.
+    const shown = () => {
+      const runs: { id: number; text: string }[][] = [];
+      for (const event of tab.events) {
+        if (event.type === "snapshot") runs.push([...event.snapshot.console]);
+        if (event.type === "console") runs.at(-1)!.push(event.line);
+      }
+      return runs;
+    };
+    await eventually(() => shown().at(-1)!.at(-1)!.text === `[Server] ${last}`, "la última línea", 10_000);
+    for (const lines of shown()) {
+      const ids = lines.map(({ id }) => id);
+      assert.deepEqual(ids, Array.from({ length: ids.length }, (_, i) => ids[0]! + i));
+    }
   }
 });
 

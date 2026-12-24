@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { stopServer } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
 const walker = (page: Page, name: string) => page.getByRole("button", { name: `Hacer saltar a ${name}` });
@@ -29,7 +30,7 @@ test("entran y salen junto con los jugadores", async ({ page, server }) => {
   await server.kick("ElZorro");
   await expect(list(page).getByText("ElZorro")).toBeHidden();
   await expect(walker(page, "ElZorro")).toBeHidden();
-  await server.stop();
+  await stopServer(server);
   await expect(walkers(page)).toHaveCount(0);
   await expect(list(page).getByRole("listitem")).toHaveCount(0);
 });

@@ -3,6 +3,7 @@ import { useLive } from "@/hooks/use-live";
 import type { Snapshot } from "@/lib/live";
 import { Landscape } from "./landscape";
 import { PlayersOnline } from "./players-online";
+import { PowerControls } from "./power-controls";
 import { RecentActivity } from "./recent-activity";
 import { ServerState } from "./server-state";
 import { Usage } from "./usage";
@@ -22,9 +23,13 @@ function LiveHome({ snapshot: { status, players, console: lines, activity, metri
       <section aria-label="Estado del server">
         <Landscape state={status.state} className="h-[29rem] lg:h-96">
           <Walkers players={online.map(({ name }) => name)} lines={lines} now={now} />
-          <header className="relative w-fit max-w-full p-4 md:p-8">
-            <ServerState status={status} now={now} />
-          </header>
+          {/* Deja pasar los clics a los muñequitos que queden atrás. */}
+          <div className="pointer-events-none relative flex flex-wrap items-start justify-between gap-4 p-4 *:pointer-events-auto md:p-8">
+            <header>
+              <ServerState status={status} now={now} />
+            </header>
+            <PowerControls status={status} />
+          </div>
         </Landscape>
       </section>
       <Usage status={status} samples={metrics} now={now} />

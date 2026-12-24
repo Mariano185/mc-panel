@@ -28,9 +28,13 @@ function crashNotice({ state, crashedAt }: ServerStatus) {
   return state === "starting" ? "Se cayó y está volviendo a prender." : "Se cayó y no pudo volver a prender.";
 }
 
+const secondsLeft = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
+
 /** El estado del server en palabras: cuál es, desde cuándo y por qué. `now` es la hora del agente. */
 export function ServerState({ status, now }: { status: ServerStatus; now: number }) {
   const crash = crashNotice(status);
+  const { shutdown } = status;
+  const verb = shutdown?.restart ? "reinicia" : "apaga";
   return (
     <div>
       <h1 aria-live="polite" className="font-display text-4xl leading-none font-semibold lg:text-5xl">
@@ -39,6 +43,13 @@ export function ServerState({ status, now }: { status: ServerStatus; now: number
       <p className="mt-2 font-medium lg:text-lg">
         Hace {formatDuration(now - status.since)}. {NOTES[status.state](status)}
       </p>
+      {/* Los segundos están a la vista; leído en voz alta, alcanza con decirlo una vez. */}
+      <p role="status" className="sr-only">{shutdown && `El server se ${verb} en unos segundos. Ya se avisó en el chat.`}</p>
+      {shutdown && (
+        <p role="timer" className="font-medium lg:text-lg">
+          Se {verb} en {secondsLeft(shutdown.at, now)} s. Ya se avisó en el chat.
+        </p>
+      )}
       {crash && <p className="font-medium lg:text-lg">{crash}</p>}
     </div>
   );
