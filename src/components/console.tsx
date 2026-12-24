@@ -1,14 +1,20 @@
 import { useState } from "react";
 import { useLive } from "@/hooks/use-live";
 import { CONSOLE_FILTERS, type ConsoleFilter, emptyMessage, visibleLines } from "@/lib/console";
+import { CommandLine } from "./command-line";
 import { ConsoleLog } from "./console-log";
 
-/** La consola: lo que va diciendo el server, con filtros y un buscador que también se aplican a lo que llega. */
+/**
+ * La consola: lo que va diciendo el server, con filtros y un buscador que también se aplican a lo que llega,
+ * y una línea para mandarle comandos.
+ */
 export function Console() {
   const { snapshot } = useLive();
   const [filter, setFilter] = useState<ConsoleFilter>("all");
   const [search, setSearch] = useState("");
   const [showRcon, setShowRcon] = useState(false);
+  /** Cuántos comandos se mandaron: con cada uno se vuelve a lo último. */
+  const [sent, setSent] = useState(0);
   const view = { filter, search, showRcon };
   const lines = snapshot ? visibleLines(snapshot.console, view) : [];
   // Solo hace falta saber por qué no se ve nada cuando no se ve nada.
@@ -41,11 +47,24 @@ export function Console() {
           />
         </label>
       </header>
-      <ConsoleLog lines={lines} view={`${filter} ${showRcon} ${search}`} empty={empty} />
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 self-end">
-        <input type="checkbox" checked={showRcon} onChange={(event) => setShowRcon(event.target.checked)} className="accent-primary size-5" />
-        Mostrar líneas de RCON
-      </label>
+      <ConsoleLog lines={lines} view={`${filter} ${showRcon} ${search} ${sent}`} empty={empty} />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
+          <CommandLine
+            status={snapshot?.status ?? null}
+            onSent={() => {
+              // Con un filtro o una búsqueda, la respuesta podría no verse.
+              setFilter("all");
+              setSearch("");
+              setSent((count) => count + 1);
+            }}
+          />
+        </div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 self-end lg:self-start">
+          <input type="checkbox" checked={showRcon} onChange={(event) => setShowRcon(event.target.checked)} className="accent-primary size-5" />
+          Mostrar líneas de RCON
+        </label>
+      </div>
     </div>
   );
 }

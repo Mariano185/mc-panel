@@ -46,7 +46,8 @@ test("lo que no está en la lista cerrada, o viene mal armado, se rechaza con su
     [{ action: "__proto__" }, 404, "unknown_action"],
     [{ action: "server.stop", params: { now: true } }, 400, "invalid_params"],
     [{ action: "players.kick", params: { name: "NoExiste" } }, 404, "not_found"],
-    [{ action: "console.send", params: { command: "stop" } }, 409, "needs_confirmation"],
+    [{ action: "console.send", params: { command: "say hola\nstop" } }, 400, "invalid_params"],
+    [{ action: "whitelist.enable" }, 409, "needs_confirmation"],
     [{ action: 7 }, 400, "invalid_request"],
     ["[]", 400, "invalid_request"],
     ["null", 400, "invalid_request"],
@@ -70,6 +71,16 @@ test("en solo lectura, lo que cambia algo se rechaza con su motivo", async (t) =
   assert.match(body.error, /solo lectura/);
   assert.equal((await server.status()).shutdown, null);
   assert.equal((await post({ action: "players.list" })).status, 200);
+});
+
+test("un comando escrito se manda sin confirmación, y si no se puede mandar dice por qué", async (t) => {
+  const { server, post } = await panelWith(t);
+  const lines = await post({ action: "console.send", params: { command: "say hola\r\nstop" } });
+  assert.deepEqual([lines.status, lines.body.error], [400, "El comando tiene varias líneas. Va uno por vez, en una sola línea."]);
+  assert.equal((await server.status()).shutdown, null);
+
+  assert.equal((await post({ action: "console.send", params: { command: "/Stop" } })).status, 200);
+  assert.equal((await server.status()).shutdown?.restart, false);
 });
 
 test("la misma acción dos veces se hace una sola", async (t) => {

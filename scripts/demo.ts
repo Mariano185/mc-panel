@@ -33,7 +33,7 @@ const children: ChildProcess[] = [run("agent/main.ts"), run(...panel)];
 process.env.AGENT_SOCKET = env.AGENT_SOCKET;
 const terminal = createInterface({ input: process.stdin });
 terminal.on("line", (command) => {
-  if (command.trim()) askAgent("console.send", { command, confirmed: true }).catch((error: Error) => console.error(error.message));
+  if (command.trim()) askAgent("console.send", { command }).catch((error: Error) => console.error(error.message));
 });
 console.log("Para ver qué muestra el panel cuando algo sale mal, escribí acá: simular caida, simular arranque fallido o simular apagado trabado.");
 

@@ -1,7 +1,7 @@
 import { ActionError } from "./action-error.ts";
 import { type AnyServer, METRICS_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
-import { flag, line, oneOf, params, playerName } from "./params.ts";
-import { isRiskyCommand } from "./risky-commands.ts";
+import { consoleCommand, powerCommand } from "./console-command.ts";
+import { flag, oneOf, params, playerName } from "./params.ts";
 
 type ParamsCheck<P> = (value: unknown) => P;
 
@@ -30,10 +30,11 @@ export const actions = {
   "server.restart": changes(params({}), (server) => server.restart()),
 
   "console.history": reads(params({}), (server) => server.consoleHistory()),
-  "console.send": changes(params({ command: line(256), confirmed: flag }), (server, { command, confirmed }) => {
-    if (isRiskyCommand(command) && !confirmed) {
-      throw new ActionError("needs_confirmation", "Este comando puede afectar a los que están jugando.");
-    }
+  // Se manda sin confirmación: quien escribe un comando ya sabe lo que hace.
+  "console.send": changes(params({ command: consoleCommand }), (server, { command }) => {
+    const power = powerCommand(command);
+    if (power === "stop") return server.stop();
+    if (power === "restart") return server.restart();
     return server.sendCommand(command);
   }),
 

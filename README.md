@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo, y una Consola para leer el registro en vivo, con filtros y un buscador. De un server de verdad, por ahora se ven el estado, la versión y cuántos juegan, sin poder cambiar nada.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo, y una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos. De un server de verdad, por ahora se ven el estado, la versión y cuántos juegan, sin poder cambiar nada.
 
 ## Probarlo
 
@@ -15,7 +15,7 @@ npm run demo
 
 Después abrí http://127.0.0.1:4321. La contraseña es `demo`.
 
-Para ver qué muestra el panel cuando algo sale mal, escribí en la terminal de la demo `simular caida`, `simular arranque fallido` o `simular apagado trabado`.
+Para ver qué muestra el panel cuando algo sale mal, escribí en la Consola del panel, o en la terminal de la demo, `simular caida`, `simular arranque fallido` o `simular apagado trabado`. El server simulado contesta como Minecraft a los comandos comunes (`list`, `say`, `time set`, `kick`…), y `help` dice cuáles entiende.
 
 La demo solo se puede abrir desde la misma máquina. Para verla desde otro equipo de la red, por ejemplo un celular: `npm run demo -- --lan`.
 
@@ -29,6 +29,7 @@ navegador ──HTTP──▶ panel (Astro + React) ──socket Unix──▶ a
 - **El panel** es la parte web. No toca el server: le pide las cosas al agente.
 - **El agente** es el único que puede tocar el server. Solo acepta las acciones de [`agent/actions.ts`](agent/actions.ts) y revisa cada parámetro. No usa ninguna dependencia de npm.
 - **Los datos en vivo** llegan al navegador por SSE: primero una foto completa y después cada cambio.
+- **La Consola es la única entrada de texto libre.** El agente recibe lo escrito como una sola línea para la consola de Minecraft, nunca para una shell, y rechaza con una explicación lo que tenga varias líneas, caracteres de control o más de 256 caracteres. Se manda sin confirmación, pero `stop` y `restart`, escritos como sea, pasan por Apagar y Reiniciar, que avisan a los que juegan.
 
 Están separados para que un error en la web no alcance para ejecutar cualquier cosa en la máquina.
 
