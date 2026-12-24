@@ -31,7 +31,7 @@ test("entran y salen junto con los jugadores", async ({ page, server }) => {
   await expect(walker(page, "ElZorro")).toBeHidden();
   await server.stop();
   await expect(walkers(page)).toHaveCount(0);
-  await expect(list(page)).toContainText("No hay nadie conectado.");
+  await expect(list(page).getByRole("listitem")).toHaveCount(0);
 });
 
 test("solo cae del cielo el que entra, y no aparece el cartel si hay lugar", async ({ page, server }) => {

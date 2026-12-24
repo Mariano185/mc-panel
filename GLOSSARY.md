@@ -57,7 +57,7 @@ El server se cortó sin que nadie lo pidiera, aunque después vuelva solo.
 _Evitar_: apagado
 
 **Actividad**:
-Lo que pasó hace poco: entradas, salidas, arranques, apagados y caídas. No incluye el chat.
+Lo que pasó hace poco: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal. No incluye el chat.
 _Evitar_: eventos, historial
 
 **Historial de uso**:

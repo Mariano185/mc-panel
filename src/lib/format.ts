@@ -13,3 +13,10 @@ export function formatDuration(ms: number): string {
   const [main, rest] = days > 0 ? [days === 1 ? "1 día" : `${days} días`, hours && `${hours} h`] : [`${hours} h`, minutes && `${minutes} min`];
   return rest ? `${main} ${rest}` : main;
 }
+
+/** La hora local, y también el día si no es hoy: "21:05", "1/1 21:05". */
+export function formatMoment(at: number, now: number, timeZone?: string): string {
+  const day = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "numeric", timeZone });
+  const time = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(at);
+  return day.format(at) === day.format(now) ? time : `${day.format(at)} ${time}`;
+}

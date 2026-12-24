@@ -39,6 +39,8 @@ export const actions = {
   "whitelist.add": action(params({ name: playerName }), (server, { name }) => server.addToWhitelist(name)),
   "whitelist.remove": action(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name)),
 
+  "activity.list": action(params({}), (server) => server.activity()),
+
   "metrics.history": action(params({ range: oneOf(METRICS_RANGES) }), (server, { range }) => server.metricsHistory(range)),
 };
 

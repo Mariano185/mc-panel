@@ -3,7 +3,9 @@ import { useLive } from "@/hooks/use-live";
 import type { Snapshot } from "@/lib/live";
 import { Landscape } from "./landscape";
 import { PlayersOnline } from "./players-online";
+import { RecentActivity } from "./recent-activity";
 import { ServerState } from "./server-state";
+import { Usage } from "./usage";
 import { Walkers } from "./walkers";
 
 /** `initial` es lo que se sabía al armar la página, para no mostrarla vacía. */
@@ -12,7 +14,7 @@ export function Home({ initial }: { initial: Snapshot | null }) {
   return snapshot && <LiveHome snapshot={snapshot} />;
 }
 
-function LiveHome({ snapshot: { status, players, console: lines } }: { snapshot: Snapshot }) {
+function LiveHome({ snapshot: { status, players, console: lines, activity, metrics } }: { snapshot: Snapshot }) {
   const now = useAgentNow(status);
   const online = players.filter((player) => player.status === "online").sort((a, b) => a.since - b.since);
   return (
@@ -25,8 +27,10 @@ function LiveHome({ snapshot: { status, players, console: lines } }: { snapshot:
           </header>
         </Landscape>
       </section>
-      <div className="p-4 md:p-8">
-        <PlayersOnline players={online} />
+      <Usage status={status} samples={metrics} now={now} />
+      <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-2">
+        <PlayersOnline players={online} running={status.state === "running"} now={now} />
+        <RecentActivity activity={activity} players={online.length} now={now} />
       </div>
     </>
   );

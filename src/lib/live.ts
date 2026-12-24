@@ -1,4 +1,5 @@
-import type { ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus } from "../../agent/minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus } from "../../agent/minecraft-server.ts";
+import { addActivity, addSample } from "../../agent/recent.ts";
 
 /** Todo lo que hace falta para dibujar las pantallas en un momento dado. */
 export interface Snapshot {
@@ -6,6 +7,8 @@ export interface Snapshot {
   players: Player[];
   /** De la línea más vieja a la más nueva. */
   console: ConsoleLine[];
+  /** De lo más viejo a lo más nuevo. */
+  activity: ActivityItem[];
   /** La última hora, de la muestra más vieja a la más nueva. */
   metrics: MetricsSample[];
 }
@@ -25,7 +28,6 @@ export interface Live {
 }
 
 const CONSOLE_LINES = 500;
-const HOUR_MS = 60 * 60 * 1000;
 
 export function applyEvent(live: Live, event: LiveEvent): Live {
   if (event.type === "snapshot") return { connection: "live", snapshot: event.snapshot };
@@ -43,6 +45,8 @@ function applyChange(snapshot: Snapshot, event: ServerEvent): Snapshot {
     case "console":
       return { ...snapshot, console: [...snapshot.console, event.line].slice(-CONSOLE_LINES) };
     case "metrics":
-      return { ...snapshot, metrics: [...snapshot.metrics.filter(({ at }) => at > event.sample.at - HOUR_MS), event.sample] };
+      return { ...snapshot, metrics: addSample(snapshot.metrics, event.sample) };
+    case "activity":
+      return { ...snapshot, activity: addActivity(snapshot.activity, event.item) };
   }
 }
