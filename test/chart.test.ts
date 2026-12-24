@@ -58,3 +58,9 @@ test("una hora de muestras cada 2 segundos se guarda en pocas, y siempre con la 
   // Prendido todo el tiempo, no puede quedar ningún hueco.
   assert.equal(chartLines(samples, players, { from: NOON + 30 * MINUTE, to: NOON + 90 * MINUTE, max: 1 }).length, 1);
 });
+
+test("un TPS sin datos corta la línea, igual que un hueco", () => {
+  const samples = [0, 2, 4, 6].map((seconds) => ({ ...sample(NOON + seconds * SECOND), tps: seconds === 4 ? null : 20 }));
+  const lines = chartLines(samples, ({ tps }) => tps, { from: NOON, to: NOON + 6 * SECOND, max: 20 });
+  assert.deepEqual(lines.map((line) => line.map(({ x }) => Math.round(x * 3))), [[0, 1], [3]]);
+});

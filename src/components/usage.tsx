@@ -10,7 +10,8 @@ const { format } = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 
 interface Indicator {
   label: string;
-  value: (sample: MetricsSample) => number;
+  /** null si ese valor no se pudo medir. */
+  value: (sample: MetricsSample) => number | null;
   /** El valor de ahora, si se sabe sin esperar a una muestra. */
   now?: (status: ServerStatus) => number | null;
   unit: (status: ServerStatus) => string;

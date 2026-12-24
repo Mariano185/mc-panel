@@ -132,8 +132,8 @@ export type MetricsRange = (typeof METRICS_RANGES)[number];
 
 export interface MetricsSample {
   at: number;
-  /** Velocidad del juego: 20 es lo normal. */
-  tps: number;
+  /** Velocidad del juego: 20 es lo normal. null si no se pudo medir. */
+  tps: number | null;
   memoryMb: number;
   cpuPercent: number;
   players: number;

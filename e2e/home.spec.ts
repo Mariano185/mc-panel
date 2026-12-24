@@ -12,7 +12,7 @@ test.use({ timezoneId: ZONE });
 test.beforeEach(async ({ logIn }) => logIn());
 
 test("los números son los del agente y cambian solos", async ({ page, server }) => {
-  const es = (value: number) => String(value).replace(".", ",");
+  const es = (value: number | null) => String(value).replace(".", ",");
   await page.goto("/");
   for (let i = 0; i < 3; i++) {
     const { tps, memoryMb, cpuPercent } = (await server.metricsHistory("1h")).at(-1)!;
