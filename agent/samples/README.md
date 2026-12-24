@@ -10,4 +10,6 @@ Todo es inventado: los jugadores no existen y las direcciones son de las reserva
 | El aviso de atraso (`Can't keep up!`) | Según Paper, sin comprobar |
 | Las entradas, las salidas, el arranque y el apagado | Según Paper, sin comprobar |
 
-`paper.log` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto.
+`paper-log.txt` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto.
+
+El registro de ejemplo termina en `.txt` a propósito: git ignora los `.log`, para que nunca se suba uno verdadero.

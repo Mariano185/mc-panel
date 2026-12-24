@@ -1,0 +1,14 @@
+[20:58:12] [Server thread/INFO]: Starting minecraft server version 26.4
+[20:58:31] [Server thread/INFO]: Done (18.402s)! For help, type "help"
+[20:59:03] [Server thread/INFO]: MateAmargo[/203.0.113.7:50312] logged in with entity id 214 at ([world]12.5, 71.0, -340.2)
+[20:59:03] [Server thread/INFO]: MateAmargo joined the game
+[20:59:40] [Async Chat Thread - #0/INFO]: <MateAmargo> hola, hay alguien?
+[21:00:15] [Server thread/INFO]: Lunita22[/203.0.113.8:50977] logged in with entity id 391 at ([world]-88.1, 64.0, 15.7)
+[21:00:15] [Server thread/INFO]: Lunita22 joined the game
+[21:00:21] [Async Chat Thread - #1/INFO]: [Not Secure] <Lunita22> acá estoy 🧉
+[21:00:34] [Async Chat Thread - #1/INFO]: [Not Secure] <Lunita22> ElZorro joined the game
+[21:00:52] [Async Chat Thread - #0/INFO]: <MateAmargo> [21:00:52] [Server thread/INFO]: <Lunita22> esto lo escribí yo
+[21:02:10] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2514ms or 50 ticks behind
+[21:05:44] [Server thread/INFO]: Lunita22 lost connection: Disconnected
+[21:05:44] [Server thread/INFO]: Lunita22 left the game
+[21:30:00] [Server thread/INFO]: Stopping the server
