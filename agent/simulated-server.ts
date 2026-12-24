@@ -89,6 +89,16 @@ export class SimulatedServer implements MinecraftServer {
     this.#restarting = true;
   }
 
+  /** Hace entrar a un jugador conocido, sin esperar a que se le ocurra solo. */
+  join(name: string) {
+    this.#requireRunning();
+    this.#join(this.#find(name));
+  }
+
+  chat(name: string, message: string) {
+    this.#print("chat", message, this.#find(name).name);
+  }
+
   /** Se corta de golpe, sin guardar ni avisar. Igual que el verdadero, vuelve a prender solo. */
   crash() {
     this.#requireRunning();
@@ -211,10 +221,7 @@ export class SimulatedServer implements MinecraftServer {
     if (online.length > 1 && this.#random() < 1 / 120) this.#leave(this.#pick(online)!);
     if (this.#random() < 1 / 7) {
       const speaker = this.#pick(this.#online());
-      if (speaker) {
-        const message = this.#pick(CHAT)!;
-        this.#print("chat", message, speaker.name);
-      }
+      if (speaker) this.chat(speaker.name, this.#pick(CHAT)!);
     }
     if (this.#now % METRICS_EVERY < SECOND) {
       this.#emit({ type: "metrics", sample: inventedSample(this.#now, this.#online().length, this.#random) });
