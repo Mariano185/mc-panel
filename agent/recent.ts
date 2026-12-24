@@ -1,10 +1,14 @@
-import type { ActivityItem, MetricsSample } from "./minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, MetricsSample } from "./minecraft-server.ts";
 
 /** Lo que cuenta como reciente: la última hora. */
 export const RECENT_MS = 60 * 60 * 1000;
 /** Las muestras llegan mucho más seguido de lo que hace falta para dibujar una hora. */
 export const KEEP_EVERY_MS = 30 * 1000;
 const ACTIVITY_ITEMS = 50;
+/** Las líneas útiles de la consola que se conservan. */
+const CONSOLE_LINES = 500;
+/** Las de RCON van aparte y son menos: si no, las consultas automáticas taparían lo importante. */
+const RCON_LINES = 100;
 
 /** Suma una muestra a las de la última hora. Guarda una cada tanto, y siempre la más nueva. */
 export function addSample(samples: MetricsSample[], sample: MetricsSample): MetricsSample[] {
@@ -16,4 +20,12 @@ export function addSample(samples: MetricsSample[], sample: MetricsSample): Metr
 
 export function addActivity(activity: ActivityItem[], latest: ActivityItem): ActivityItem[] {
   return [...activity, latest].slice(-ACTIVITY_ITEMS);
+}
+
+/** Suma una línea a la consola. Si se pasa del límite de su clase, se va la más vieja de esa clase. */
+export function addConsoleLine(lines: ConsoleLine[], latest: ConsoleLine): ConsoleLine[] {
+  const sameClass = (line: ConsoleLine) => (line.kind === "rcon") === (latest.kind === "rcon");
+  const next = [...lines, latest];
+  if (next.filter(sameClass).length > (latest.kind === "rcon" ? RCON_LINES : CONSOLE_LINES)) next.splice(next.findIndex(sameClass), 1);
+  return next;
 }

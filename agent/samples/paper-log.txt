@@ -8,6 +8,10 @@
 [21:00:21] [Async Chat Thread - #1/INFO]: [Not Secure] <Lunita22> acá estoy 🧉
 [21:00:34] [Async Chat Thread - #1/INFO]: [Not Secure] <Lunita22> ElZorro joined the game
 [21:00:52] [Async Chat Thread - #0/INFO]: <MateAmargo> [21:00:52] [Server thread/INFO]: <Lunita22> esto lo escribí yo
+[21:01:00] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[21:01:00] [Server thread/INFO]: [UnPlugin] Rcon issued server command: /list
+[21:01:00] [RCON Client /127.0.0.1 #2/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[21:01:30] [Server thread/INFO]: MateAmargo issued server command: /tp MateAmargo 100 70 -200
 [21:02:10] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2514ms or 50 ticks behind
 [21:05:44] [Server thread/INFO]: Lunita22 lost connection: Disconnected
 [21:05:44] [Server thread/INFO]: Lunita22 left the game

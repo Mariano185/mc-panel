@@ -3,7 +3,7 @@ import {
   type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type MetricsRange, type MetricsSample, type MinecraftServer,
   type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type Whitelist,
 } from "./minecraft-server.ts";
-import { addActivity, addSample } from "./recent.ts";
+import { addActivity, addConsoleLine, addSample } from "./recent.ts";
 import { CHAT, inventedActivity, inventedHistory, inventedLastHour, inventedPlayers, inventedSample, seededRandom } from "./simulated-world.ts";
 
 const SECOND = 1000;
@@ -13,7 +13,6 @@ const HOUR = 60 * MINUTE;
 const MAX_PLAYERS = 20;
 const SECONDS_TO_STOP = 3;
 const SECONDS_TO_START = 6;
-const CONSOLE_LINES = 500;
 const METRICS_EVERY = 2 * SECOND;
 
 /** Por qué no se puede prender, apagar ni mandar nada en cada estado. */
@@ -287,8 +286,7 @@ export class SimulatedServer implements MinecraftServer {
 
   #print(kind: ConsoleLineKind, text: string, player?: string) {
     const line: ConsoleLine = { id: this.#nextLineId++, at: this.#now, kind, text, ...(player && { player }) };
-    this.#console.push(line);
-    if (this.#console.length > CONSOLE_LINES) this.#console.shift();
+    this.#console = addConsoleLine(this.#console, line);
     this.#emit({ type: "console", line });
   }
 
