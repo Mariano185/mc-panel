@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Player } from "../agent/minecraft-server.ts";
-import { emptyMessage, formatPlayed, playersAddress, playerStats, readAddress, statusText, visiblePlayers } from "../src/lib/players.ts";
+import { banText, emptyMessage, formatPlayed, playersAddress, playerStats, readAddress, statusText, visiblePlayers } from "../src/lib/players.ts";
 
 const H = 3_600_000;
 const NOW = 100 * H;
 
 const player = (name: string, status: Player["status"], ago: number, played = 0, deaths = 0): Player => ({
-  name, status, since: NOW - ago, ipBanned: false, playedMinutes: played, deaths, walkedMeters: 0, mobKills: 0,
+  name, status, since: NOW - ago, ipKnown: false, ipBan: null, playedMinutes: played, deaths, walkedMeters: 0, mobKills: 0,
 });
 
 // Desordenados a propósito.
@@ -92,6 +92,19 @@ test("las estadísticas se leen en palabras, y si no hay, son ceros", () => {
   assert.equal(walked(999.7), "Distancia recorrida: 1 km");
   assert.equal(walked(8_460), "Distancia recorrida: 8,5 km");
   assert.equal(walked(1_250_300), "Distancia recorrida: 1.250 km");
+});
+
+test("dice qué incluye el ban, sin mostrar nunca la IP", () => {
+  const banned = (ipBan: Player["ipBan"], ipKnown = true) => ({ ...player("a", "banned", H), ipBan, ipKnown });
+  const offline = (ipBan: Player["ipBan"]) => ({ ...player("a", "offline", H), ipBan, ipKnown: true });
+  assert.equal(banText(banned("own")), "El ban también es por IP.");
+  assert.equal(banText(banned("other")), "Su IP también está baneada, por otro ban.");
+  assert.equal(banText(banned(null)), "El ban es solo por el nombre.");
+  assert.equal(banText(banned(null, false)), "El ban es solo por el nombre: no se conoce su IP.");
+  // Sin ban en el nombre, igual puede no entrar.
+  assert.equal(banText(offline("own")), "Su IP sigue baneada: no puede entrar.");
+  assert.equal(banText(offline("other")), "Su IP está baneada por otro ban: no puede entrar.");
+  assert.equal(banText(offline(null)), null);
 });
 
 test("el estado dice desde cuándo", () => {

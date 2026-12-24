@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
-import type { Player } from "../../agent/minecraft-server.ts";
-import { playerStats, statusText } from "@/lib/players";
+import type { Player, ServerStatus } from "../../agent/minecraft-server.ts";
+import { banText, playerStats, statusText } from "@/lib/players";
 import { DAY } from "./landscape";
+import { PlayerActions } from "./player-actions";
 import { type Pose, WalkerDrawing } from "./walker-drawing";
 import "../styles/landscape.css";
 import "../styles/player-landscape.css";
@@ -9,11 +10,18 @@ import "../styles/player-landscape.css";
 /** Saluda si está conectado, duerme si no y, si está baneado, queda quieto tras las rejas. */
 const POSES: Record<Player["status"], Pose> = { online: "greet", offline: "sleep", banned: "idle" };
 
-/**
- * El jugador elegido: su muñequito grande y sus números. `name` es el que pide la dirección de la página,
- * y `player`, lo que se sabe de él, si está en la lista. `now` es la hora del agente.
- */
-export function PlayerDetail({ name, player, now }: { name: string | null; player: Player | undefined; now: number }) {
+interface Props {
+  /** El que pide la dirección de la página. */
+  name: string | null;
+  /** Lo que se sabe de él, si está en la lista. */
+  player: Player | undefined;
+  status: ServerStatus;
+  /** La hora del agente. */
+  now: number;
+}
+
+/** El jugador elegido: su muñequito grande, cómo está, lo que se le puede hacer y sus números. */
+export function PlayerDetail({ name, player, status, now }: Props) {
   const content = useRef<HTMLDivElement>(null);
   // Si el detalle quedó abajo de la tabla, como en el celular, se baja hasta él.
   useEffect(() => {
@@ -38,9 +46,11 @@ export function PlayerDetail({ name, player, now }: { name: string | null; playe
                 <h2 className="text-2xl font-bold [overflow-wrap:anywhere]">{player.name}</h2>
                 <p className="text-muted-foreground mt-1">
                   {statusText(player, now)}
-                  {player.status === "banned" && player.ipBanned && ". El ban también es por IP."}
+                  {banText(player) && `. ${banText(player)}`}
                 </p>
               </div>
+              {/* En solo lectura no hay botones, como en el Inicio: el aviso de arriba dice por qué. */}
+              {!status.readOnly && <PlayerActions player={player} status={status} />}
               <dl className="grid grid-cols-2 gap-4">
                 {playerStats(player).map(({ label, value }) => (
                   <div key={label} className="flex flex-col-reverse">

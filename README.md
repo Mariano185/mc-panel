@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados. De un server de verdad, por ahora se ven el estado, la versión y cuántos juegan, sin poder cambiar nada, y los jugadores todavía sin estadísticas ni bans.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban. De un server de verdad, por ahora se ven el estado, la versión y cuántos juegan, sin poder cambiar nada, y los jugadores todavía sin estadísticas ni bans.
 
 ## Probarlo
 

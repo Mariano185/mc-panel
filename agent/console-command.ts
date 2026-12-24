@@ -23,14 +23,46 @@ export function commandProblem(text: string): string | null {
   const command = text.trim();
   if (command === "") return "Escribí un comando.";
   if (hasLineBreaks(command)) return "El comando tiene varias líneas. Va uno por vez, en una sola línea.";
-  if (CONTROL.test(command)) return "El comando tiene caracteres de control, como un tabulador, que la consola no acepta.";
-  if (INVISIBLE_OR_BROKEN.test(command)) return "El comando tiene caracteres invisibles o rotos que la consola no acepta.";
+  const characters = badCharacters(command, "comando");
+  if (characters) return characters;
   if (command.length > COMMAND_MAX_LENGTH) {
     return `El comando es demasiado largo: puede tener hasta ${COMMAND_MAX_LENGTH} caracteres y tiene ${command.length}.`;
   }
   if (powerInside(command)) return "Para apagar o reiniciar, escribí stop o restart solos: así se avisa a los que juegan.";
   return null;
 }
+
+/** Si un texto tiene caracteres que la consola no acepta, por qué. `what` es lo que se está mandando: "comando" o "motivo". */
+function badCharacters(text: string, what: string): string | null {
+  if (CONTROL.test(text)) return `El ${what} tiene caracteres de control, como un tabulador, que la consola no acepta.`;
+  if (INVISIBLE_OR_BROKEN.test(text)) return `El ${what} tiene caracteres invisibles o rotos que la consola no acepta.`;
+  return null;
+}
+
+/** Lo más largo que puede ser el motivo para echar o banear. Con el comando, el nombre y la IP, entra holgado en una línea. */
+export const REASON_MAX_LENGTH = 100;
+
+/**
+ * Por qué no se puede mandar el motivo para echar o banear, o null si se puede. Es opcional: en blanco vale.
+ * Lo usa también el navegador, para avisar sin esperar al agente.
+ */
+export function reasonProblem(text: string): string | null {
+  const reason = text.trim();
+  if (hasLineBreaks(reason)) return "El motivo tiene varias líneas, y va en una sola.";
+  const characters = badCharacters(reason, "motivo");
+  if (characters) return characters;
+  if (reason.length > REASON_MAX_LENGTH) return `El motivo es demasiado largo: puede tener hasta ${REASON_MAX_LENGTH} caracteres y tiene ${reason.length}.`;
+  return null;
+}
+
+/** El motivo para echar o banear, que ve el jugador: una sola línea, sin las puntas en blanco. En blanco es como no ponerlo. */
+export const reason: Check<string | undefined> = (value) => {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new ActionError("invalid_params", "El motivo tiene que ser texto.");
+  const problem = reasonProblem(value);
+  if (problem) throw new ActionError("invalid_params", problem);
+  return value.trim() || undefined;
+};
 
 /** Si tiene más de una línea. Un salto en las puntas no cuenta. */
 export function hasLineBreaks(text: string): boolean {

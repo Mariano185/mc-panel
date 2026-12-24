@@ -11,6 +11,8 @@ const landscape = (page: Page) => page.getByRole("region", { name: "Estado del s
 test.beforeEach(async ({ page, logIn }) => {
   await logIn();
   await page.goto("/");
+  // Hasta que la pantalla responde, los botones no hacen nada: después, el teclado ya sirve.
+  await expect(button(page, "Apagar")).toBeEnabled();
 });
 
 test("el ciclo completo: apagar, prender y reiniciar", async ({ page, server }, testInfo) => {
@@ -114,25 +116,47 @@ test("la cantidad de jugadores se actualiza con la confirmación abierta", async
   await expect(dialog(page)).toContainText("No hay nadie jugando");
 });
 
-test("dos clics seguidos mandan un solo pedido", async ({ page, server }) => {
+/** Hace esperar las respuestas del panel hasta que la prueba las suelta, y anota qué acciones se pidieron. */
+async function holdActions(page: Page) {
   const sent: string[] = [];
-  // Con el panel lento, el segundo clic llega antes que la respuesta.
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/api/action", async (route) => {
     sent.push(route.request().postDataJSON().action);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await held;
     await route.continue();
   });
+  return { sent, release };
+}
+
+test("dos clics seguidos mandan un solo pedido", async ({ page, server }) => {
+  // Con el panel lento, el segundo clic llega antes que la respuesta.
+  const { sent, release } = await holdActions(page);
   await button(page, "Apagar").click();
   await dialog(page).getByRole("button", { name: "Apagar" }).dblclick();
+  await expect(dialog(page)).toHaveCount(0);
   // Mientras espera la respuesta tampoco se abre de nuevo la confirmación.
-  await expect(button(page, "Apagar")).toBeFocused();
+  await button(page, "Apagar").focus();
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toHaveCount(0);
+  release();
   await expect(landscape(page)).toContainText("Se apaga en");
+  expect(sent).toEqual(["server.stop"]);
   wait(server, 13);
   await button(page, "Prender").dblclick();
   await expect(title(page)).toHaveText("Prendiendo…");
   expect(sent).toEqual(["server.stop", "server.start"]);
+});
+
+test("al confirmar, el foco vuelve al botón mientras espera la respuesta", async ({ page }) => {
+  const { sent, release } = await holdActions(page);
+  await button(page, "Apagar").click();
+  await dialog(page).getByRole("button", { name: "Apagar" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(button(page, "Apagar")).toBeFocused();
+  await expect(button(page, "Apagar")).toHaveAttribute("aria-disabled", "true");
+  release();
+  await expect(landscape(page)).toContainText("Se apaga en");
+  expect(sent).toEqual(["server.stop"]);
 });
 
 test("si el agente rechaza la acción, se ve el motivo", async ({ page, server, panel }) => {

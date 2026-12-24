@@ -1,4 +1,4 @@
-import type { Player } from "../../agent/minecraft-server.ts";
+import type { Player, ServerState, ServerStatus } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "./format.ts";
 
 /** Cómo se pueden ordenar. "Estado" es el orden de entrada. */
@@ -149,3 +149,27 @@ export const sinceText = ({ since }: Player, now: number) => `hace ${formatDurat
 
 /** Cómo está y desde cuándo. `now` es la hora del agente. */
 export const statusText = (player: Player, now: number) => `${STATUS_NAMES[player.status]} ${sinceText(player, now)}`;
+
+/** Qué incluye su ban. La IP nunca se muestra: solo si está baneada, y si es por su ban o por otro. null si no tiene nada baneado. */
+export function banText({ status, ipBan, ipKnown }: Player): string | null {
+  if (status !== "banned") {
+    if (ipBan === "own") return "Su IP sigue baneada: no puede entrar.";
+    return ipBan === "other" ? "Su IP está baneada por otro ban: no puede entrar." : null;
+  }
+  if (ipBan === "own") return "El ban también es por IP.";
+  if (ipBan === "other") return "Su IP también está baneada, por otro ban.";
+  return ipKnown ? "El ban es solo por el nombre." : "El ban es solo por el nombre: no se conoce su IP.";
+}
+
+/** Por qué no se puede echar, banear ni sacar un ban en cada estado del server. Prendido, sí. */
+const NO_PLAYER_ACTIONS: Record<Exclude<ServerState, "running">, string> = {
+  stopped: "El server está apagado. Prendelo desde el Inicio para banear o sacar un ban.",
+  starting: "El server todavía está prendiendo. Cuando termine, vas a poder banear o sacar un ban.",
+  stopping: "El server está guardando el mundo: ahora no se puede banear ni sacar un ban.",
+  problem: "El server tiene problemas y no está prendido: ahora no se puede banear ni sacar un ban.",
+};
+
+/** Por qué no se puede echar, banear ni sacar un ban ahora, o null si se puede. Van por la consola del server: tiene que estar prendido. */
+export function whyNoPlayerActions({ state }: Pick<ServerStatus, "state">): string | null {
+  return state === "running" ? null : NO_PLAYER_ACTIONS[state];
+}

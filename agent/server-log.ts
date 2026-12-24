@@ -46,6 +46,8 @@ const IPV6 = `${IPV6_WITH_IPV4}|${IPV6_FULL}|${IPV6_SHORT}`;
 const ADDRESS = new RegExp(String.raw`/?(?:\[(?:${IPV6})\]|${IPV6_WITH_IPV4}|${IPV4}|${IPV6_FULL}|${IPV6_SHORT})(?::\d{1,5}(?!\d))?`, "gi");
 /** Lo que queda en lugar de una IP. */
 export const HIDDEN_ADDRESS = "(IP oculta)";
+/** Cambia cada IP por un aviso: las IPs no salen del agente. */
+export const hideAddresses = (text: string) => text.replace(ADDRESS, HIDDEN_ADDRESS);
 /** Al entrar, Paper muestra la IP pegada al nombre: `Fulano[/203.0.113.7:50312] logged in`. Ahí se saca entera. */
 const LOGIN_ADDRESS = new RegExp(String.raw`^(${NAME})\[${RegExp.escape(HIDDEN_ADDRESS)}\]( logged in )`);
 
@@ -211,11 +213,8 @@ function chatOf({ thread, message }: Entry): { player: string; text: string } | 
 
 /** Sin IPs, sin colores de terminal y sin caracteres de control, salvo la tabulación de los errores. */
 function clean(text: string): string {
-  return text
-    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
-    .replace(/[\p{Cc}--\t]/gv, "")
-    .replace(ADDRESS, HIDDEN_ADDRESS)
-    .replace(LOGIN_ADDRESS, "$1$2");
+  const plain = text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/[\p{Cc}--\t]/gv, "");
+  return hideAddresses(plain).replace(LOGIN_ADDRESS, "$1$2");
 }
 
 function classify(entry: Entry): [ConsoleLineKind, string, string?] {
