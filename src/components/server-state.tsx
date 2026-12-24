@@ -1,5 +1,6 @@
 import type { ServerProblem, ServerState as State, ServerStatus } from "../../agent/minecraft-server.ts";
-import { useLive } from "@/hooks/use-live";
+import { useAgentNow } from "@/hooks/use-agent-now";
+import { formatDuration } from "@/lib/format";
 
 const TITLES: Record<State, string> = {
   running: "Prendido",
@@ -14,24 +15,33 @@ const PROBLEMS: Record<ServerProblem, string> = {
   stop_stuck: "El apagado no termina.",
 };
 
+const NOTES: Record<State, (status: ServerStatus) => string> = {
+  running: ({ version }) => version,
+  stopped: () => "Nadie puede entrar hasta que lo prendas",
+  starting: () => "Tarda alrededor de un minuto",
+  stopping: () => "Puede tardar hasta 3 minutos",
+  problem: ({ problem }) => (problem ? PROBLEMS[problem] : ""),
+};
+
 function crashNotice({ state, crashedAt }: ServerStatus) {
   if (crashedAt === null) return null;
   if (state === "running") return "Se cayó y volvió a prender.";
   return state === "starting" ? "Se cayó y está volviendo a prender." : "Se cayó y no pudo volver a prender.";
 }
 
-export function ServerState({ initial }: { initial: ServerStatus | null }) {
-  const status = useLive().snapshot?.status ?? initial;
-  if (!status) return null;
+/** El estado del server en palabras: cuál es, desde cuándo y por qué. */
+export function ServerState({ status }: { status: ServerStatus }) {
+  const now = useAgentNow(status);
   const crash = crashNotice(status);
   return (
-    <div className="p-4 md:p-8">
-      <h1 className="font-display text-5xl font-semibold">{TITLES[status.state]}</h1>
-      {status.problem && <p className="mt-2">{PROBLEMS[status.problem]}</p>}
-      {crash && <p className="mt-2">{crash}</p>}
-      <p className="text-muted-foreground mt-2">
-        {status.playersOnline} de {status.maxPlayers} jugadores, {status.version}
+    <div>
+      <h1 aria-live="polite" className="font-display text-4xl leading-none font-semibold lg:text-5xl">
+        {TITLES[status.state]}
+      </h1>
+      <p className="mt-2 font-medium lg:text-lg">
+        Hace {formatDuration(now - status.since)}. {NOTES[status.state](status)}
       </p>
+      {crash && <p className="font-medium lg:text-lg">{crash}</p>}
     </div>
   );
 }

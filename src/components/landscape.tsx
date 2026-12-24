@@ -1,0 +1,181 @@
+import type { ComponentProps, ReactNode } from "react";
+import type { ServerState } from "../../agent/minecraft-server.ts";
+import { cn } from "@/lib/utils";
+import "../styles/landscape.css";
+
+interface Palette {
+  far: string; grass: string; dirt: string; leaf: string; trunk: string; wall: string; roof: string; window: string; yellow: string; pink: string;
+}
+
+const DAY: Palette = {
+  far: "#8dbfa8", grass: "#6fa83f", dirt: "#80593a", leaf: "#4f8a3a", trunk: "#5f4329", wall: "#c9a877", roof: "#8a4b34", window: "#fff2b8", yellow: "#f4d35e", pink: "#e8708a",
+};
+const NIGHT: Palette = {
+  far: "#2c3a52", grass: "#3d5a3a", dirt: "#3e3029", leaf: "#2a4632", trunk: "#2e241c", wall: "#4d4a4c", roof: "#3a2a2c", window: "#262b3a", yellow: "#8c8152", pink: "#7d4a5c",
+};
+
+/** Algo que se mueve o aparece solo. Va en su propio SVG para que el navegador mueva la capa sin volver a pintar el resto. */
+function Sprite({ x, y, width, height, style, ...props }: ComponentProps<"svg"> & { x: number; y: number; width: number; height: number }) {
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`${x} ${y} ${width} ${height}`}
+      shapeRendering="crispEdges"
+      overflow="visible"
+      style={{ left: x, top: y, ...style }}
+      {...props}
+    />
+  );
+}
+
+function Tree({ x, y, palette, delay }: { x: number; y: number; palette: Palette; delay: number }) {
+  return (
+    <>
+      <Sprite className="tree" x={x} y={y} width={100} height={100}>
+        <path fill={palette.trunk} d={`M${x + 40} ${y + 40}h20v60h-20z`} />
+      </Sprite>
+      <Sprite className="sway" x={x} y={y - 20} width={100} height={60} style={{ animationDelay: `${delay}s` }}>
+        <path fill={palette.leaf} d={`M${x} ${y}h20v-20h60v20h20v40h-100z`} />
+      </Sprite>
+    </>
+  );
+}
+
+/** Todo lo que está apoyado en el suelo. Se dibuja dos veces, de día y de noche, y una tapa a la otra. */
+function Scenery({ palette, className }: { palette: Palette; className?: string }) {
+  return (
+    <div className={cn("layer", className)}>
+      <Sprite x={0} y={160} width={2400} height={180}>
+        <path fill={palette.far} d="M-2000 220H200V200H400V180H620V200H780V220H900V200H1040V180H1140V160H1300V180H1420V200H1560V220H1700V200H1840V180H2060V200H2240V220H4400V340H-2000Z" />
+      </Sprite>
+      <Tree x={560} y={180} palette={palette} delay={-1.2} />
+      <Tree x={800} y={180} palette={palette} delay={0} />
+      <Tree x={1860} y={180} palette={palette} delay={-0.6} />
+      <Sprite className="house" x={1540} y={120} width={180} height={160}>
+        <path fill={palette.trunk} d="M1650 120h20v24h-20z" />
+        <path fill={palette.wall} d="M1560 200h140v80h-140z" />
+        <path fill={palette.roof} d="M1540 180h20v-20h20v-20h100v20h20v20h20v20h-180z" />
+        <path fill={palette.window} d="M1580 220h20v20h-20zM1660 220h20v20h-20z" />
+        <path fill={palette.trunk} d="M1620 230h20v50h-20z" />
+      </Sprite>
+      <Sprite x={0} y={260} width={2400} height={80}>
+        <path fill={palette.grass} d="M-2000 260H200V280H2200V260H4400V340H-2000Z" />
+        <path fill={palette.dirt} d="M-2000 280H200V300H2200V280H4400V340H-2000Z" />
+        <path fill="#000000" fillOpacity=".13" d="M420 320h20v10h-20zM620 310h20v10h-20zM820 310h20v10h-20zM960 320h20v10h-20zM1100 310h20v10h-20zM1260 320h20v10h-20zM1400 310h20v10h-20zM1560 310h20v10h-20zM1700 320h20v10h-20zM1900 310h20v10h-20z" />
+        <path fill={palette.leaf} d="M700 272h4v8h-4zM986 272h4v8h-4zM1234 272h4v8h-4zM1506 272h4v8h-4z" />
+      </Sprite>
+      <Sprite className="flowers sway" x={698} y={266} width={542} height={6}>
+        <path fill={palette.yellow} d="M698 266h8v6h-8zM1232 266h8v6h-8z" />
+      </Sprite>
+      <Sprite className="flowers sway" x={984} y={266} width={528} height={6} style={{ animationDelay: "-1s" }}>
+        <path fill={palette.pink} d="M984 266h8v6h-8zM1504 266h8v6h-8z" />
+      </Sprite>
+    </div>
+  );
+}
+
+function Stars({ className, d }: { className?: string; d: string }) {
+  return (
+    <Sprite className={className} x={0} y={-560} width={2400} height={700}>
+      <path fill="#ffffff" d={d} />
+    </Sprite>
+  );
+}
+
+function Cloud({ x, y, d, seconds, delay }: { x: number; y: number; d: string; seconds: number; delay: number }) {
+  return (
+    <Sprite className="cloud" x={0} y={y} width={240} height={40} style={{ "--rest": `${x}px`, animationDuration: `${seconds}s`, animationDelay: `${delay}s` } as ComponentProps<"svg">["style"]}>
+      <path fill="#ffffff" d={d} />
+    </Sprite>
+  );
+}
+
+/** Un chanchito suelto que va y viene. No es de nadie. */
+function Pig() {
+  return (
+    <div className="pig">
+      <svg className="pig-body" width="56" height="40" viewBox="0 0 28 20" shapeRendering="crispEdges" overflow="visible">
+        <path className="leg leg-back" fill="#c98383" d="M9 13h3v7h-3z" />
+        <path className="leg" fill="#c98383" d="M17 13h3v7h-3z" />
+        <path fill="#eba6a6" d="M4 5h16v9h-16z" />
+        <path fill="#d98f8f" d="M2 6h2v2h-2z" />
+        <path className="leg" fill="#d98f8f" d="M5 13h3v7h-3z" />
+        <path className="leg leg-back" fill="#d98f8f" d="M14 13h3v7h-3z" />
+        <path fill="#f2b5b5" d="M18 2h8v8h-8z" />
+        <path fill="#c97a7a" d="M25 5h3v3h-3z" />
+        <path fill="#2a2018" d="M22 4h1.5v2h-1.5z" />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * El paisaje de bloques. El cielo cuenta el estado del server: cómo se ve cada uno está en `landscape.css`.
+ * El dibujo es decorativo, así que lo que cuenta va siempre escrito también, en `children`.
+ */
+export function Landscape({ state, className, children }: { state: ServerState; className?: string; children?: ReactNode }) {
+  return (
+    <div className={cn("landscape", className)} data-state={state}>
+      <div aria-hidden="true">
+        {["day", "dawn", "dusk", "night", "storm"].map((sky) => (
+          <div key={sky} className={`sky sky-${sky}`} />
+        ))}
+        <div className="stage">
+          <div className="layer stars">
+            <Stars className="twinkle" d="M660 30h5v5h-5zM940 70h5v5h-5zM1180 20h5v5h-5zM1390 90h5v5h-5zM1700 40h5v5h-5zM780 -60h5v5h-5zM1010 -210h5v5h-5zM1420 -150h5v5h-5zM1790 -320h5v5h-5zM420 -120h5v5h-5zM2040 -80h5v5h-5zM1240 -400h5v5h-5z" />
+            <Stars d="M760 90h5v5h-5zM1060 40h5v5h-5zM1290 60h5v5h-5zM1560 10h5v5h-5zM1640 90h5v5h-5zM860 10h5v5h-5zM640 -330h5v5h-5zM900 -410h5v5h-5zM1160 -90h5v5h-5zM1540 -300h5v5h-5zM1860 -190h5v5h-5zM700 -200h5v5h-5zM1600 -70h5v5h-5zM360 -260h5v5h-5zM2100 -240h5v5h-5z" />
+          </div>
+          <Sprite className="orb sun" x={1400} y={20} width={60} height={60}>
+            <path fill="#ffe07a" d="M1400 20h60v60h-60z" />
+            <path fill="#fff0b3" d="M1410 30h40v40h-40z" />
+          </Sprite>
+          <Sprite className="orb moon" x={1400} y={20} width={60} height={60}>
+            <path fill="#e8ecf4" d="M1400 20h60v60h-60z" />
+            <path fill="#c9d0e0" d="M1415 35h15v15h-15zM1440 55h12v12h-12z" />
+          </Sprite>
+          <div className="layer clouds">
+            <Cloud x={980} y={40} d="M40 40h160v20h40v20h-240v-20h40z" seconds={110} delay={-52} />
+            <Cloud x={1640} y={90} d="M40 90h100v20h60v20h-200v-20h40z" seconds={140} delay={-96} />
+            <Cloud x={640} y={0} d="M40 0h90v20h40v20h-170v-20h40z" seconds={90} delay={-28} />
+          </div>
+          <div className="layer storm">
+            <Sprite x={900} y={0} width={900} height={110}>
+              <path fill="#2b303b" d="M940 20h180v20h60v30h-280v-30h40zM1520 0h160v20h80v30h-300v-30h60z" />
+              <path fill="#3a404d" d="M1240 40h140v20h60v30h-260v-30h60z" />
+            </Sprite>
+            <Sprite className="bolt" x={1560} y={50} width={40} height={90}>
+              <path fill="#ffd95e" d="M1575 50h20v30h-10v10h15v10h-10v10h-10v10h-10v10h-10v-20h5v-10h-5v-20h10z" />
+            </Sprite>
+          </div>
+          <Sprite className="layer-day bird" x={0} y={0} width={64} height={32}>
+            <path className="wing" fill="#33475a" d="M0 0h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
+            <path className="wing" fill="#33475a" style={{ animationDelay: "-.15s" }} d="M36 16h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
+          </Sprite>
+          <Scenery palette={DAY} />
+          <Scenery palette={NIGHT} className="scenery-night" />
+          <div className="layer lights">
+            <Sprite x={1580} y={220} width={100} height={20}>
+              <path fill="#ffd98a" d="M1580 220h20v20h-20zM1660 220h20v20h-20z" />
+            </Sprite>
+          </div>
+          <div className="layer layer-day">
+            {[0, -1.5, -3].map((delay) => (
+              <Sprite key={delay} className="smoke" x={1654} y={106} width={12} height={12} style={{ animationDelay: `${delay}s` }}>
+                <path fill="#ffffff" d="M1654 106h12v12h-12z" />
+              </Sprite>
+            ))}
+          </div>
+          <Sprite className="sign" x={1330} y={206} width={64} height={74}>
+            <path fill="#5f4329" d="M1356 250h12v30h-12z" />
+            <path fill="#5f4329" d="M1330 206h64v48h-64z" />
+            <path fill="#c9a877" d="M1334 210h56v40h-56z" />
+            <path fill="#a93420" d="M1358 214h8v20h-8zM1358 238h8v8h-8z" />
+          </Sprite>
+          <Pig />
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}

@@ -35,6 +35,8 @@ export type ServerProblem = "start_failed" | "stop_stuck";
 
 export interface ServerStatus {
   state: ServerState;
+  /** La hora del agente al dar este estado. Su reloj puede no coincidir con el del navegador. */
+  now: number;
   /** Desde cuándo está en este estado, en milisegundos. */
   since: number;
   /** Qué pasó, solo cuando el estado es "problem". */

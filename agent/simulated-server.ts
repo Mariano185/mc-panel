@@ -55,6 +55,7 @@ export class SimulatedServer implements MinecraftServer {
   #status(): ServerStatus {
     return {
       state: this.#state,
+      now: this.#now,
       since: this.#since,
       problem: this.#problem,
       crashedAt: this.#crashedAt,

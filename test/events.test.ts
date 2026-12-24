@@ -172,13 +172,14 @@ test("al cerrar las pestañas se liberan las conexiones con el agente", async (t
 test("tampoco quedan conexiones si el navegador se va antes de la respuesta", async (t) => {
   const { url, server } = await panelWith(t, new CountingServer({ seed: 1 }));
   const { hostname, port } = new URL(url);
-  await Promise.all(Array.from({ length: 80 }, (_, i) => new Promise<void>((resolve) => {
+  const leaveAtOnce = () => new Promise<void>((resolve) => {
     const socket = connect(Number(port), hostname, () => {
-      socket.write(`GET /api/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${cookieAt(Date.now())}\r\n\r\n`);
-      setTimeout(() => socket.destroy(), i % 8);
+      const request = `GET /api/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${cookieAt(Date.now())}\r\n\r\n`;
+      socket.write(request, () => socket.destroy());
     });
     socket.on("close", () => resolve());
-  })));
+  });
+  for (let round = 0; round < 5; round++) await Promise.all(Array.from({ length: 40 }, leaveAtOnce));
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(server.listeners, 0);
 });
