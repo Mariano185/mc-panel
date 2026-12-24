@@ -1,5 +1,5 @@
 import type { ActivityItem, ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus } from "../../agent/minecraft-server.ts";
-import { addActivity, addSample } from "../../agent/recent.ts";
+import { addActivity, addConsoleLine, addSample } from "../../agent/recent.ts";
 
 /** Todo lo que hace falta para dibujar las pantallas en un momento dado. */
 export interface Snapshot {
@@ -27,8 +27,6 @@ export interface Live {
   snapshot: Snapshot | null;
 }
 
-const CONSOLE_LINES = 500;
-
 export function applyEvent(live: Live, event: LiveEvent): Live {
   if (event.type === "snapshot") return { connection: "live", snapshot: event.snapshot };
   if (event.type === "agent_down") return { ...live, connection: "agent_down" };
@@ -43,7 +41,7 @@ function applyChange(snapshot: Snapshot, event: ServerEvent): Snapshot {
     case "players":
       return { ...snapshot, players: event.players };
     case "console":
-      return { ...snapshot, console: [...snapshot.console, event.line].slice(-CONSOLE_LINES) };
+      return { ...snapshot, console: addConsoleLine(snapshot.console, event.line) };
     case "metrics":
       return { ...snapshot, metrics: addSample(snapshot.metrics, event.sample) };
     case "activity":

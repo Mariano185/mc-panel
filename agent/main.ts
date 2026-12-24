@@ -1,14 +1,16 @@
 import { mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { startAgent } from "./agent.ts";
 import { type Config, readConfig } from "./config.ts";
 import { askGame } from "./game-status.ts";
+import { LogFile } from "./log-file.ts";
 import type { AnyServer } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 import { showService } from "./systemd.ts";
 
 const LOOK_EVERY_MS = 2000;
+const READ_LOG_EVERY_MS = 250;
 
 /** Un server en marcha, y cómo dejar de seguirlo. */
 interface Followed {
@@ -26,28 +28,41 @@ function simulate(readOnly: boolean): Followed {
   return { server, stop: () => clearInterval(clock) };
 }
 
-async function watch({ service, port }: Extract<Config, { mode: "real" }>): Promise<Followed> {
-  const server = new RealServer({ showService: () => showService(service), askGame: () => askGame(port) });
+async function watch({ dir, service, port }: Extract<Config, { mode: "real" }>): Promise<Followed> {
+  const log = join(dir, "logs", "latest.log");
+  const server = new RealServer({ showService: () => showService(service), askGame: () => askGame(port), log: new LogFile(log) });
   await server.look().catch((error: Error) => {
     throw new Error(`No se puede mirar el servicio ${service}. ${error.message}`);
   });
+  // Al arrancar se lee el registro entero, para tener las últimas líneas y saber quién está conectado.
+  const cannotRead = `No se puede leer el registro ${log}.`;
+  await server.readLog().catch((error: Error) => console.error(`${cannotRead} ${error.message}`));
+  const stops = [
+    repeat(LOOK_EVERY_MS, () => server.look(), `No se puede mirar el servicio ${service}.`),
+    // El registro se lee mucho más seguido, para que el chat llegue enseguida.
+    repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
+  ];
+  return { server, stop: () => stops.forEach((stop) => stop()) };
+}
+
+/** Repite una tarea, esperando a que termine la anterior. Si falla, lo dice una sola vez hasta que vuelva a andar. */
+function repeat(ms: number, task: () => Promise<void>, problem: string): () => void {
   let timer: NodeJS.Timeout;
   let failing = false;
-  // Cada mirada espera a que termine la anterior.
-  const lookAgain = () => {
+  const again = () => {
     timer = setTimeout(async () => {
       try {
-        await server.look();
+        await task();
         failing = false;
       } catch (error) {
-        if (!failing) console.error(`No se puede mirar el servicio ${service}. ${(error as Error).message}`);
+        if (!failing) console.error(`${problem} ${(error as Error).message}`);
         failing = true;
       }
-      lookAgain();
-    }, LOOK_EVERY_MS);
+      again();
+    }, ms);
   };
-  lookAgain();
-  return { server, stop: () => clearTimeout(timer) };
+  again();
+  return () => clearTimeout(timer);
 }
 
 async function main() {

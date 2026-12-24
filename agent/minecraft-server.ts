@@ -87,7 +87,8 @@ export interface ServerStatus {
   readOnly: boolean;
 }
 
-export type ConsoleLineKind = "command" | "chat" | "join" | "leave" | "warning" | "info";
+/** Las de RCON son las de las consultas automáticas: se guardan aparte para que no tapen las demás. */
+export type ConsoleLineKind = "command" | "chat" | "join" | "leave" | "warning" | "rcon" | "info";
 
 export interface ConsoleLine {
   id: number;

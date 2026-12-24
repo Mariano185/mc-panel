@@ -9,9 +9,12 @@ Todo es inventado: los jugadores no existen y las direcciones son de las reserva
 | El TPS bajo, con decimales o con `*` | Según Paper, sin comprobar |
 | El aviso de atraso (`Can't keep up!`) | Según Paper, sin comprobar |
 | Las entradas, las salidas, el arranque y el apagado | Según Paper, sin comprobar |
+| Las entradas y salidas con `System chat:` adelante | Visto en el registro de un server Paper |
+| Las tres líneas que deja cada consulta por RCON | Visto en el registro de un server Paper |
+| Los comandos de los jugadores (`issued server command`) | Visto en el registro de un server Paper |
 | Lo que contesta `systemctl show` en cada situación | Salidas verdaderas de systemd 257, con servicios de prueba |
 
-`paper-log.txt` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto.
+`paper-log.txt` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto. Los casos más raros del registro (rotación, líneas partidas, errores de varias líneas, contraseñas e IPs) están escritos en `real-server-log.test.ts`.
 
 En `systemctl.txt`, "terminó solo" es la situación más engañosa: systemd dice que se está deteniendo, igual que en un apagado pedido. La diferencia es `Job`, que solo tiene un número si alguien lo pidió.
 

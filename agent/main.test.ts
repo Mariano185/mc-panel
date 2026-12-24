@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -123,6 +123,32 @@ test("sigue de punta a punta un arranque y un apagado hechos por fuera, sin pedi
   assert.equal(await stop(), 0);
   assert.ok(calls().length > 4);
   for (const call of calls()) assert.match(call, /^show --timestamp=unix --property=[A-Za-z,]+ -- minecraft\.service$/);
+});
+
+test("lo que escriben en el chat llega al agente en menos de un segundo", async (t) => {
+  const { env, says, dir } = fakeSystemctl(t);
+  const game = await startFakeGame(t, answerWell({ online: 1 }));
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  says(systemctlShow("prendido", { startedAt: now - 60_000, activeAt: now - 60_000 }));
+  mkdirSync(join(dir, "logs"));
+  const log = join(dir, "logs", "latest.log");
+  const time = (at: Date) => at.toTimeString().slice(0, 8);
+  writeFileSync(log, `[${time(new Date(now - 30_000))}] [Server thread/INFO]: MateAmargo joined the game\n`);
+  await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  const socketPath = env.AGENT_SOCKET;
+  await until(socketPath, "running");
+
+  const written = Date.now();
+  appendFileSync(log, `[${time(new Date())}] [Async Chat Thread - #0/INFO]: <MateAmargo> hola\n`);
+  let lines: { kind: string; text: string }[] = [];
+  while (!lines.some(({ kind, text }) => kind === "chat" && text === "hola") && Date.now() - written < 3000) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    lines = (await ask(socketPath, "console.history")).data;
+  }
+  assert.ok(Date.now() - written < 1000, `tardó ${Date.now() - written} ms`);
+  assert.deepEqual(lines.map(({ kind }) => kind), ["join", "chat"]);
+  const players = (await ask(socketPath, "players.list")).data;
+  assert.deepEqual(players.map(({ name, status }: { name: string; status: string }) => [name, status]), [["MateAmargo", "online"]]);
 });
 
 test("el modo simulado también arranca en solo lectura, salvo que se pida lo contrario", async (t) => {

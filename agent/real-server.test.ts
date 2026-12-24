@@ -261,7 +261,7 @@ test("avisa solo cuando algo cambia", async (t) => {
   assert.equal(events.length, 3);
 });
 
-test("lo que todavía no sabe mirar queda vacío o lo dice, sin inventar", async (t) => {
+test("sin registro ni medidas, lo que no puede mirar queda vacío o lo dice, sin inventar", async (t) => {
   const { socketPath } = await watch(t, running);
   for (const [action, params] of [["console.history", {}], ["players.list", {}], ["metrics.history", { range: "1h" }]] as const) {
     assert.deepEqual((await ask(socketPath, action, params)).data, [], action);
