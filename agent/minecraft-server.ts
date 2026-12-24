@@ -1,0 +1,89 @@
+/** Lo que el agente sabe hacer con un server de Minecraft, sea real o simulado. */
+export interface MinecraftServer {
+  status(): Promise<ServerStatus>;
+  start(): Promise<void>;
+  /** Guarda el mundo y apaga. */
+  stop(): Promise<void>;
+  restart(): Promise<void>;
+
+  /** Las últimas líneas de la consola, de la más vieja a la más nueva. */
+  consoleHistory(): Promise<ConsoleLine[]>;
+  sendCommand(command: string): Promise<void>;
+
+  /** Todos los que jugaron alguna vez, conectados o no. */
+  players(): Promise<Player[]>;
+  kick(name: string): Promise<void>;
+  ban(name: string, options: { withIp: boolean }): Promise<void>;
+  unban(name: string): Promise<void>;
+
+  whitelist(): Promise<Whitelist>;
+  setWhitelistEnabled(enabled: boolean): Promise<void>;
+  addToWhitelist(name: string): Promise<void>;
+  removeFromWhitelist(name: string): Promise<void>;
+
+  /** Muestras de uso, de la más vieja a la más nueva. */
+  metricsHistory(range: MetricsRange): Promise<MetricsSample[]>;
+
+  /** Avisa lo que va pasando. Devuelve la función para dejar de escuchar. */
+  subscribe(listener: (event: ServerEvent) => void): () => void;
+}
+
+export type ServerState = "stopped" | "starting" | "running" | "stopping";
+
+export interface ServerStatus {
+  state: ServerState;
+  /** Desde cuándo está en este estado, en milisegundos. */
+  since: number;
+  version: string;
+  playersOnline: number;
+  maxPlayers: number;
+  memoryLimitMb: number;
+  /** true si los datos son inventados. */
+  simulated: boolean;
+}
+
+export type ConsoleLineKind = "command" | "chat" | "join" | "leave" | "warning" | "info";
+
+export interface ConsoleLine {
+  id: number;
+  at: number;
+  kind: ConsoleLineKind;
+  text: string;
+  /** Quién habló, entró o salió. */
+  player?: string;
+}
+
+export interface Player {
+  name: string;
+  status: "online" | "offline" | "banned";
+  /** Cuándo entró, salió o fue baneado, en milisegundos. */
+  since: number;
+  ipBanned: boolean;
+  playedMinutes: number;
+  deaths: number;
+  walkedMeters: number;
+  mobKills: number;
+}
+
+export interface Whitelist {
+  enabled: boolean;
+  names: string[];
+}
+
+export const METRICS_RANGES = ["24h", "7d", "30d"] as const;
+export type MetricsRange = (typeof METRICS_RANGES)[number];
+
+export interface MetricsSample {
+  at: number;
+  /** Velocidad del juego: 20 es lo normal. */
+  tps: number;
+  memoryMb: number;
+  cpuPercent: number;
+  players: number;
+}
+
+export type ServerEvent =
+  | { type: "status"; status: ServerStatus }
+  | { type: "console"; line: ConsoleLine }
+  | { type: "players"; players: Player[] }
+  | { type: "metrics"; sample: MetricsSample };

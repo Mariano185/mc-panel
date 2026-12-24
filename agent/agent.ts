@@ -1,0 +1,135 @@
+import { lstat, unlink } from "node:fs/promises";
+import { connect, createServer, type Socket } from "node:net";
+import { ActionError } from "./action-error.ts";
+import { actions, type ActionName } from "./actions.ts";
+import type { MinecraftServer } from "./minecraft-server.ts";
+
+const MAX_REQUEST_LENGTH = 16 * 1024;
+const MAX_PENDING_OUTPUT = 1024 * 1024;
+/** Solo el dueño y su grupo pueden leer y escribir el socket. */
+const SOCKET_UMASK = 0o117;
+
+export interface Agent {
+  close(): Promise<void>;
+}
+
+/**
+ * Atiende pedidos por un socket Unix. Cada línea es un JSON:
+ * `{ id, action, params }` → `{ id, ok: true, data }` o `{ id, ok: false, error }`.
+ * Con la acción `events.subscribe`, además van llegando líneas `{ event }`.
+ */
+export async function startAgent(options: { server: MinecraftServer; socketPath: string }): Promise<Agent> {
+  await removeStaleSocket(options.socketPath);
+  const sockets = new Set<Socket>();
+  const listener = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => socket.destroy());
+    serve(socket, options.server);
+  });
+  await new Promise<void>((resolve, reject) => {
+    listener.once("error", reject);
+    const previous = process.umask(SOCKET_UMASK);
+    listener.listen(options.socketPath, resolve);
+    process.umask(previous);
+  });
+  return {
+    close: () =>
+      new Promise((resolve) => {
+        listener.close(() => resolve());
+        for (const socket of sockets) socket.destroy();
+      }),
+  };
+}
+
+function serve(socket: Socket, server: MinecraftServer) {
+  let buffer = "";
+  let unsubscribe: (() => void) | undefined;
+  const send = (message: object) => {
+    if (!socket.writable) return;
+    socket.write(JSON.stringify(message) + "\n");
+    // Si del otro lado no leen, no juntamos avisos en memoria para siempre.
+    if (socket.writableLength > MAX_PENDING_OUTPUT) socket.destroy();
+  };
+  const subscribe = () => {
+    unsubscribe ??= server.subscribe((event) => send({ event }));
+  };
+  socket.on("close", () => unsubscribe?.());
+
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    buffer += chunk;
+    let end: number;
+    while ((end = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 1);
+      void answer(line, server, subscribe).then(send);
+    }
+    if (buffer.length > MAX_REQUEST_LENGTH) {
+      buffer = "";
+      send(failure(null, new ActionError("invalid_request", "El pedido es demasiado largo.")));
+      socket.end();
+    }
+  });
+}
+
+async function answer(line: string, server: MinecraftServer, subscribe: () => void) {
+  let id: number | null = null;
+  try {
+    if (line.length > MAX_REQUEST_LENGTH) {
+      throw new ActionError("invalid_request", "El pedido es demasiado largo.");
+    }
+    const request = parse(line);
+    id = request.id;
+    if (request.action === "events.subscribe") {
+      subscribe();
+      return { id, ok: true, data: null };
+    }
+    if (!Object.hasOwn(actions, request.action)) {
+      throw new ActionError("unknown_action", "Esa acción no existe.");
+    }
+    const { handle } = actions[request.action as ActionName];
+    return { id, ok: true, data: (await handle(server, request.params)) ?? null };
+  } catch (error) {
+    return failure(id, error);
+  }
+}
+
+function parse(line: string): { id: number; action: string; params: unknown } {
+  let request: unknown;
+  try {
+    request = JSON.parse(line);
+  } catch {
+    request = null;
+  }
+  if (typeof request === "object" && request !== null) {
+    const { id, action, params = {} } = request as Record<string, unknown>;
+    if (typeof id === "number" && typeof action === "string") return { id, action, params };
+  }
+  throw new ActionError("invalid_request", "El pedido no tiene el formato esperado.");
+}
+
+function failure(id: number | null, error: unknown) {
+  if (error instanceof ActionError) {
+    return { id, ok: false, error: { code: error.code, message: error.message } };
+  }
+  console.error(error);
+  return { id, ok: false, error: { code: "internal", message: "Algo falló en el agente." } };
+}
+
+/** Si el agente se cortó de golpe, su socket queda en el disco y no deja arrancar al siguiente. */
+async function removeStaleSocket(path: string) {
+  const file = await lstat(path).catch(() => null);
+  if (!file) return;
+  if (!file.isSocket()) throw new Error(`${path} existe y no es un socket.`);
+  const inUse = await new Promise<boolean>((resolve) => {
+    const socket = connect(path);
+    socket.on("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on("error", () => resolve(false));
+  });
+  if (inUse) throw new Error(`Ya hay un agente usando ${path}.`);
+  await unlink(path);
+}

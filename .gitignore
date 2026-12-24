@@ -1,0 +1,25 @@
+# Notas privadas del server
+CLAUDE.md
+CLAUDE.local.md
+PLAN.md
+.claude/
+
+# Configuración y secretos
+.env
+.env.*
+!.env.example
+
+# Datos locales
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.log
+*.log.gz
+
+# Dependencias y compilados
+node_modules/
+dist/
+.astro/
+coverage/

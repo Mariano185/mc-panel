@@ -1,0 +1,297 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { startAgent } from "./agent.ts";
+import { SimulatedServer } from "./simulated-server.ts";
+
+// Todos los tests hablan con el agente por su socket, igual que el panel.
+async function agentWith(t: TestContext, server = new SimulatedServer({ seed: 1 })) {
+  const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
+  const socketPath = join(dir, "agent.sock");
+  const agent = await startAgent({ server, socketPath });
+  t.after(async () => {
+    await agent.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  return { server, socketPath };
+}
+
+/** Manda líneas crudas y devuelve la primera respuesta. */
+function raw(socketPath: string, text: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(socketPath);
+    let buffer = "";
+    socket.setEncoding("utf8");
+    socket.on("connect", () => socket.write(text));
+    socket.on("data", (chunk) => {
+      buffer += chunk;
+      const end = buffer.indexOf("\n");
+      if (end === -1) return;
+      socket.destroy();
+      resolve(JSON.parse(buffer.slice(0, end)));
+    });
+    socket.on("error", reject);
+    socket.setTimeout(1000, () => { socket.destroy(); reject(new Error("El agente no contestó")); });
+  });
+}
+
+const ask = (socketPath: string, action: string, params: object = {}) =>
+  raw(socketPath, JSON.stringify({ id: 1, action, params }) + "\n");
+
+test("informa el estado del server", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const reply = await ask(socketPath, "server.status");
+  assert.equal(reply.ok, true);
+  assert.equal(reply.id, 1);
+  assert.equal(reply.data.state, "running");
+  assert.equal(reply.data.maxPlayers, 20);
+});
+
+test("rechaza lo que no está en la lista cerrada", async (t) => {
+  const { socketPath } = await agentWith(t);
+  for (const action of ["shell.run", "server.delete", "constructor", "__proto__", "toString"]) {
+    const reply = await ask(socketPath, action);
+    assert.equal(reply.ok, false, action);
+    assert.equal(reply.error.code, "unknown_action", action);
+  }
+});
+
+test("rechaza pedidos mal formados sin caerse", async (t) => {
+  const { socketPath } = await agentWith(t);
+  for (const text of ["hola\n", "[]\n", "null\n", '{"action":"server.status"}\n', '{"id":1,"action":7}\n']) {
+    const reply = await raw(socketPath, text);
+    assert.equal(reply.error.code, "invalid_request", text);
+  }
+  assert.equal((await ask(socketPath, "server.status")).ok, true);
+});
+
+test("corta la conexión si un pedido es demasiado largo", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const reply = await raw(socketPath, "x".repeat(20_000));
+  assert.equal(reply.error.code, "invalid_request");
+  assert.equal((await ask(socketPath, "server.status")).ok, true);
+});
+
+test("no acepta parámetros de más", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const reply = await ask(socketPath, "server.status", { command: "rm" });
+  assert.equal(reply.error.code, "invalid_params");
+});
+
+/** Deja pasar segundos en el server simulado. */
+function wait(server: SimulatedServer, seconds: number) {
+  for (let i = 0; i < seconds; i++) server.tick();
+}
+
+const stateOf = async (socketPath: string) => (await ask(socketPath, "server.status")).data.state;
+
+test("apaga guardando y vuelve a prender", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  assert.equal((await ask(socketPath, "server.stop")).ok, true);
+  assert.equal(await stateOf(socketPath), "stopping");
+  wait(server, 10);
+  assert.equal(await stateOf(socketPath), "stopped");
+  assert.equal((await ask(socketPath, "server.status")).data.playersOnline, 0);
+
+  assert.equal((await ask(socketPath, "server.start")).ok, true);
+  assert.equal(await stateOf(socketPath), "starting");
+  wait(server, 10);
+  assert.equal(await stateOf(socketPath), "running");
+});
+
+test("reinicia sin que haya que prenderlo a mano", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  assert.equal((await ask(socketPath, "server.restart")).ok, true);
+  assert.equal(await stateOf(socketPath), "stopping");
+  wait(server, 20);
+  assert.equal(await stateOf(socketPath), "running");
+});
+
+test("no prende un server prendido ni apaga uno apagado", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  assert.equal((await ask(socketPath, "server.start")).error.code, "invalid_state");
+  await ask(socketPath, "server.stop");
+  assert.equal((await ask(socketPath, "server.stop")).error.code, "invalid_state");
+  wait(server, 10);
+  assert.equal((await ask(socketPath, "server.restart")).error.code, "invalid_state");
+});
+
+const consoleTexts = async (socketPath: string) =>
+  (await ask(socketPath, "console.history")).data.map((line: any) => line.text) as string[];
+
+test("manda un comando a la consola y muestra la respuesta", async (t) => {
+  const { socketPath } = await agentWith(t);
+  assert.equal((await ask(socketPath, "console.send", { command: "say Hola a todos" })).ok, true);
+  const [sent, answer] = (await consoleTexts(socketPath)).slice(-2);
+  assert.equal(sent, "say Hola a todos");
+  assert.equal(answer, "[Server] Hola a todos");
+});
+
+test("pide confirmación antes de un comando que puede hacer daño", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const reply = await ask(socketPath, "console.send", { command: "stop" });
+  assert.equal(reply.error.code, "needs_confirmation");
+  assert.equal(await stateOf(socketPath), "running");
+
+  assert.equal((await ask(socketPath, "console.send", { command: "stop", confirmed: true })).ok, true);
+  assert.equal(await stateOf(socketPath), "stopping");
+});
+
+test("un comando es siempre una sola línea", async (t) => {
+  const { socketPath } = await agentWith(t);
+  for (const command of ["say hola\nstop", "say hola\rstop", "say \u0003", "say \u001b[2J", "", "   ", "x".repeat(257), 7]) {
+    const reply = await ask(socketPath, "console.send", { command });
+    assert.equal(reply.error.code, "invalid_params", JSON.stringify(command));
+  }
+  assert.equal(await stateOf(socketPath), "running");
+});
+
+test("no manda comandos con el server apagado", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  await ask(socketPath, "server.stop");
+  wait(server, 10);
+  assert.equal((await ask(socketPath, "console.send", { command: "list" })).error.code, "invalid_state");
+});
+
+const playerNamed = async (socketPath: string, name: string) =>
+  (await ask(socketPath, "players.list")).data.find((player: any) => player.name === name);
+
+test("echa a un jugador conectado", async (t) => {
+  const { socketPath } = await agentWith(t);
+  assert.equal((await playerNamed(socketPath, "ElZorro")).status, "online");
+  assert.equal((await ask(socketPath, "players.kick", { name: "ElZorro" })).ok, true);
+  assert.equal((await playerNamed(socketPath, "ElZorro")).status, "offline");
+  assert.equal((await ask(socketPath, "server.status")).data.playersOnline, 2);
+  assert.equal((await ask(socketPath, "players.kick", { name: "ElZorro" })).error.code, "invalid_state");
+});
+
+test("banea por nombre y por IP, y el baneado no vuelve a entrar", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  assert.equal((await ask(socketPath, "players.ban", { name: "ElZorro", withIp: true })).ok, true);
+  const banned = await playerNamed(socketPath, "ElZorro");
+  assert.equal(banned.status, "banned");
+  assert.equal(banned.ipBanned, true);
+  wait(server, 3600);
+  assert.equal((await playerNamed(socketPath, "ElZorro")).status, "banned");
+
+  assert.equal((await ask(socketPath, "players.unban", { name: "ElZorro" })).ok, true);
+  assert.equal((await playerNamed(socketPath, "ElZorro")).status, "offline");
+});
+
+test("solo acepta nombres de jugador válidos y conocidos", async (t) => {
+  const { socketPath } = await agentWith(t);
+  for (const name of ["@a", "Mate Amargo", "Mate;stop", "../ops", "", "x".repeat(17), null]) {
+    const reply = await ask(socketPath, "players.ban", { name });
+    assert.equal(reply.error.code, "invalid_params", String(name));
+  }
+  assert.equal((await ask(socketPath, "players.ban", { name: "Nadie" })).error.code, "not_found");
+});
+
+test("no prende una lista blanca vacía sin confirmación", async (t) => {
+  const { socketPath } = await agentWith(t);
+  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: false, names: [] });
+  assert.equal((await ask(socketPath, "whitelist.enable")).error.code, "needs_confirmation");
+
+  await ask(socketPath, "whitelist.add", { name: "MateAmargo" });
+  assert.equal((await ask(socketPath, "whitelist.enable")).ok, true);
+  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: true, names: ["MateAmargo"] });
+
+  await ask(socketPath, "whitelist.remove", { name: "MateAmargo" });
+  await ask(socketPath, "whitelist.disable");
+  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: false, names: [] });
+});
+
+/** Se suscribe a los avisos y los va juntando. */
+async function subscribe(t: TestContext, socketPath: string) {
+  const socket = connect(socketPath);
+  t.after(() => socket.destroy());
+  const events: any[] = [];
+  let buffer = "";
+  const ready = Promise.withResolvers<void>();
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk) => {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = lines.pop()!;
+    for (const message of lines.map((text) => JSON.parse(text))) {
+      if (message.event) events.push(message.event);
+      else ready.resolve();
+    }
+  });
+  socket.write(JSON.stringify({ id: 1, action: "events.subscribe" }) + "\n");
+  await ready.promise;
+  const until = async (type: string, matches: (event: any) => boolean = () => true) => {
+    for (let i = 0; i < 100; i++) {
+      const found = events.find((event) => event.type === type && matches(event));
+      if (found) return found;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(`No llegó el aviso "${type}"`);
+  };
+  return { until };
+}
+
+test("avisa en vivo lo que pasa en el server", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const { until } = await subscribe(t, socketPath);
+
+  await ask(socketPath, "console.send", { command: "say probando" });
+  await until("console", (event) => event.line.text === "[Server] probando");
+
+  await ask(socketPath, "players.kick", { name: "ElZorro" });
+  const { players } = await until("players", (event) => event.players.some((player: any) => player.name === "ElZorro" && player.status === "offline"));
+  assert.equal(players.length, 6);
+
+  wait(server, 2);
+  const { sample } = await until("metrics");
+  assert.ok(sample.tps > 15 && sample.tps <= 20);
+
+  await ask(socketPath, "server.stop");
+  await until("status", (event) => event.status.state === "stopping");
+  wait(server, 5);
+  await until("status", (event) => event.status.state === "stopped");
+});
+
+test("da el historial de uso de cada período", async (t) => {
+  const now = Date.UTC(2026, 0, 31, 12);
+  const { socketPath } = await agentWith(t, new SimulatedServer({ seed: 1, now }));
+  const hours = { "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
+  for (const [range, length] of Object.entries(hours)) {
+    const { data } = await ask(socketPath, "metrics.history", { range });
+    assert.ok(data.length >= 100 && data.length <= 400, `${range}: ${data.length} muestras`);
+    assert.equal(data.at(-1).at, now);
+    assert.equal(now - data[0].at, length * 3_600_000);
+    for (const sample of data) {
+      assert.ok(sample.tps >= 0 && sample.tps <= 20);
+      assert.ok(sample.memoryMb > 0 && sample.memoryMb <= 4096);
+      assert.ok(sample.cpuPercent >= 0 && sample.cpuPercent <= 100);
+      assert.ok(Number.isInteger(sample.players) && sample.players >= 0);
+    }
+  }
+  assert.equal((await ask(socketPath, "metrics.history", { range: "1y" })).error.code, "invalid_params");
+});
+
+test("solo el usuario del agente y su grupo pueden usar el socket", async (t) => {
+  const { socketPath } = await agentWith(t);
+  assert.equal((await stat(socketPath)).mode & 0o777, 0o660);
+});
+
+test("arranca aunque haya quedado un socket viejo, pero no pisa a otro agente", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const socketPath = join(dir, "agent.sock");
+  const options = { server: new SimulatedServer({ seed: 1 }), socketPath };
+
+  spawnSync(process.execPath, ["-e", "require('net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))", socketPath]);
+  assert.ok((await stat(socketPath)).isSocket());
+  const first = await startAgent(options);
+  assert.equal((await ask(socketPath, "server.status")).ok, true);
+
+  await assert.rejects(startAgent(options), /ya hay un agente/i);
+  assert.equal((await ask(socketPath, "server.status")).ok, true);
+  await first.close();
+});
