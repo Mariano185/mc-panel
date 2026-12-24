@@ -83,6 +83,7 @@ test("manda primero la foto completa y después los cambios", async (t) => {
   assert.equal(snapshot.console.at(-1).text, "[Server] antes");
   assert.ok(snapshot.metrics.length > 50);
   assert.equal(snapshot.activity.at(-1).player, "ElZorro");
+  assert.deepEqual(snapshot.whitelist, { enabled: false, names: [] });
 
   await server.sendCommand("say después");
   await tab.next("console", (event) => event.line.text === "[Server] después");
@@ -91,6 +92,8 @@ test("manda primero la foto completa y después los cambios", async (t) => {
   await tab.next("activity", ({ item }) => item.kind === "leave" && item.player === "ElZorro");
   wait(server, 2);
   await tab.next("metrics");
+  await server.addToWhitelist("MateAmargo");
+  assert.deepEqual((await tab.next("whitelist")).whitelist, { enabled: false, names: ["MateAmargo"] });
 });
 
 test("una caída y un arranque fallido no parecen un apagado pedido", async (t) => {

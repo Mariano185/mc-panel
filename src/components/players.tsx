@@ -12,6 +12,7 @@ import {
 import { cn } from "@/lib/utils";
 import { PlayerDetail } from "./player-detail";
 import { WalkerFace } from "./walker-drawing";
+import { WhitelistSection } from "./whitelist";
 
 /** Cómo queda ordenada cada columna cuando se ordena por ella. */
 const SORTED: Record<PlayerOrder, "ascending" | "descending" | "other"> = { name: "ascending", status: "other", played: "descending", deaths: "descending" };
@@ -38,7 +39,7 @@ export function Players({ initial, search }: { initial: Snapshot | null; search:
   return <PlayersScreen snapshot={snapshot} address={address} />;
 }
 
-function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: Snapshot; address: PlayersAddress }) {
+function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { snapshot: Snapshot; address: PlayersAddress }) {
   const now = useAgentNow(status);
   // La página llega armada desde el panel: hasta que React se engancha, los controles no harían nada o quedarían desfasados.
   const hydrated = useHydrated();
@@ -52,7 +53,7 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
     if (name !== address.player) goTo(playersAddress({ ...address, player: name }), { push: true });
   };
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] lg:grid-rows-[auto_1fr]">
       <div className="flex min-w-0 flex-col gap-4 px-4 py-6 md:px-8">
         <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <h1 className="font-display text-4xl leading-none font-semibold">Jugadores</h1>
@@ -101,7 +102,13 @@ function PlayersScreen({ snapshot: { status, players }, address }: { snapshot: S
         </div>
         <PlayersTable players={players} view={view} now={now} onPick={pick} />
       </div>
-      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} now={now} />
+      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} whitelist={whitelist} now={now} />
+      {/* Abajo de la tabla, y en el celular después del detalle. Si no se sabe cómo está, como con el server verdadero por ahora, no se muestra. */}
+      {whitelist && (
+        <div className="px-4 pb-8 max-lg:pt-6 md:px-8 lg:col-start-1">
+          <WhitelistSection whitelist={whitelist} players={players} status={status} />
+        </div>
+      )}
     </div>
   );
 }

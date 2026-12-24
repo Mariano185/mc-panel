@@ -1,4 +1,3 @@
-import { ActionError } from "./action-error.ts";
 import type { GameStatus } from "./game-status.ts";
 import { type History, WITHOUT_HISTORY } from "./history.ts";
 import type { LogRead } from "./log-file.ts";
@@ -202,8 +201,9 @@ export class RealServer implements ReadOnlyServer {
     return [...stored.filter(({ at, span = 0 }) => at + span <= firstLive), ...this.#samples];
   }
 
-  async whitelist(): Promise<Whitelist> {
-    throw new ActionError("invalid_state", "Todavía no se puede ver la lista blanca de un server de verdad.");
+  /** Todavía no se lee: no se sabe si está prendida ni quiénes figuran. */
+  async whitelist(): Promise<Whitelist | null> {
+    return null;
   }
 
   subscribe(listener: (event: ServerEvent) => void): () => void {

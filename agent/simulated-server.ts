@@ -4,6 +4,7 @@ import {
   type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type Whitelist,
 } from "./minecraft-server.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
+import { sameName } from "./params.ts";
 import { addActivity, addConsoleLine, addSample } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
@@ -79,6 +80,15 @@ export class SimulatedServer implements MinecraftServer {
       this.#bannedIps.delete(address);
       this.#emitPlayers();
     },
+    setWhitelistEnabled: (enabled) => {
+      this.#whitelist.enabled = enabled;
+      this.#emitWhitelist();
+    },
+    setWhitelisted: (name, listed) => {
+      const { names } = this.#whitelist;
+      this.#whitelist.names = listed ? [...names, name] : names.filter((other) => other !== name);
+      this.#emitWhitelist();
+    },
   };
 
   constructor(options: { seed: number; now?: number; readOnly?: boolean }) {
@@ -143,11 +153,14 @@ export class SimulatedServer implements MinecraftServer {
     this.#requestShutdown(true, from);
   }
 
-  /** Hace entrar a un jugador conocido, sin esperar a que se le ocurra solo. Si está baneado, o su IP, no puede. */
+  /**
+   * Hace entrar a un jugador conocido, sin esperar a que se le ocurra solo. Si está baneado, o su IP, no puede;
+   * tampoco si la lista blanca está prendida y no figura.
+   */
   join(name: string) {
     this.#requireRunning();
     const player = this.#find(name);
-    if (player.status !== "offline" || this.#ipBanned(player)) throw new ActionError("invalid_state", `${name} no puede entrar.`);
+    if (player.status !== "offline" || !this.#mayEnter(player)) throw new ActionError("invalid_state", `${name} no puede entrar.`);
     this.#join(player);
   }
 
@@ -248,19 +261,34 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   async whitelist() {
+    return this.#whitelistCopy();
+  }
+
+  #whitelistCopy(): Whitelist {
     return { enabled: this.#whitelist.enabled, names: [...this.#whitelist.names] };
   }
 
-  async setWhitelistEnabled(enabled: boolean) {
-    this.#whitelist.enabled = enabled;
+  /** Cómo figura en la lista, sin que cuenten las mayúsculas. */
+  #whitelisted(name: string): string | undefined {
+    return this.#whitelist.names.find((other) => sameName(other, name));
   }
 
+  /** Como lo haría el agente con el server verdadero: escribe el comando en la consola. A los que están jugando no los echa. */
+  async setWhitelistEnabled(enabled: boolean) {
+    if (this.#whitelist.enabled === enabled) throw new ActionError("invalid_state", `La lista blanca ya está ${enabled ? "prendida" : "apagada"}.`);
+    await this.sendCommand(`whitelist ${enabled ? "on" : "off"}`);
+  }
+
+  /** Cualquier nombre sirve, aunque nunca haya entrado. */
   async addToWhitelist(name: string) {
-    if (!this.#whitelist.names.includes(name)) this.#whitelist.names.push(name);
+    const listed = this.#whitelisted(name);
+    if (listed) throw new ActionError("invalid_state", `${listed} ya está en la lista blanca.`);
+    await this.sendCommand(`whitelist add ${name}`);
   }
 
   async removeFromWhitelist(name: string) {
-    this.#whitelist.names = this.#whitelist.names.filter((other) => other !== name);
+    if (!this.#whitelisted(name)) throw new ActionError("invalid_state", `${name} no está en la lista blanca.`);
+    await this.sendCommand(`whitelist remove ${name}`);
   }
 
   async activity() {
@@ -325,8 +353,13 @@ export class SimulatedServer implements MinecraftServer {
     this.#emit({ type: "status", status: this.#status() });
   }
 
+  #emitWhitelist() {
+    this.#emit({ type: "whitelist", whitelist: this.#whitelistCopy() });
+  }
+
+  /** Si alguien desconectado puede entrar: su IP no está baneada y, si la lista blanca está prendida, figura en ella. */
   #mayEnter(player: Player) {
-    return !this.#ipBanned(player) && (!this.#whitelist.enabled || this.#whitelist.names.includes(player.name));
+    return !this.#ipBanned(player) && (!this.#whitelist.enabled || this.#whitelisted(player.name) !== undefined);
   }
 
   /** Si entraría desde una IP baneada, con el motivo que sea. Es la IP que se conoce. */

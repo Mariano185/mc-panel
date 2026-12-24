@@ -43,7 +43,8 @@ test.beforeEach(async ({ page, context, logIn }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await logIn();
   await page.goto("/consola");
-  await expect(lines(page).first()).toBeVisible();
+  // Hidratar, abrir los datos en vivo y dibujar unas 500 líneas puede pasar de los 5 s de un expect con la máquina cargada.
+  await lines(page).first().waitFor();
   await expect(field(page)).toBeEnabled();
 });
 
@@ -69,6 +70,8 @@ test("un botón rápido completa el campo y no lo manda", async ({ page }) => {
   await expect(field(page)).toBeFocused();
   await page.keyboard.type("hola a todos");
   await page.keyboard.press("Enter");
+  // La línea llega en vivo antes que la respuesta del pedido: mientras tanto, otro Enter no se manda.
+  await expect(field(page)).toHaveValue("");
   await expect(lines(page).last()).toContainText("[Server] hola a todos");
 
   // Pisa lo que hubiera escrito.

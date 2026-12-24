@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Player, ServerStatus } from "../../agent/minecraft-server.ts";
+import type { Player, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
 import { banText, playerStats, statusText } from "@/lib/players";
 import { DAY } from "./landscape";
 import { PlayerActions } from "./player-actions";
@@ -16,12 +16,14 @@ interface Props {
   /** Lo que se sabe de él, si está en la lista. */
   player: Player | undefined;
   status: ServerStatus;
+  /** Para saber si alguien que sale puede volver a entrar. null si no se sabe. */
+  whitelist: Whitelist | null;
   /** La hora del agente. */
   now: number;
 }
 
 /** El jugador elegido: su muñequito grande, cómo está, lo que se le puede hacer y sus números. */
-export function PlayerDetail({ name, player, status, now }: Props) {
+export function PlayerDetail({ name, player, status, whitelist, now }: Props) {
   const content = useRef<HTMLDivElement>(null);
   // Si el detalle quedó abajo de la tabla, como en el celular, se baja hasta él.
   useEffect(() => {
@@ -29,7 +31,7 @@ export function PlayerDetail({ name, player, status, now }: Props) {
     if (name && box && (box.top > innerHeight * 0.75 || box.bottom < 0)) content.current!.scrollIntoView({ block: "start" });
   }, [name]);
   return (
-    <aside aria-label="Detalle del jugador" className="bg-card">
+    <aside aria-label="Detalle del jugador" className="bg-card lg:row-span-2">
       <div ref={content} className="lg:sticky lg:top-0">
         {!name ? (
           <p className="text-muted-foreground px-4 py-8 md:px-8">Elegí a alguien de la lista para ver sus números.</p>
@@ -50,7 +52,7 @@ export function PlayerDetail({ name, player, status, now }: Props) {
                 </p>
               </div>
               {/* En solo lectura no hay botones, como en el Inicio: el aviso de arriba dice por qué. */}
-              {!status.readOnly && <PlayerActions player={player} status={status} />}
+              {!status.readOnly && <PlayerActions player={player} status={status} whitelist={whitelist} />}
               <dl className="grid grid-cols-2 gap-4">
                 {playerStats(player).map(({ label, value }) => (
                   <div key={label} className="flex flex-col-reverse">

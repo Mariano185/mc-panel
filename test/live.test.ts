@@ -4,7 +4,7 @@ import type { ConsoleLine, ServerStatus } from "../agent/minecraft-server.ts";
 import { applyEvent, type Live } from "../src/lib/live.ts";
 
 test("en el navegador, las líneas de RCON tampoco desplazan a las demás", () => {
-  let live: Live = { connection: "live", snapshot: { status: {} as ServerStatus, players: [], console: [], activity: [], metrics: [] } };
+  let live: Live = { connection: "live", snapshot: { status: {} as ServerStatus, players: [], console: [], activity: [], metrics: [], whitelist: null } };
   let id = 1;
   const line = (kind: ConsoleLine["kind"]): ConsoleLine => ({ id: id++, at: id, kind, text: `${kind} ${id}` });
   for (let i = 0; i < 500; i++) live = applyEvent(live, { type: "console", line: line("chat") });

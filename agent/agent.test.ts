@@ -369,6 +369,21 @@ test("en el server simulado, echar, banear y la lista blanca desde la consola ca
   assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: false, names: [] });
 });
 
+test("desde la consola, la lista blanca contesta como Minecraft cuando no hay nada que cambiar", async (t) => {
+  const { socketPath } = await agentWith(t);
+  // Si ya jugó, queda escrito como él. Si no, como se escribió.
+  assert.deepEqual(await exchange(socketPath, "whitelist add lunita22"), ["command: whitelist add lunita22", "info: Added Lunita22 to the whitelist"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist add nuevo_22"), ["command: whitelist add nuevo_22", "info: Added nuevo_22 to the whitelist"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist add LUNITA22"), ["command: whitelist add LUNITA22", "info: Player is already whitelisted"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist remove Cactus_7"), ["command: whitelist remove Cactus_7", "info: Player is not whitelisted"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist add Mate;stop"), ["command: whitelist add Mate;stop", "info: That player does not exist"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist off"), ["command: whitelist off", "info: Whitelist is already turned off"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist on"), ["command: whitelist on", "info: Whitelist is now turned on"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist on"), ["command: whitelist on", "info: Whitelist is already turned on"]);
+  assert.deepEqual(await exchange(socketPath, "whitelist list"), ["command: whitelist list", "info: There are 2 whitelisted player(s): Lunita22, nuevo_22"]);
+  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: true, names: ["Lunita22", "nuevo_22"] });
+});
+
 test("desde la consola, ban-ip y pardon-ip contestan como Minecraft, y la IP no se ve", async (t) => {
   const { socketPath } = await agentWith(t);
   assert.deepEqual(await exchange(socketPath, "ban-ip ElZorro"), [
@@ -769,18 +784,127 @@ test("el motivo para echar o banear es de una sola línea y tiene un largo máxi
   assert.ok((await consoleTexts(socketPath)).includes(`Banned IP (IP oculta): Lunita22: ${"y".repeat(100)}`));
 });
 
-test("no prende una lista blanca vacía sin confirmación", async (t) => {
+const whitelistOf = async (socketPath: string) => (await ask(socketPath, "whitelist.get")).data;
+
+test("la lista blanca se cambia escribiendo en la consola, y acepta a alguien que todavía no jugó", async (t) => {
   const { socketPath } = await agentWith(t);
-  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: false, names: [] });
-  assert.equal((await ask(socketPath, "whitelist.enable")).error.code, "needs_confirmation");
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: false, names: [] });
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.add", { name: "MateAmargo" })), [
+    "command: whitelist add MateAmargo",
+    "info: Added MateAmargo to the whitelist",
+  ]);
+  // Nunca entró: sirve cualquier nombre válido.
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.add", { name: "Nuevo_22" })), [
+    "command: whitelist add Nuevo_22",
+    "info: Added Nuevo_22 to the whitelist",
+  ]);
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.enable", {})), [
+    "command: whitelist on",
+    "info: Whitelist is now turned on",
+  ]);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: true, names: ["MateAmargo", "Nuevo_22"] });
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.remove", { name: "Nuevo_22" })), [
+    "command: whitelist remove Nuevo_22",
+    "info: Removed Nuevo_22 from the whitelist",
+  ]);
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.disable", {})), [
+    "command: whitelist off",
+    "info: Whitelist is now turned off",
+  ]);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: false, names: ["MateAmargo"] });
+});
 
-  await ask(socketPath, "whitelist.add", { name: "MateAmargo" });
-  assert.equal((await ask(socketPath, "whitelist.enable")).ok, true);
-  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: true, names: ["MateAmargo"] });
+test("vacía, prenderla pide confirmación; confirmada, no echa a los que juegan, pero al salir no pueden volver", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const before = await consoleLines(socketPath);
+  for (const params of [{}, { confirmed: false }]) {
+    assert.deepEqual(await refused(socketPath, "whitelist.enable", params), ["needs_confirmation", "La lista blanca está vacía: si la prendés así, no entra nadie."]);
+  }
+  assert.deepEqual(await consoleLines(socketPath), before);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: false, names: [] });
 
-  await ask(socketPath, "whitelist.remove", { name: "MateAmargo" });
-  await ask(socketPath, "whitelist.disable");
-  assert.deepEqual((await ask(socketPath, "whitelist.get")).data, { enabled: false, names: [] });
+  await done(socketPath, "whitelist.enable", { confirmed: true });
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: true, names: [] });
+  const online = async () => (await ask(socketPath, "players.list")).data.filter((player: any) => player.status === "online").map(({ name }: any) => name);
+  assert.deepEqual(await online(), ["MateAmargo", "Lunita22", "ElZorro"]);
+  await done(socketPath, "players.kick", { name: "ElZorro" });
+  assert.throws(() => server.join("ElZorro"), /ElZorro no puede entrar/);
+  // Solos tampoco entran.
+  wait(server, 3600);
+  assert.ok((await online()).every((name: string) => ["MateAmargo", "Lunita22"].includes(name)));
+
+  // Sacar a alguien de la lista vacía, o apagarla, no pide confirmación.
+  assert.deepEqual(await refused(socketPath, "whitelist.remove", { name: "ElZorro" }), ["invalid_state", "ElZorro no está en la lista blanca."]);
+  await done(socketPath, "whitelist.add", { name: "ElZorro" });
+  server.join("ElZorro");
+  await done(socketPath, "whitelist.disable", {});
+  server.join("Cactus_7");
+});
+
+test("agregar a alguien que ya está, sacar a quien no está o repetir prender y apagar explica qué pasó, y no cambia nada", async (t) => {
+  const { socketPath } = await agentWith(t);
+  await done(socketPath, "whitelist.add", { name: "MateAmargo" });
+  await done(socketPath, "whitelist.add", { name: "Nuevo_22" });
+  const before = await consoleLines(socketPath);
+  // Las mayúsculas no cuentan: el mensaje dice el nombre como está en la lista.
+  for (const name of ["MateAmargo", "mateamargo", "MATEAMARGO"]) {
+    assert.deepEqual(await refused(socketPath, "whitelist.add", { name }), ["invalid_state", "MateAmargo ya está en la lista blanca."], name);
+  }
+  assert.deepEqual(await refused(socketPath, "whitelist.add", { name: "nuevo_22" }), ["invalid_state", "Nuevo_22 ya está en la lista blanca."]);
+  for (const name of ["Cactus_7", "Nadie"]) {
+    assert.deepEqual(await refused(socketPath, "whitelist.remove", { name }), ["invalid_state", `${name} no está en la lista blanca.`], name);
+  }
+  assert.deepEqual(await refused(socketPath, "whitelist.disable", {}), ["invalid_state", "La lista blanca ya está apagada."]);
+  assert.deepEqual(await consoleLines(socketPath), before);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: false, names: ["MateAmargo", "Nuevo_22"] });
+
+  await done(socketPath, "whitelist.enable", {});
+  const enabled = await consoleLines(socketPath);
+  for (const params of [{}, { confirmed: true }]) {
+    assert.deepEqual(await refused(socketPath, "whitelist.enable", params), ["invalid_state", "La lista blanca ya está prendida."]);
+  }
+  assert.deepEqual(await consoleLines(socketPath), enabled);
+
+  // Sacar con otras mayúsculas saca el que está.
+  assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.remove", { name: "mateamargo" })), [
+    "command: whitelist remove mateamargo",
+    "info: Removed MateAmargo from the whitelist",
+  ]);
+  // Ya prendida y vacía, sigue diciendo que ya está prendida.
+  await done(socketPath, "whitelist.remove", { name: "Nuevo_22" });
+  assert.deepEqual(await refused(socketPath, "whitelist.enable", {}), ["invalid_state", "La lista blanca ya está prendida."]);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: true, names: [] });
+});
+
+test("la lista blanca solo acepta nombres de jugador válidos: un selector como @a no es un nombre", async (t) => {
+  const { socketPath } = await agentWith(t);
+  await done(socketPath, "whitelist.add", { name: "MateAmargo" });
+  const before = await consoleLines(socketPath);
+  for (const action of ["whitelist.add", "whitelist.remove"]) {
+    for (const name of ["@a", "@p", "@e[type=player]", "Mate Amargo", " MateAmargo", "Mate;stop", "MateAmargo\nop MateAmargo", "../ops", "Ñandú", "", "x".repeat(17), 7, null, undefined]) {
+      assert.deepEqual(await refused(socketPath, action, { name }), ["invalid_params", `"name" no es un nombre de jugador válido.`], `${action} ${JSON.stringify(name)}`);
+    }
+  }
+  assert.deepEqual(await refused(socketPath, "whitelist.enable", { confirmed: "sí" }), ["invalid_params", `"confirmed" tiene que ser sí o no.`]);
+  assert.deepEqual(await refused(socketPath, "whitelist.disable", { name: "MateAmargo" }), ["invalid_params", "Hay un parámetro que esta acción no acepta."]);
+  assert.deepEqual(await consoleLines(socketPath), before);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: false, names: ["MateAmargo"] });
+  // El largo justo sirve.
+  await done(socketPath, "whitelist.add", { name: "x".repeat(16) });
+});
+
+test("con el server apagado la lista blanca se ve, pero no se cambia", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  await done(socketPath, "whitelist.add", { name: "MateAmargo" });
+  await kickEveryone(server);
+  await ask(socketPath, "server.stop");
+  wait(server, 3);
+  const before = await consoleLines(socketPath);
+  for (const [action, params] of [["whitelist.add", { name: "Lunita22" }], ["whitelist.remove", { name: "MateAmargo" }], ["whitelist.enable", {}]] as const) {
+    assert.deepEqual(await refused(socketPath, action, params), ["invalid_state", "El server está apagado."], action);
+  }
+  assert.deepEqual(await consoleLines(socketPath), before);
+  assert.deepEqual(await whitelistOf(socketPath), { enabled: false, names: ["MateAmargo"] });
 });
 
 /** Se suscribe a los avisos y los va juntando. */
@@ -834,6 +958,31 @@ test("avisa en vivo lo que pasa en el server", async (t) => {
   await until("status", (event) => event.status.state === "stopping");
   wait(server, 5);
   await until("status", (event) => event.status.state === "stopped");
+});
+
+test("avisa en vivo cada cambio de la lista blanca, con los botones o desde la consola", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const { until, events } = await subscribe(t, socketPath);
+  const changes = () => events.filter((event) => event.type === "whitelist").map(({ whitelist }) => whitelist);
+  await done(socketPath, "whitelist.add", { name: "MateAmargo" });
+  await ask(socketPath, "console.send", { command: "whitelist add Nuevo_22" });
+  await done(socketPath, "whitelist.enable", {});
+  await done(socketPath, "whitelist.remove", { name: "Nuevo_22" });
+  await ask(socketPath, "console.send", { command: "whitelist off" });
+  await until("whitelist", ({ whitelist }) => !whitelist.enabled && whitelist.names.length === 1);
+  assert.deepEqual(changes(), [
+    { enabled: false, names: ["MateAmargo"] },
+    { enabled: false, names: ["MateAmargo", "Nuevo_22"] },
+    { enabled: true, names: ["MateAmargo", "Nuevo_22"] },
+    { enabled: true, names: ["MateAmargo"] },
+    { enabled: false, names: ["MateAmargo"] },
+  ]);
+  // Lo que no cambia nada no se avisa: el aviso siguiente es el del próximo cambio.
+  await ask(socketPath, "console.send", { command: "whitelist add MateAmargo" });
+  await ask(socketPath, "whitelist.disable");
+  await done(socketPath, "whitelist.add", { name: "Lunita22" });
+  await until("whitelist", ({ whitelist }) => whitelist.names.includes("Lunita22"));
+  assert.deepEqual(changes().slice(5), [{ enabled: false, names: ["MateAmargo", "Lunita22"] }]);
 });
 
 test("da el historial de uso de cada período", async (t) => {

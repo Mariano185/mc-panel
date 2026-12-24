@@ -26,9 +26,18 @@ function invalid(message: string): never {
 export const flag: Check<boolean | undefined> = (value, name) =>
   value === undefined || typeof value === "boolean" ? value : invalid(`"${name}" tiene que ser sí o no.`);
 
+/** Lo más largo que puede ser un nombre de jugador en Minecraft. */
+export const PLAYER_NAME_MAX_LENGTH = 16;
+
+/** Si es un nombre de jugador de Minecraft: letras sin tilde, números y guiones bajos. Deja afuera los selectores como @a. */
+export const isPlayerName = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= PLAYER_NAME_MAX_LENGTH && /^[A-Za-z0-9_]+$/.test(value);
+
+/** Si dos nombres son el mismo: las mayúsculas no cuentan. Así se buscan los jugadores y la lista blanca. */
+export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** Un nombre de jugador de Minecraft. Deja afuera los selectores como @a. */
-export const playerName: Check<string> = (value, name) =>
-  typeof value === "string" && /^[A-Za-z0-9_]{1,16}$/.test(value) ? value : invalid(`"${name}" no es un nombre de jugador válido.`);
+export const playerName: Check<string> = (value, name) => (isPlayerName(value) ? value : invalid(`"${name}" no es un nombre de jugador válido.`));
 
 export const oneOf = <T extends string>(options: readonly T[]): Check<T> => (value, name) =>
   options.find((option) => option === value) ?? invalid(`"${name}" tiene que ser uno de: ${options.join(", ")}.`);
