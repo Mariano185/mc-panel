@@ -1,0 +1,8 @@
+[
+  { "reply": "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.0§r, §a20.0\n", "tps": 20 },
+  { "reply": "§6TPS from last 1m, 5m, 15m: §e17.34§r, §a19.8§r, §a20.0\n", "tps": 17.34 },
+  { "reply": "§6TPS from last 1m, 5m, 15m: §c8.05§r, §e16.9§r, §a19.12\n", "tps": 8.05 },
+  { "reply": "§6TPS from last 1m, 5m, 15m: §a*20.0§r, §a*20.0§r, §a20.0\n", "tps": 20 },
+  { "reply": "Unknown or incomplete command, see below for error\ntps<--[HERE]", "tps": null },
+  { "reply": "", "tps": null }
+]
