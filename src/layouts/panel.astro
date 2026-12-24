@@ -8,7 +8,10 @@ interface Props {
 }
 
 /** Solo las pantallas que existen. */
-const SECTIONS = [{ href: "/", label: "Inicio" }];
+const SECTIONS = [
+  { href: "/", label: "Inicio" },
+  { href: "/consola", label: "Consola" },
+];
 
 const status = await askAgent("server.status", {}).catch(() => null);
 const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors hover:bg-muted motion-reduce:transition-none";

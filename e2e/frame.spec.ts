@@ -29,7 +29,7 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
 
-  for (const name of ["Inicio", "Salir"]) {
+  for (const name of ["Inicio", "Consola", "Salir"]) {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name, visible: true });
   }
@@ -39,10 +39,13 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
 
 test("el menú solo tiene pantallas que existen y marca la actual", async ({ page, logIn }) => {
   await logIn();
-  await page.goto("/");
   const links = page.getByRole("navigation", { name: "Secciones" }).getByRole("link");
-  await expect(links).toHaveText(["Inicio"]);
-  await expect(links).toHaveAttribute("aria-current", "page");
+  for (const [path, current] of [["/", "Inicio"], ["/consola", "Consola"]] as const) {
+    await page.goto(path);
+    await expect(links).toHaveText(["Inicio", "Consola"]);
+    await expect(page.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
+    await expect(links.and(page.locator("[aria-current]"))).toHaveCount(1);
+  }
 });
 
 test("avisa que es el modo demo", async ({ page, logIn }) => {
@@ -88,5 +91,9 @@ for (const width of [360, 768, 1360]) {
     const main = (await page.getByRole("main").boundingBox())!;
     if (width === 360) expect(main.y).toBeGreaterThanOrEqual(menu.y + menu.height);
     else expect(main.x).toBeGreaterThanOrEqual(menu.x + menu.width);
+
+    await page.goto("/consola");
+    await expect(page.getByRole("region", { name: "Líneas del registro" }).getByRole("listitem").first()).toBeVisible();
+    expect(await overflow()).toBe(0);
   });
 }

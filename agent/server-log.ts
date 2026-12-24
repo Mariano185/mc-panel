@@ -44,9 +44,10 @@ const IPV6_SHORT = `(?<![0-9a-f:])(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*
 const IPV6_WITH_IPV4 = `(?<![0-9a-f:])(?:${HEX}(?::${HEX})*)?::(?:${HEX}:)*${IPV4}`;
 const IPV6 = `${IPV6_WITH_IPV4}|${IPV6_FULL}|${IPV6_SHORT}`;
 const ADDRESS = new RegExp(String.raw`/?(?:\[(?:${IPV6})\]|${IPV6_WITH_IPV4}|${IPV4}|${IPV6_FULL}|${IPV6_SHORT})(?::\d{1,5}(?!\d))?`, "gi");
-const HIDDEN_ADDRESS = "(IP oculta)";
+/** Lo que queda en lugar de una IP. */
+export const HIDDEN_ADDRESS = "(IP oculta)";
 /** Al entrar, Paper muestra la IP pegada al nombre: `Fulano[/203.0.113.7:50312] logged in`. Ahí se saca entera. */
-const LOGIN_ADDRESS = new RegExp(String.raw`^(${NAME})\[\(IP oculta\)\]( logged in )`);
+const LOGIN_ADDRESS = new RegExp(String.raw`^(${NAME})\[${RegExp.escape(HIDDEN_ADDRESS)}\]( logged in )`);
 
 /** Quién escribió una línea: el hilo y el nivel. */
 interface Source {
