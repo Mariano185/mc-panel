@@ -19,6 +19,9 @@
   --input: #5a6054;
   --ring: #ffd95e;
   --chart: #4a9fd4;
+  /* Los enlaces sobre fondo oscuro, y la marca de un jugador baneado. */
+  --link-light: #9fd0ea;
+  --banned: #ff8a75;
   /* La consola: un fondo más oscuro, y un color por cada tipo de línea. */
   --log: #141613;
   --log-faint: #969a8d;
@@ -51,6 +54,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart: var(--chart);
+  --color-link-light: var(--link-light);
+  --color-banned: var(--banned);
   --color-log: var(--log);
   --color-log-faint: var(--log-faint);
   --color-line-chat: var(--line-chat);

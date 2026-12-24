@@ -1,0 +1,92 @@
+/* El detalle de un jugador: su muñequito grande en un pedazo de paisaje. Como en el Inicio, solo se animan `transform` y `opacity`. */
+
+.player-scene {
+  position: relative;
+  height: 230px;
+  overflow: hidden;
+  background-image: linear-gradient(#9fd0ea, #b9deef);
+}
+.player-scene svg,
+.player-scene .figure-place,
+.player-scene .snores {
+  position: absolute;
+  left: 50%;
+}
+
+.scene-ground {
+  bottom: 0;
+  margin-left: -600px;
+}
+.scene-cloud {
+  top: 34px;
+  margin-left: -180px;
+  animation: scene-cloud 80s linear infinite;
+  animation-delay: -30s;
+}
+
+.figure-place {
+  bottom: 60px;
+  translate: -50% 0;
+}
+.figure-place svg {
+  position: static;
+}
+
+/* Saluda con la mano en alto y cada tanto la mueve. Quieto, queda con la mano en alto. */
+.player-scene .waving {
+  transform: rotate(-155deg);
+  animation: greet 5s ease-in-out infinite;
+}
+
+.snores {
+  bottom: 176px;
+  margin-left: 28px;
+  color: #13212b;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.snore {
+  position: absolute;
+  animation: snore 2.4s linear infinite;
+}
+.snore + .snore {
+  top: -18px;
+  left: 16px;
+  animation-delay: -1.2s;
+}
+
+.bars {
+  bottom: 56px;
+  margin-left: -56px;
+  animation: bars 0.5s cubic-bezier(0.5, 0, 0.8, 0.6);
+}
+
+@keyframes scene-cloud {
+  from { transform: translateX(-420px); }
+  to { transform: translateX(560px); }
+}
+@keyframes greet {
+  0%, 30%, 100% { transform: rotate(-155deg); }
+  5%, 15%, 25% { transform: rotate(-125deg); }
+  10%, 20% { transform: rotate(-165deg); }
+}
+@keyframes snore {
+  from { transform: translate(0, 8px); opacity: 1; }
+  to { transform: translate(12px, -24px); opacity: 0; }
+}
+@keyframes bars {
+  from { transform: translateY(-260px); }
+}
+
+/* La pestaña está en segundo plano: ver `document.astro`. */
+:root[data-hidden] .player-scene * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-scene * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
