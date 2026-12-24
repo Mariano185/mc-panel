@@ -846,7 +846,7 @@ test("agregar a alguien que ya está, sacar a quien no está o repetir prender y
   await done(socketPath, "whitelist.add", { name: "MateAmargo" });
   await done(socketPath, "whitelist.add", { name: "Nuevo_22" });
   const before = await consoleLines(socketPath);
-  // Como en Minecraft, las mayúsculas no cuentan: el mensaje dice el nombre como está en la lista.
+  // Las mayúsculas no cuentan: el mensaje dice el nombre como está en la lista.
   for (const name of ["MateAmargo", "mateamargo", "MATEAMARGO"]) {
     assert.deepEqual(await refused(socketPath, "whitelist.add", { name }), ["invalid_state", "MateAmargo ya está en la lista blanca."], name);
   }
