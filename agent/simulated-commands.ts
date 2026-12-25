@@ -68,7 +68,7 @@ const ANSWERS: Record<string, Answer> = {
     reply(`There are ${players.length} of a max of ${maxPlayers} players online: ${players.map(({ name }) => name).join(", ")}`);
   },
   tps: async (_, { server, reply }) => {
-    const [{ now }, samples] = await Promise.all([server.status(), server.metricsHistory("1h")]);
+    const [{ now }, samples] = await Promise.all([server.status(), server.recentMetrics()]);
     const average = (minutes: number) => {
       const recent = samples.filter(({ at, tps }) => at > now - minutes * MINUTE && tps !== null).map(({ tps }) => tps!);
       return recent.length === 0 ? 20 : recent.reduce((sum, tps) => sum + tps, 0) / recent.length;

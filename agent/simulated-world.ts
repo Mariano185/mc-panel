@@ -1,5 +1,5 @@
-import type { ActivityItem, ConsoleLine, MetricsRange, MetricsSample, Player } from "./minecraft-server.ts";
-import { RANGE_LENGTH, RANGE_STEP } from "./ranges.ts";
+import type { ActivityItem, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
+import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
 import { HIDDEN_ADDRESS } from "./server-log.ts";
 
 const SECOND = 1000;
@@ -35,35 +35,61 @@ export function inventedActivity(startedAt: number, players: Player[]): Activity
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
 }
 
-export function inventedHistory(range: MetricsRange, now: number, seed: number): MetricsSample[] {
-  const samples: MetricsSample[] = [];
-  const span = RANGE_STEP[range];
-  for (let at = now - RANGE_LENGTH[range]; at <= now; at += span) samples.push({ ...pastSample(at, seed), span });
-  return samples;
+/** Los ratos en que el server simulado estuvo apagado, del más viejo al más nuevo, para que el historial tenga huecos. */
+function timesOff(startedAt: number) {
+  const firstOff = startedAt - 12 * DAY;
+  return [
+    { from: firstOff, to: firstOff + 14 * HOUR },
+    // El último termina cuando se prendió por última vez.
+    { from: startedAt - 2 * HOUR - 10 * MINUTE, to: startedAt },
+  ];
+}
+
+/** Una muestra por minuto desde `from` hasta antes de `to`, como las que guarda el agente de un server de verdad. */
+export function inventedMinutes({ from, to, startedAt, seed }: { from: number; to: number; startedAt: number; seed: number }): MetricsSample[] {
+  const off = timesOff(startedAt);
+  const minutes: MetricsSample[] = [];
+  for (let at = Math.ceil(from / MINUTE) * MINUTE; at < to; at += MINUTE) {
+    if (!off.some((time) => at >= time.from && at < time.to)) minutes.push(pastMinute(at, seed));
+  }
+  return minutes;
 }
 
 /** La última hora, con los jugadores que de verdad estaban en cada momento. */
 export function inventedLastHour(now: number, seed: number, players: Player[]): MetricsSample[] {
   const playersAt = (at: number) => players.filter(({ status, since }) => status === "online" && since <= at).length;
-  return inventedHistory("1h", now, seed).map(({ at }) => inventedSample(at, playersAt(at), seededRandom(seed + at)));
+  const samples: MetricsSample[] = [];
+  for (let at = now - RECENT_MS; at <= now; at += KEEP_EVERY_MS) samples.push(inventedSample(at, playersAt(at), seededRandom(seed + at)));
+  return samples;
 }
 
-/** Depende solo del momento, así un mismo punto no cambia entre una consulta y otra. */
-function pastSample(at: number, seed: number): MetricsSample {
-  const random = seededRandom(seed + Math.floor(at / MINUTE));
+/** Depende solo del momento, así un mismo punto no cambia entre una consulta y otra. Se juega más a la noche. */
+function pastMinute(at: number, seed: number): MetricsSample {
   const hour = new Date(at).getHours();
   const hoursFromPeak = Math.min(Math.abs(hour - 21), 24 - Math.abs(hour - 21));
-  const players = Math.round(Math.exp(-(hoursFromPeak ** 2) / 14) * 4 * random());
-  return inventedSample(at, players, random);
+  // La gente cambia cada media hora, no a cada minuto.
+  const crowd = seededRandom(seed + Math.floor(at / (30 * MINUTE)))();
+  const players = Math.round(Math.exp(-(hoursFromPeak ** 2) / 14) * 5 * crowd);
+  return inventedSample(at, players, seededRandom(seed + at / MINUTE), pastLag(at, seed));
 }
 
-export function inventedSample(at: number, players: number, random: () => number): MetricsSample {
-  const slow = random() < 0.01 ? 2.5 : 0;
+/** Cuántos TPS perdía el server en ese minuto. Algunas horas tienen un mal rato, de pocos minutos. */
+function pastLag(at: number, seed: number): number {
+  const random = seededRandom(seed + 7919 * Math.floor(at / HOUR));
+  if (random() > 0.03) return 0;
+  const start = random() * 45;
+  const length = 3 + random() * 10;
+  const minute = (at % HOUR) / MINUTE;
+  return minute >= start && minute < start + length ? 2 + random() * 6 : 0;
+}
+
+/** `lag` es cuántos TPS está perdiendo. */
+export function inventedSample(at: number, players: number, random: () => number, lag = random() < 0.01 ? 2.5 : 0): MetricsSample {
   return {
     at,
-    tps: Math.round((20 - slow - random() * 0.1 * (players + 1)) * 10) / 10,
+    tps: Math.round((20 - lag - random() * 0.1 * (players + 1)) * 10) / 10,
     memoryMb: Math.round(2000 + players * 180 + random() * 350),
-    cpuPercent: Math.round(8 + players * 5 + random() * 8 + slow * 8),
+    cpuPercent: Math.min(100, Math.round(8 + players * 5 + random() * 8 + lag * 8)),
     players,
   };
 }

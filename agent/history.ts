@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
-import type { ActivityItem, ActivityKind, MetricsRange, MetricsSample } from "./minecraft-server.ts";
-import { RANGE_LENGTH, RANGE_STEP } from "./ranges.ts";
+import type { ActivityItem, ActivityKind, MetricsSample } from "./minecraft-server.ts";
+import { RANGE_LENGTH } from "./ranges.ts";
 
 const MINUTE = 60_000;
 /** Lo que se guarda: 30 días de muestras por minuto son unas 43.000 filas, pocos megas. */
@@ -69,22 +69,20 @@ export class History {
     this.#write(() => this.#db.prepare("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)").run(id, at, kind, player ?? null));
   }
 
-  /**
-   * Las muestras de un período, de la más vieja a la más nueva. Cada punto resume un tramo y conserva los peores
-   * valores: el TPS más bajo y lo más alto de lo demás. Donde no hubo muestras queda un hueco.
-   */
-  samples(range: MetricsRange): MetricsSample[] {
-    const step = range === "1h" ? MINUTE : RANGE_STEP[range];
-    // Node pasa los números como decimales: el paso se convierte a entero para que los tramos se agrupen.
-    const rows = this.#read(() =>
-      this.#db
-        .prepare(`
-          SELECT at - at % CAST(:step AS INTEGER) AS at, MIN(tps) AS tps, MAX(memory_mb) AS memoryMb, MAX(cpu_percent) AS cpuPercent, MAX(players) AS players
-          FROM samples WHERE at >= :from GROUP BY 1 ORDER BY 1
-        `)
-        .all({ step, from: this.#now() - RANGE_LENGTH[range] }),
-    ) as unknown as Omit<MetricsSample, "span">[];
-    return rows.map((row) => ({ ...row, span: step }));
+  /** Los minutos guardados desde un momento, del más viejo al más nuevo. Donde no hubo muestras no hay nada. */
+  minutes(from: number): MetricsSample[] {
+    const rows = this.#read(() => {
+      const query = this.#db.prepare("SELECT at, tps, memory_mb, cpu_percent, players FROM samples WHERE at >= ? ORDER BY at");
+      // En 30 días son 43.000 filas: como listas se leen en la mitad del tiempo que como objetos.
+      query.setReturnArrays(true);
+      return query.all(from);
+    }) as unknown as [number, number | null, number, number, number][];
+    return rows.map(([at, tps, memoryMb, cpuPercent, players]) => ({ at, tps, memoryMb, cpuPercent, players, span: MINUTE }));
+  }
+
+  /** El primer minuto guardado, o null si no hay ninguno. */
+  since(): number | null {
+    return this.#read(() => this.#db.prepare("SELECT MIN(at) AS at FROM samples").get() as { at: number | null }).at;
   }
 
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */

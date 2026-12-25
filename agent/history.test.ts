@@ -8,7 +8,7 @@ import { ask, serve } from "../test/agent.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import type { GameStatus } from "./game-status.ts";
 import { History } from "./history.ts";
-import type { MetricsRange } from "./minecraft-server.ts";
+import type { HistoryRange, MetricsSample, UsageHistory } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 import type { Usage } from "./usage.ts";
 
@@ -77,7 +77,9 @@ async function watchHistory(t: TestContext, path: string, start = T0, initially:
       history?.close();
     },
     socketPath,
-    samples: async (range: MetricsRange = "1h") => (await ask(socketPath, "metrics.history", { range })).data as { at: number; tps: number | null; memoryMb: number; cpuPercent: number; players: number; span?: number }[],
+    /** Las muestras de la última hora. */
+    samples: async () => (await ask(socketPath, "metrics.recent")).data as MetricsSample[],
+    history: async (range: HistoryRange) => (await ask(socketPath, "metrics.history", { range })).data as UsageHistory,
     activity: async () => (await ask(socketPath, "activity.list")).data.map(({ kind, at }: { kind: string; at: number }) => [kind, at - T0]) as [string, number][],
   };
 }
@@ -110,9 +112,8 @@ test("cada minuto se guarda con sus peores valores, y apagado queda un hueco", a
   await watched.run(10 * MIN, { service: systemctlShow("apagado"), game: null });
   await watched.run(3 * MIN, { service: service(T0 + 12 * MIN), game: GAME });
   watched.close();
-  const stored = History.open(path, () => T0 + 20 * MIN);
-  t.after(() => stored.close());
-  const minutes = stored.samples("1h");
+  const later = await watchHistory(t, path, T0 + 20 * MIN);
+  const minutes = await later.samples();
   // Apagado desde el minuto 2 hasta el 12: ahí no hay nada guardado, ni siquiera ceros.
   assert.deepEqual(minutes.map(({ at }) => (at - T0) / MIN), [0, 1, 2, 12, 13, 14, 15]);
   assert.equal(minutes[1]!.cpuPercent, 95);
@@ -128,8 +129,8 @@ test("un reinicio del agente a mitad de minuto no pierde lo medido ni pisa los p
   const second = await watchHistory(t, path, T0 + MIN + 40 * S);
   await second.run(MIN, { cpu: 10 });
   // En la última hora, lo medido desde que volvió tapa ese minuto: el resumen de 24 horas muestra lo guardado.
-  const [point] = await second.samples("24h");
-  assert.deepEqual([point!.at, point!.cpuPercent], [T0, 95]);
+  const { points } = await second.history("24h");
+  assert.deepEqual([points[0]!.at, points[0]!.cpuPercent], [T0, 95]);
 });
 
 test("si el agente se reinicia con el server prendido, no anota otro arranque", async (t) => {
@@ -156,46 +157,164 @@ test("si el juego deja de contestar, se sigue guardando lo que gasta, sin TPS", 
   assert.deepEqual([last.at, last.cpuPercent, last.tps], [watched.world.now, 100, null]);
 });
 
-/** Una base con muestras inventadas, una por minuto, escritas como las escribe el agente. */
-function fill(path: string, from: number, minutes: number, sample: (at: number) => { tps?: number | null; cpuPercent?: number } = () => ({})) {
+type Minute = Partial<Omit<MetricsSample, "at">>;
+const COMMON = { tps: 20, memoryMb: 2048, cpuPercent: 10, players: 1 };
+
+/** Una base con un minuto inventado atrás del otro, escritos como los escribe el agente. Donde `sample` da null no se guarda nada. */
+function fill(path: string, from: number, minutes: number, sample: (minute: number) => Minute | null = () => ({})) {
   let now = from;
   const history = History.open(path, () => now);
-  for (let i = 0; i < minutes; i++, now += MIN) history.addMinute({ at: now, tps: 20, memoryMb: 2048, cpuPercent: 10, players: 1, ...sample(now) });
-  return { history, now: () => now };
+  for (let i = 0; i < minutes; i++, now += MIN) {
+    const changes = sample(i);
+    if (changes) history.addMinute({ at: now, ...COMMON, ...changes });
+  }
+  history.close();
+  return now;
 }
 
-test("al resumir para un período largo se conservan el TPS más bajo y el procesador más alto", async (t) => {
+/** El historial de un período, pedido por el socket a un agente que mira un server de verdad. `now` es la hora de ese agente. */
+async function historyOf(t: TestContext, path: string, now: number, range: HistoryRange) {
+  const watched = await watchHistory(t, path, now);
+  return watched.history(range);
+}
+
+/** De cuándo a cuándo va cada punto, en minutos desde T0. */
+const spans = ({ points }: UsageHistory) => points.map(({ at, span }) => [(at - T0) / MIN, (at + span - T0) / MIN]);
+
+test("cada punto resume un tramo y conserva el TPS más bajo y lo más alto de lo demás", async (t) => {
   const path = dataDir(t);
-  const { history } = fill(path, T0, 4 * 60, (at) => (at === T0 + 90 * MIN ? { tps: 12.5, cpuPercent: 80 } : at === T0 + 91 * MIN ? { tps: null } : {}));
-  t.after(() => history.close());
-  const [point] = history.samples("30d");
-  assert.deepEqual(point, { at: T0, tps: 12.5, memoryMb: 2048, cpuPercent: 80, players: 1, span: 4 * HOUR });
-  assert.deepEqual(history.samples("24h").map(({ span }) => span), Array(48).fill(5 * MIN));
+  const now = fill(path, T0, 8 * 60, (minute) => (minute === 90 ? { tps: 12.5, cpuPercent: 80 } : minute === 100 ? { memoryMb: 3000, players: 4 } : {}));
+  const month = await historyOf(t, path, now, "30d");
+  assert.deepEqual(month.points, [
+    { at: T0, tps: 12.5, memoryMb: 3000, cpuPercent: 80, players: 4, span: 4 * HOUR },
+    { at: T0 + 4 * HOUR, ...COMMON, span: 4 * HOUR },
+  ]);
+  assert.deepEqual([month.range, month.from, month.to, month.since], ["30d", now - 30 * DAY, now, T0]);
+  assert.deepEqual((await historyOf(t, path, now, "7d")).points.map(({ span }) => span), Array(8).fill(HOUR));
+  assert.deepEqual((await historyOf(t, path, now, "24h")).points.map(({ span }) => span), Array(96).fill(5 * MIN));
+});
+
+test("al resumir, un hueco no se tapa aunque sea de un minuto y quede adentro de un tramo", async (t) => {
+  const path = dataDir(t);
+  // Apagado de los minutos 30 a 49, y un minuto solo que falta.
+  const now = fill(path, T0, 6 * 60, (minute) => ((minute >= 30 && minute < 50) || minute === 300 ? null : {}));
+  assert.deepEqual(spans(await historyOf(t, path, now, "30d")), [[0, 30], [50, 240], [240, 300], [301, 360]]);
+  const day = spans(await historyOf(t, path, now, "24h"));
+  assert.deepEqual(day.slice(5, 8), [[25, 30], [50, 55], [55, 60]]);
+  assert.deepEqual(day.slice(-13, -11), [[295, 300], [301, 305]]);
+});
+
+test("al resumir, un rato sin TPS tampoco se tapa, y lo demás se sigue viendo", async (t) => {
+  const path = dataDir(t);
+  const now = fill(path, T0, 60, (minute) => (minute >= 10 && minute < 20 ? { tps: null, cpuPercent: 90 } : {}));
+  const week = await historyOf(t, path, now, "7d");
+  assert.deepEqual(spans(week), [[0, 10], [10, 20], [20, 60]]);
+  assert.deepEqual(week.points.map(({ tps, cpuPercent }) => [tps, cpuPercent]), [[20, 10], [null, 90], [20, 10]]);
+});
+
+test("una muestra suelta queda como un punto de un minuto", async (t) => {
+  const path = dataDir(t);
+  const now = fill(path, T0, 60, (minute) => (minute === 7 ? { players: 3 } : null));
+  for (const range of ["24h", "7d", "30d"] as const) assert.deepEqual(spans(await historyOf(t, path, now, range)), [[7, 8]], range);
+});
+
+test("el promedio cuenta cada minuto medido y no los huecos, y el peor momento es el minuto exacto", async (t) => {
+  const path = dataDir(t);
+  const minutes: Record<number, Minute | null> = {
+    0: { tps: 20, memoryMb: 1000, cpuPercent: 10, players: 0 },
+    1: { tps: 14, memoryMb: 3000, cpuPercent: 40, players: 2 },
+    // Los 20 minutos que siguen estuvo apagado. Después volvió, sin TPS.
+    22: { tps: null, memoryMb: 2000, cpuPercent: 70, players: 1 },
+    23: { tps: 17, memoryMb: 2000, cpuPercent: 0, players: 2 },
+  };
+  const now = fill(path, T0, 24, (minute) => minutes[minute] ?? null);
+  for (const range of ["24h", "7d", "30d"] as const) {
+    assert.deepEqual((await historyOf(t, path, now, range)).summary, {
+      tps: { average: 17, worst: { value: 14, at: T0 + MIN } },
+      memoryMb: { average: 2000, worst: { value: 3000, at: T0 + MIN } },
+      cpuPercent: { average: 30, worst: { value: 70, at: T0 + 22 * MIN } },
+      // Si se repite, la última vez.
+      players: { average: 1.25, worst: { value: 2, at: T0 + 23 * MIN } },
+    }, range);
+  }
+});
+
+test("lo que nunca se midió no tiene promedio ni peor momento", async (t) => {
+  const path = dataDir(t);
+  assert.deepEqual(await historyOf(t, path, T0, "24h"), {
+    range: "24h", from: T0 - DAY, to: T0, since: null, points: [], summary: { tps: null, memoryMb: null, cpuPercent: null, players: null },
+  });
+  const now = fill(path, T0, 10, () => ({ tps: null }));
+  const { summary } = await historyOf(t, path, now, "24h");
+  assert.equal(summary.tps, null);
+  assert.equal(summary.players!.average, 1);
+});
+
+test("lo de antes del período no se cuenta, pero sí se sabe desde cuándo hay historial", async (t) => {
+  const path = dataDir(t);
+  fill(path, T0, 60, () => ({ tps: 5 }));
+  const now = fill(path, T0 + 3 * DAY, 60);
+  const day = await historyOf(t, path, now, "24h");
+  assert.deepEqual([day.since, day.points[0]!.at, day.summary.tps!.worst.value], [T0, T0 + 3 * DAY, 20]);
+  assert.equal((await historyOf(t, path, now, "7d")).summary.tps!.worst.value, 5);
+});
+
+test("sin una base donde guardarlo no inventa un historial: dice que no se puede", async (t) => {
+  const path = dataDir(t);
+  writeFileSync(path, "esto no es una base de datos ".repeat(200));
+  const watched = await watchHistory(t, path);
+  await watched.run(2 * MIN);
+  const { ok, error } = await ask(watched.socketPath, "metrics.history", { range: "24h" });
+  assert.deepEqual([ok, error.code], [false, "invalid_state"]);
+  assert.match(error.message, /historial/);
 });
 
 test("lo que tiene más de 30 días se borra, y el archivo deja de crecer", async (t) => {
   const path = dataDir(t);
-  const { history, now } = fill(path, T0, 31 * 24 * 60);
+  const middle = fill(path, T0, 31 * 24 * 60);
   const full = statSync(path).size;
-  history.close();
-  const more = fill(path, now(), 29 * 24 * 60);
-  t.after(() => more.history.close());
+  const now = fill(path, middle, 29 * 24 * 60);
   assert.ok(statSync(path).size <= full, `${statSync(path).size} > ${full}`);
-  const kept = more.history.samples("30d");
-  assert.ok(kept[0]!.at >= more.now() - 30 * DAY - 4 * HOUR);
+  const { since } = await historyOf(t, path, now, "30d");
+  assert.ok(since! >= now - 30 * DAY - 2 * MIN);
 });
 
-test("pedir 30 días tarda menos de 100 ms", async (t) => {
+test("si se corta a cada rato, los puntos no se multiplican, y el que resume cortes lo dice", async (t) => {
   const path = dataDir(t);
-  const { history, now } = fill(path, T0, 30 * 24 * 60);
-  history.close();
-  const watched = await watchHistory(t, path, now());
-  for (const range of ["30d", "7d", "24h", "1h"] as const) {
-    const started = performance.now();
-    const samples = await watched.samples(range);
-    const took = performance.now() - started;
-    t.diagnostic(`${range}: ${samples.length} puntos en ${took.toFixed(1)} ms`);
-    assert.ok(took < 100, `${range} tardó ${took} ms`);
+  // Un día entero en que se cae cada tres minutos, y un día en que el TPS va y viene.
+  const now = fill(path, T0, 3 * 24 * 60, (minute) => {
+    if (minute < 24 * 60) return minute % 3 === 2 ? null : minute === 700 ? { tps: 3 } : {};
+    return minute < 2 * 24 * 60 && minute % 2 === 0 ? { tps: null } : {};
+  });
+  const { points, summary } = await historyOf(t, path, now, "30d");
+  const inStep = (step: number) => points.filter(({ at }) => at >= T0 + step * 4 * HOUR && at < T0 + (step + 1) * 4 * HOUR);
+  for (let step = 0; step < 12; step++) {
+    const pieces = inStep(step);
+    assert.equal(pieces.length, 12);
+    assert.deepEqual(pieces.map(({ interrupted }) => interrupted), [...Array(11).fill(undefined), true]);
+    // Entre todos llegan hasta el final del tramo.
+    const { at, span } = pieces.at(-1)!;
+    assert.ok(T0 + (step + 1) * 4 * HOUR - (at + span) <= MIN);
+  }
+  assert.ok(points.slice(-6).every(({ span, interrupted }) => span === 4 * HOUR && !interrupted));
+  // El peor momento está, y es el mismo.
+  assert.equal(Math.min(...points.map(({ tps }) => tps ?? 20)), 3);
+  assert.equal(summary.tps!.worst.at, T0 + 700 * MIN);
+});
+
+test("pedir 30 días tarda menos de 100 ms, aunque se haya cortado a cada rato", async (t) => {
+  const steady = dataDir(t);
+  const watched = await watchHistory(t, steady, fill(steady, T0, 30 * 24 * 60));
+  const broken = dataDir(t);
+  const cut = await watchHistory(t, broken, fill(broken, T0, 30 * 24 * 60, (minute) => (minute % 3 === 0 ? null : {})));
+  for (const [name, agent] of [["seguido", watched], ["cortado", cut]] as const) {
+    for (const range of ["30d", "7d", "24h"] as const) {
+      const started = performance.now();
+      const { points } = await agent.history(range);
+      const took = performance.now() - started;
+      t.diagnostic(`${name}, ${range}: ${points.length} puntos en ${took.toFixed(1)} ms`);
+      assert.ok(took < 100, `${range} tardó ${took} ms`);
+    }
   }
 });
 
@@ -215,9 +334,8 @@ test("un corte de golpe mientras escribe no daña la base", async (t) => {
     child.kill("SIGKILL");
     assert.equal(await exited, null, "terminó antes del corte");
   }
-  const history = History.open(path, () => T0 + 30 * DAY);
-  t.after(() => history.close());
-  assert.ok(history.samples("30d").length > 0);
+  const { since } = await historyOf(t, path, T0 + 30 * DAY, "30d");
+  assert.ok(since !== null);
 });
 
 test("si la base está dañada, el agente sigue andando sin historial y lo avisa", async (t) => {

@@ -17,8 +17,11 @@ export interface ReadableServer {
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */
   activity(): Promise<ActivityItem[]>;
 
-  /** Muestras de uso, de la más vieja a la más nueva. */
-  metricsHistory(range: MetricsRange): Promise<MetricsSample[]>;
+  /** Las muestras de uso de la última hora, de la más vieja a la más nueva. */
+  recentMetrics(): Promise<MetricsSample[]>;
+
+  /** El historial de uso de un período. Falla si no se puede leer. */
+  metricsHistory(range: HistoryRange): Promise<UsageHistory>;
 
   /** Avisa lo que va pasando. Devuelve la función para dejar de escuchar. */
   subscribe(listener: (event: ServerEvent) => void): () => void;
@@ -157,9 +160,6 @@ export interface Whitelist {
   names: string[];
 }
 
-export const METRICS_RANGES = ["1h", "24h", "7d", "30d"] as const;
-export type MetricsRange = (typeof METRICS_RANGES)[number];
-
 export interface MetricsSample {
   at: number;
   /** Velocidad del juego: 20 es lo normal. null si no se pudo medir. */
@@ -169,6 +169,42 @@ export interface MetricsSample {
   players: number;
   /** Si la muestra resume un tramo, cuánto dura, en milisegundos. Tiene los peores valores del tramo. */
   span?: number;
+}
+
+/** Los períodos del historial de uso. */
+export const HISTORY_RANGES = ["24h", "7d", "30d"] as const;
+export type HistoryRange = (typeof HISTORY_RANGES)[number];
+
+/** Lo que se mide en cada muestra. */
+export const MEASURES = ["tps", "memoryMb", "cpuPercent", "players"] as const;
+export type Measure = (typeof MEASURES)[number];
+
+export interface UsageHistory {
+  range: HistoryRange;
+  from: number;
+  /** El período termina ahora, según el reloj del agente. */
+  to: number;
+  /** Desde cuándo hay historial, aunque sea de antes del período. null si todavía no hay nada guardado. */
+  since: number | null;
+  /**
+   * De lo más viejo a lo más nuevo. Cada uno resume un tramo: empieza en `at` y dura `span`. Si no termina justo donde
+   * empieza el que sigue, en el medio no hay datos.
+   */
+  points: UsagePoint[];
+  /** null si en el período no se midió nunca. */
+  summary: Record<Measure, MeasureSummary | null>;
+}
+
+export interface UsagePoint extends Required<MetricsSample> {
+  /** Si adentro hubo cortes, de los datos o del TPS. Solo pasa cuando son demasiados para separarlos: lo común es que cada corte separe dos puntos. */
+  interrupted?: true;
+}
+
+export interface MeasureSummary {
+  /** De los minutos medidos: los huecos no cuentan. */
+  average: number;
+  /** El TPS más bajo, o lo más alto de lo demás, y en qué minuto fue. Si se repite, la última vez. */
+  worst: { value: number; at: number };
 }
 
 export type ServerEvent =

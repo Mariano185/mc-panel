@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { test, type TestContext } from "node:test";
 import { ActionError } from "../agent/action-error.ts";
-import type { MetricsRange, ServerEvent } from "../agent/minecraft-server.ts";
+import type { ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
@@ -211,9 +211,9 @@ test("tampoco quedan conexiones si el navegador se va antes de la respuesta", as
 test("si falla una parte de la foto, la vuelve a pedir", async (t) => {
   let failures = 1;
   class FlakyServer extends SimulatedServer {
-    override async metricsHistory(range: MetricsRange) {
+    override async recentMetrics() {
       if (failures-- > 0) throw new ActionError("internal", "Se rompió a propósito.");
-      return super.metricsHistory(range);
+      return super.recentMetrics();
     }
   }
   const { url } = await panelWith(t, new FlakyServer({ seed: 1 }));

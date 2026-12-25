@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { actions } from "./actions.ts";
 import { startAgent } from "./agent.ts";
-import type { ConsoleLine } from "./minecraft-server.ts";
+import type { ConsoleLine, MetricsSample, UsageHistory } from "./minecraft-server.ts";
 import { ask, raw, serve, statusOf } from "../test/agent.ts";
 import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
@@ -34,7 +34,7 @@ test("rechaza lo que no está en la lista cerrada", async (t) => {
 });
 
 /** Las que solo miran. Una acción nueva que no esté acá tiene que declarar que cambia algo. */
-const READS = ["server.status", "console.history", "players.list", "whitelist.get", "activity.list", "metrics.history"];
+const READS = ["server.status", "console.history", "players.list", "whitelist.get", "activity.list", "metrics.recent", "metrics.history"];
 
 test("cada acción declara si mira o cambia", () => {
   for (const [name, { changes }] of Object.entries(actions)) assert.equal(changes, !READS.includes(name), name);
@@ -54,7 +54,7 @@ test("en solo lectura, todo lo que cambia algo contesta lo mismo y no hace nada"
   assert.equal(await picture(), before);
 
   assert.equal((await statusOf(socketPath)).readOnly, true);
-  for (const action of READS) assert.equal((await ask(socketPath, action, action === "metrics.history" ? { range: "1h" } : {})).ok, true, action);
+  for (const action of READS) assert.equal((await ask(socketPath, action, action === "metrics.history" ? { range: "24h" } : {})).ok, true, action);
 });
 
 test("rechaza pedidos mal formados sin caerse", async (t) => {
@@ -985,25 +985,82 @@ test("avisa en vivo cada cambio de la lista blanca, con los botones o desde la c
   assert.deepEqual(changes().slice(5), [{ enabled: false, names: ["MateAmargo", "Lunita22"] }]);
 });
 
-test("da el historial de uso de cada período", async (t) => {
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+function assertPossible(sample: MetricsSample) {
+  assert.ok(sample.tps! >= 0 && sample.tps! <= 20);
+  assert.ok(sample.memoryMb > 0 && sample.memoryMb <= 4096);
+  assert.ok(sample.cpuPercent >= 0 && sample.cpuPercent <= 100);
+  assert.ok(Number.isInteger(sample.players) && sample.players >= 0);
+}
+
+test("da las muestras de la última hora", async (t) => {
   const now = Date.UTC(2026, 0, 31, 12);
   const { socketPath } = await agentWith(t, new SimulatedServer({ seed: 1, now }));
-  const hours = { "1h": 1, "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
-  for (const [range, length] of Object.entries(hours)) {
-    const { data } = await ask(socketPath, "metrics.history", { range });
-    assert.ok(data.length >= 100 && data.length <= 400, `${range}: ${data.length} muestras`);
-    assert.equal(data.at(-1).at, now);
-    assert.equal(now - data[0].at, length * 3_600_000);
-    // Como lo guardado del server de verdad, cada punto de un período largo dice qué tramo resume, para dibujarlos seguidos.
-    if (range !== "1h") assert.ok(data.every(({ span }: { span: number }) => span === data[1].at - data[0].at), range);
-    for (const sample of data) {
-      assert.ok(sample.tps >= 0 && sample.tps <= 20);
-      assert.ok(sample.memoryMb > 0 && sample.memoryMb <= 4096);
-      assert.ok(sample.cpuPercent >= 0 && sample.cpuPercent <= 100);
-      assert.ok(Number.isInteger(sample.players) && sample.players >= 0);
-    }
+  const { data } = await ask(socketPath, "metrics.recent");
+  assert.ok(data.length >= 100 && data.length <= 140, `${data.length} muestras`);
+  assert.deepEqual([data[0].at, data.at(-1).at], [now - HOUR, now]);
+  data.forEach(assertPossible);
+
+  // El historial cuenta lo mismo de esa hora.
+  const { points } = (await ask(socketPath, "metrics.history", { range: "24h" })).data as UsageHistory;
+  const from = now - 55 * MIN;
+  const highest = (samples: MetricsSample[]) => Math.max(...samples.filter(({ at }) => at >= from && at < now).map(({ memoryMb }) => memoryMb));
+  assert.equal(highest(points), highest(data));
+});
+
+/** Los ratos sin datos entre los puntos de un historial. */
+const holes = ({ points }: UsageHistory) => points.slice(1).flatMap(({ at }, i) => {
+  const end = points[i]!.at + points[i]!.span;
+  return at > end ? [{ from: end, to: at }] : [];
+});
+
+test("da el historial de uso de cada período, con un rato apagado", async (t) => {
+  const now = Date.UTC(2026, 0, 31, 12, 0, 40);
+  const { server, socketPath } = await agentWith(t, new SimulatedServer({ seed: 1, now }));
+  const history = async (range: string) => (await ask(socketPath, "metrics.history", { range })).data as UsageHistory;
+  const { since: startedAt } = await server.status();
+  for (const [range, length] of Object.entries({ "24h": 24 * HOUR, "7d": 7 * 24 * HOUR, "30d": 30 * 24 * HOUR })) {
+    const data = await history(range);
+    assert.deepEqual([data.range, data.from, data.to], [range, now - length, now]);
+    // Hay historial de todo el período.
+    assert.ok(data.since! <= data.from);
+    assert.ok(data.points[0]!.at - data.from < MIN);
+    assert.ok(data.points.length >= 100 && data.points.length <= 400, `${range}: ${data.points.length} puntos`);
+    data.points.forEach(assertPossible);
+    // Estuvo apagado hasta que se prendió: el Inicio dice lo mismo.
+    const last = holes(data).at(-1)!;
+    assert.ok(Math.abs(last.to - startedAt) < MIN && last.to - last.from >= HOUR, range);
   }
-  assert.equal((await ask(socketPath, "metrics.history", { range: "1y" })).error.code, "invalid_params");
+  // En el período más largo se ve otro, más grande.
+  assert.ok(holes(await history("30d")).some(({ from, to }) => to - from > 10 * HOUR));
+
+  // Lo mismo pedido dos veces da lo mismo.
+  assert.deepEqual(await history("7d"), await history("7d"));
+  for (const range of ["1h", "1y", "", null, 24, undefined]) {
+    assert.equal((await ask(socketPath, "metrics.history", { range })).error.code, "invalid_params", String(range));
+  }
+});
+
+test("el historial simulado sigue con lo que va pasando: si se apaga, queda un hueco", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const day = async () => (await ask(socketPath, "metrics.history", { range: "24h" })).data as UsageHistory;
+  const before = holes(await day()).length;
+  server.join("Cactus_7");
+  wait(server, 120);
+  await ask(socketPath, "server.stop");
+  wait(server, 13);
+  const { since: off } = await server.status();
+  wait(server, 600);
+  await ask(socketPath, "server.start");
+  wait(server, 6);
+  const { since: on } = await server.status();
+  wait(server, 120);
+  const after = holes(await day());
+  assert.equal(after.length, before + 1);
+  const { from, to } = after.at(-1)!;
+  assert.ok(Math.abs(from - off) <= MIN && Math.abs(to - on) <= MIN, `${from - off} ${to - on}`);
 });
 
 test("lleva la actividad, sin el chat", async (t) => {
@@ -1051,7 +1108,7 @@ test("mientras está apagado no hay muestras de uso, ni inventadas ni en cero", 
   wait(server, 6);
   const { data: on } = await ask(socketPath, "server.status");
   wait(server, 120);
-  const { data: samples } = await ask(socketPath, "metrics.history", { range: "1h" });
+  const { data: samples } = await ask(socketPath, "metrics.recent");
   assert.deepEqual(samples.filter(({ at }: { at: number }) => at > off.since && at < on.since), []);
   assert.ok(samples.some(({ at }: { at: number }) => at < off.since) && samples.some(({ at }: { at: number }) => at > on.since));
   assert.ok(samples.length < 140);

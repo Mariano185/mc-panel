@@ -263,9 +263,7 @@ test("avisa solo cuando algo cambia", async (t) => {
 
 test("sin registro ni medidas, lo que no puede mirar queda vacío o lo dice, sin inventar", async (t) => {
   const { socketPath } = await watch(t, running);
-  for (const [action, params] of [["console.history", {}], ["players.list", {}], ["metrics.history", { range: "1h" }]] as const) {
-    assert.deepEqual((await ask(socketPath, action, params)).data, [], action);
-  }
+  for (const action of ["console.history", "players.list", "metrics.recent"]) assert.deepEqual((await ask(socketPath, action)).data, [], action);
   // Sin los archivos del server no se sabe si la lista blanca está prendida.
   assert.deepEqual(await ask(socketPath, "whitelist.get"), { id: 1, ok: true, data: null });
   assert.equal((await ask(socketPath, "server.stop")).error.code, "read_only");

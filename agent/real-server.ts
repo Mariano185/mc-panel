@@ -1,19 +1,23 @@
+import { ActionError } from "./action-error.ts";
 import type { GameStatus } from "./game-status.ts";
 import { type History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ConsoleLine, IpBan, MetricsRange, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, Whitelist,
+  ActivityItem, ActivityKind, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, UsageHistory,
+  Whitelist,
 } from "./minecraft-server.ts";
 import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
-import { ACTIVITY_ITEMS, addActivity, addSample } from "./recent.ts";
+import { RANGE_LENGTH } from "./ranges.ts";
+import { ACTIVITY_ITEMS, addActivity, addSample, RECENT_MS } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
 import { parseService, type Service } from "./systemd.ts";
 import { parseTps } from "./tps.ts";
 import type { Usage } from "./usage.ts";
+import { addToMinute, summarizeUsage } from "./usage-history.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -213,13 +217,20 @@ export class RealServer implements ReadOnlyServer {
     return this.#players();
   }
 
-  /** Lo guardado del período. La última hora suma, después de lo guardado, las muestras de cada 2 segundos desde que arrancó. */
-  async metricsHistory(range: MetricsRange): Promise<MetricsSample[]> {
-    const stored = this.#withHistory((history) => history.samples(range));
+  /** Los minutos guardados y, después, las muestras de cada 2 segundos desde que arrancó. */
+  async recentMetrics(): Promise<MetricsSample[]> {
+    const stored = this.#withHistory((history) => history.minutes(this.#now() - RECENT_MS));
     if (!stored) return [...this.#samples];
-    if (range !== "1h") return stored;
     const firstLive = this.#samples[0]?.at ?? Infinity;
     return [...stored.filter(({ at, span = 0 }) => at + span <= firstLive), ...this.#samples];
+  }
+
+  /** Lo guardado del período. Sin la base falla: con lo de la última hora parecería que el historial recién empieza. */
+  async metricsHistory(range: HistoryRange): Promise<UsageHistory> {
+    const to = this.#now();
+    const stored = this.#withHistory((history) => ({ minutes: history.minutes(to - RANGE_LENGTH[range]), since: history.since() }));
+    if (!stored) throw new ActionError("invalid_state", "El agente no puede leer el historial guardado. En su registro dice por qué.");
+    return summarizeUsage(stored.minutes, { range, to, since: stored.since });
   }
 
   async whitelist(): Promise<Whitelist | null> {
@@ -421,17 +432,9 @@ export class RealServer implements ReadOnlyServer {
 
   /** Suma una muestra a la del minuto, que conserva los peores valores. Cuando empieza otro minuto, guarda el anterior. */
   #addToMinute(sample: MetricsSample) {
-    const at = Math.floor(sample.at / MINUTE) * MINUTE;
-    if (this.#minute && this.#minute.at !== at) this.#storeMinute();
-    const worst = this.#minute ?? { ...sample, at };
-    const tps = [worst.tps, sample.tps].filter((value) => value !== null);
-    this.#minute = {
-      at,
-      tps: tps.length > 0 ? Math.min(...tps) : null,
-      memoryMb: Math.max(worst.memoryMb, sample.memoryMb),
-      cpuPercent: Math.max(worst.cpuPercent, sample.cpuPercent),
-      players: Math.max(worst.players, sample.players),
-    };
+    const minute = addToMinute(this.#minute, sample);
+    if (minute !== this.#minute) this.#storeMinute();
+    this.#minute = minute;
   }
 
   /** Guarda el minuto que estaba juntando. Con el server apagado no hay minutos: queda un hueco, no ceros. */

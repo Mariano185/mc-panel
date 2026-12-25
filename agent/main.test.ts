@@ -213,7 +213,7 @@ test("el propio agente gasta menos de 1% de un procesador, mientras mide de verd
   const percent = ((ticks() - before) / 100 / ((Date.now() - start) / 1000)) * 100;
   t.diagnostic(`el agente gastó ${percent.toFixed(2)}% de un procesador`);
   assert.ok(percent < 1, `gastó ${percent.toFixed(2)}% de un procesador`);
-  const samples = (await ask(socketPath, "metrics.history", { range: "1h" })).data;
+  const samples = (await ask(socketPath, "metrics.recent")).data;
   assert.ok(samples.length > 0, "no midió nada");
   assert.equal(samples.at(-1).tps, 20);
 });
