@@ -1,0 +1,56 @@
+# El agente: mira el server y le cuenta al panel. "mc-panel install" agrega al lado un archivo con la carpeta del server.
+[Unit]
+Description=Panel de Minecraft: agente, en solo lectura
+Documentation=https://github.com/Mariano185/mc-panel
+After=network.target
+
+[Service]
+WorkingDirectory=/usr/local/lib/mc-panel/current
+ExecStart=node agent/main.ts
+EnvironmentFile=/etc/mc-panel/agent.env
+Environment=NODE_ENV=production AGENT_SOCKET=/run/mc-panel/agent.sock AGENT_HISTORY=/var/lib/mc-panel/history.sqlite
+Restart=always
+RestartSec=5
+
+# Un usuario propio, que no puede manejar servicios. El grupo es el del panel, para que los dos lleguen al socket.
+User=mc-panel-agent
+Group=mc-panel
+UMask=0077
+RuntimeDirectory=mc-panel
+RuntimeDirectoryMode=0750
+StateDirectory=mc-panel
+StateDirectoryMode=0700
+
+# El único permiso especial es leer: la carpeta del server suele ser privada. Escribir no puede en ningún lado, salvo
+# en sus dos carpetas. De /root y /home ve solamente la carpeta del server.
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+# Habla solo con esta máquina: el juego, RCON y systemd. Vale el mismo aviso que en mc-panel.service.
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
