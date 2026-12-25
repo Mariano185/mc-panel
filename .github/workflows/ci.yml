@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Las versiones se publican solo si pasa todo esto: ver release.yml.
+  workflow_call:
 
 permissions:
   contents: read
@@ -34,3 +36,28 @@ jobs:
           name: capturas
           path: test-results
           if-no-files-found: ignore
+
+  # Arma los archivos de una versión y los prueba: instala, actualiza, vuelve atrás y desinstala en esta misma máquina.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      # Los servicios buscan Node en las carpetas del sistema.
+      - run: sudo ln -sf "$(which node)" /usr/local/bin/node
+      - run: sudo /usr/local/bin/node --test install-test/install.test.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
