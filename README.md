@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último que pasó, con botones para prenderlo, apagarlo y reiniciarlo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
 
 ## Probarlo
 
@@ -53,6 +53,33 @@ También lee el registro del server (`logs/latest.log`) para la consola, los que
 
 Una vez por minuto le pregunta el TPS por RCON, con la configuración de `server.properties`, lo que deja una línea en el registro. Lo único que escribe es su propia base: una muestra por minuto y la actividad de los últimos 30 días, sin el chat. Si la base está dañada o no hay espacio, sigue andando sin ella y lo avisa. De ahí salen los gráficos, así que al principio muestran poco y dicen desde cuándo hay historial.
 
+## Instalarlo
+
+Deja el panel siempre disponible en la red de casa, como dos servicios de systemd. Hace falta lo mismo que para mirar un server de verdad, y Node 26 en `/usr/local/bin` o `/usr/bin`. En la máquina del server no se compila nada: se baja una [versión publicada](https://github.com/Mariano185/mc-panel/releases). Como root:
+
+```bash
+curl -fLO https://github.com/Mariano185/mc-panel/releases/latest/download/mc-panel.ts
+node mc-panel.ts install
+```
+
+Pregunta la carpeta del server, su servicio, el puerto del juego, dónde abrir el panel y la contraseña. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
+
+| Comando | Qué hace |
+|---|---|
+| `mc-panel update` | Pasa a la última versión. También acepta una en particular: `mc-panel update v0.1.0`. Si la nueva no anda, vuelve sola a la que estaba |
+| `mc-panel rollback` | Vuelve a la versión anterior |
+| `mc-panel uninstall` | Saca todo, con la configuración y el historial |
+
+Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft. Antes de usar un archivo se compara con la suma de verificación publicada, y si no coincide no se instala.
+
+- **El panel** corre con un usuario sin ningún permiso. No puede leer la carpeta del server, ni la configuración, ni manejar servicios.
+- **El agente** corre con otro usuario, que tampoco es root. Puede leer la carpeta del server aunque sea privada, pero no escribir en ella, y de `/root` y `/home` no ve nada más.
+- **Se abre solo en una dirección de la red de casa o de una VPN.** No lo expongas a internet: va por HTTP, sin cifrar. Donde systemd puede filtrar direcciones, el panel además rechaza las de afuera. En un contenedor sin privilegios no puede, y el instalador lo avisa.
+
+La configuración queda en `/etc/mc-panel`: `agent.env` para el agente y `panel.env` para el panel, con el hash de la contraseña. Para cambiarla, reemplazá su línea por la que devuelve `node /usr/local/lib/mc-panel/current/scripts/password.ts` y corré `systemctl restart mc-panel`. El historial está en `/var/lib/mc-panel`.
+
+Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos `server.conf` de `/etc/systemd/system/mc-panel.service.d` y `/etc/systemd/system/mc-panel-agent.service.d`. Después corré `systemctl daemon-reload` y `systemctl restart mc-panel-agent mc-panel`.
+
 ## La contraseña
 
 El panel tiene un solo usuario y no arranca sin una contraseña configurada. Para crearla:
@@ -73,7 +100,9 @@ Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí
 | `npm run password` | Pide una contraseña y devuelve el valor para el `.env` |
 | `npm run e2e` | Compila y prueba las pantallas en un navegador. La primera vez necesita `npx playwright install chromium` |
 | `npm run check` | Revisa los tipos |
-| `npm run build` | Compila el panel |
+| `npm run build` | Compila el panel, con sus dependencias adentro |
+| `npm run package` | Compila y arma en `release/` los archivos de una versión |
+| `npm run test:install` | Instala, actualiza y desinstala de verdad los archivos de `release/`. Como root, y solo en una máquina descartable con systemd |
 | `npm run agent` y `npm start` | Corren por separado el agente y el panel compilado |
 
 ---
