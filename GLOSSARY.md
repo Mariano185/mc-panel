@@ -4,8 +4,12 @@ Un panel web para mirar y manejar un server de Minecraft propio. Estas son las p
 
 ## Las partes
 
+**Instalación**:
+El panel funcionando en una máquina, con sus cuentas y sus servers.
+_Evitar_: instancia, sitio
+
 **Server**:
-El server de Minecraft que se maneja.
+Uno de los servers de Minecraft de la instalación. Tiene un dueño y puede tener miembros.
 _Evitar_: máquina, servidor web, instancia
 
 **Panel**:
@@ -25,6 +29,36 @@ El panel funcionando con el server simulado.
 
 **Solo lectura**:
 La forma de trabajo en que el agente mira el server pero no puede cambiar nada.
+
+## Las cuentas
+
+**Cuenta**:
+Alguien que entra al panel con su nombre y su contraseña. No es lo mismo que un jugador.
+_Evitar_: usuario, perfil
+
+**Invitación**:
+Lo que el admin le da a alguien para que se cree una cuenta. Sirve una sola vez y vence.
+_Evitar_: token, código
+
+**Admin**:
+La cuenta a cargo de la instalación. Crea las invitaciones y puede ver, apagar o borrar cualquier server, pero no usa su consola si no es miembro.
+_Evitar_: superusuario, root
+
+**Dueño**:
+La cuenta que creó un server. Es la única que puede borrarlo y elegir sus miembros.
+_Evitar_: creador, owner
+
+**Miembro**:
+Una cuenta que el dueño sumó a un server, con los permisos que le dio.
+_Evitar_: invitado, colaborador
+
+**Permiso**:
+Lo que un miembro puede hacer en un server: prenderlo, apagarlo y reiniciarlo; echar, banear y manejar la lista blanca; o usar la consola. La consola equivale a ser operador en el juego. Mirar el estado, la actividad y el historial de uso no necesita ningún permiso.
+_Evitar_: rol, privilegio
+
+**Papelera**:
+Donde queda un server borrado durante 7 días, por si fue un error. Mientras está ahí, el admin lo puede recuperar.
+_Evitar_: tacho, borrados
 
 ## Lo que se le pide al server
 
@@ -64,6 +98,10 @@ _Evitar_: apagado
 Lo que pasó hace poco: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal. No incluye el chat.
 _Evitar_: eventos, historial
 
+**Bitácora**:
+Lo que se hizo con trampas en un server: quién se puso en creativo o espectador, qué hizo y qué sacó mientras tanto, a quién le dieron o le quitaron op, los comandos que dan cosas o mueven gente y todo lo que se mandó desde la consola del panel, con la cuenta que lo mandó. La ven todos los que tienen acceso al server y no se borra.
+_Evitar_: registro, log, historial
+
 **Historial de uso**:
 Cómo anduvo el server a lo largo del tiempo: TPS, memoria, procesador y jugadores.
 _Evitar_: actividad, estadísticas
@@ -77,6 +115,10 @@ Cuando una medida del historial de uso llegó a su peor valor: el TPS más bajo,
 _Evitar_: pico, máximo
 
 ## Los jugadores
+
+**Jugador**:
+Alguien que juega en un server. Puede no tener cuenta en el panel.
+_Evitar_: usuario
 
 **Conectado**:
 El jugador que está dentro del server en este momento.
