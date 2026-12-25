@@ -33,8 +33,11 @@ export const PLAYER_NAME_MAX_LENGTH = 16;
 export const isPlayerName = (value: unknown): value is string =>
   typeof value === "string" && value.length <= PLAYER_NAME_MAX_LENGTH && /^[A-Za-z0-9_]+$/.test(value);
 
+/** Un nombre escrito siempre igual, para buscarlo: las mayúsculas no cuentan. */
+export const nameKey = (name: string) => name.toLowerCase();
+
 /** Si dos nombres son el mismo: las mayúsculas no cuentan. Así se buscan los jugadores y la lista blanca. */
-export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
 
 /** Un nombre de jugador de Minecraft. Deja afuera los selectores como @a. */
 export const playerName: Check<string> = (value, name) => (isPlayerName(value) ? value : invalid(`"${name}" no es un nombre de jugador válido.`));

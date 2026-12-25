@@ -17,7 +17,7 @@ const MIN = 60 * S;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 0, 31, 12);
-const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20 };
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] };
 const GROUP = "/system.slice/minecraft.service";
 const service = (activeAt: number) => systemctlShow("prendido", { startedAt: activeAt, activeAt }) + `ControlGroup=${GROUP}\n`;
 

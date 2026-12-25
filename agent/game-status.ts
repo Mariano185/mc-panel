@@ -1,16 +1,22 @@
 import { connect } from "node:net";
+import { nameKey } from "./params.ts";
+import { isSeenName } from "./server-log.ts";
 
 /** Lo que cuenta el juego a cualquiera que tenga el server en su lista. */
 export interface GameStatus {
   version: string;
   playersOnline: number;
   maxPlayers: number;
+  /** Algunos de los conectados. El juego da unos pocos si hay muchos, y puede no dar ninguno. */
+  names: string[];
 }
 
 const TIMEOUT_MS = 2000;
 /** La respuesta trae el ícono del server. Aun con uno grande, ocupa mucho menos. */
 const MAX_REPLY_BYTES = 256 * 1024;
 const VERSION_LENGTH = 40;
+/** Minecraft da 12. Un plugin puede mandar más. */
+const MAX_NAMES = 100;
 
 const HOST = "127.0.0.1";
 const STATUS_PACKET = 0;
@@ -83,7 +89,17 @@ const isCount = (value: unknown): value is number => Number.isSafeInteger(value)
 function checkStatus(reply: any): GameStatus | null {
   const { version, players } = reply;
   if (typeof version.name !== "string" || !isCount(players.online) || !isCount(players.max)) return null;
-  return { version: plainText(version.name), playersOnline: players.online, maxPlayers: players.max };
+  return { version: plainText(version.name), playersOnline: players.online, maxPlayers: players.max, names: checkNames(players.sample, players.online) };
+}
+
+/**
+ * Los nombres que pueden ser de un jugador, sin repetir. El que pidió no figurar viene como "Anonymous Player", con un espacio: queda afuera.
+ * Si son más que los conectados, no son jugadores: un plugin puede poner ahí cualquier texto.
+ */
+function checkNames(sample: unknown, online: number): string[] {
+  const seen = Array.isArray(sample) ? sample.map((entry) => entry?.name).filter(isSeenName) : [];
+  const names = [...new Map(seen.map((name) => [nameKey(name), name])).values()];
+  return names.length > online ? [] : names.slice(0, MAX_NAMES);
 }
 
 /** Sin los códigos de color ni los caracteres de control. */

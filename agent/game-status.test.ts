@@ -6,8 +6,24 @@ import { askGame } from "./game-status.ts";
 
 test("lee la versión y los jugadores de la consulta de estado", async (t) => {
   const game = await startFakeGame(t, answerWell({ online: 3, max: 60 }));
-  assert.deepEqual(await askGame(game.port), { version: "Paper 26.4", playersOnline: 3, maxPlayers: 60 });
+  assert.deepEqual(await askGame(game.port), { version: "Paper 26.4", playersOnline: 3, maxPlayers: 60, names: ["MateAmargo"] });
   assert.deepEqual(game.unexpected, []);
+});
+
+test("de los nombres que da el juego quedan solo los que pueden ser de un jugador", async (t) => {
+  const game = await startFakeGame(t, () => {});
+  const namesOf = async (online: number, sample: unknown) => {
+    game.answer = answerWell({ online, sample });
+    return (await askGame(game.port))!.names;
+  };
+  const named = (...names: unknown[]) => names.map((name) => ({ name, id: "0" }));
+  assert.deepEqual(await namesOf(3, named("MateAmargo", ".Lunita22")), ["MateAmargo", ".Lunita22"]);
+  // El que pide no figurar viene como anónimo, y un plugin puede mandar cualquier cosa.
+  assert.deepEqual(await namesOf(9, [...named("Anonymous Player", "§aHola", "", 7, "mateamargo", "MateAmargo", "x".repeat(17), "ElZorro"), null, "Lunita22", {}, []]), ["MateAmargo", "ElZorro"]);
+  for (const nothing of [null, [], {}, "MateAmargo", 7]) assert.deepEqual(await namesOf(2, nothing), [], JSON.stringify(nothing));
+  // Más nombres que conectados no pueden ser los conectados. Y nadie necesita miles.
+  assert.deepEqual(await namesOf(1, named("Bienvenidos", "al_server")), []);
+  assert.equal((await namesOf(5000, named(...Array.from({ length: 5000 }, (_, i) => `J_${i}`)))).length, 100);
 });
 
 test("una respuesta en pedazos, o con algo más atrás, también vale", async (t) => {

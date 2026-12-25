@@ -1,0 +1,16 @@
+[
+  {
+    "ip": "203.0.113.40",
+    "created": "2026-01-29 18:30:01 +0000",
+    "source": "Server",
+    "expires": "forever",
+    "reason": "RompeTodo99: Rompió la granja"
+  },
+  {
+    "ip": "198.51.100.23",
+    "created": "2025-12-24 10:00:00 +0000",
+    "source": "Server",
+    "expires": "forever",
+    "reason": "Banned by an operator."
+  }
+]

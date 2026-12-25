@@ -15,7 +15,7 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** Cambia el server simulado por uno de verdad, con el servicio y el juego de mentira. */
 async function watchRealServer(panel: { stopAgent: () => Promise<void>; startAgent: (server: RealServer) => Promise<void> }) {
   const start = Math.floor(Date.now() / SECOND) * SECOND;
-  const world = { service: systemctlShow("prendido", { activeAt: start - 7200 * SECOND }), game: { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20 } as GameStatus | null };
+  const world = { service: systemctlShow("prendido", { activeAt: start - 7200 * SECOND }), game: { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] } as GameStatus | null };
   const server = new RealServer({ showService: async () => world.service, askGame: async () => world.game });
   await server.look();
   await panel.stopAgent();
@@ -52,7 +52,7 @@ test("sin RCON el TPS queda sin datos, y la memoria y el procesador se ven igual
   const service = `${systemctlShow("prendido", { activeAt: start - 7200 * SECOND })}ControlGroup=/servicio\n`;
   const server = new RealServer({
     showService: async () => service,
-    askGame: async () => ({ version: "Paper 26.4", playersOnline: 2, maxPlayers: 20 }),
+    askGame: async () => ({ version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] }),
     rconSettings: async () => null,
     usage: () => readUsage(dir),
     cpus: 4,
@@ -91,7 +91,7 @@ test("el panel sigue lo que se le hace al server por fuera", async ({ page, pane
 
   await change({ service: systemctlShow("prendido", { startedAt: start, activeAt: start }) });
   await expect(title(page)).toHaveText("Prendiendo…");
-  await change({ game: { version: "Paper 26.4", playersOnline: 1, maxPlayers: 20 } });
+  await change({ game: { version: "Paper 26.4", playersOnline: 1, maxPlayers: 20, names: [] } });
   await expect(title(page)).toHaveText("Prendido");
   await expect(page.getByRole("region", { name: "Jugando ahora" })).toContainText("Hay 1 jugador conectado, pero no se sabe quién es.");
 

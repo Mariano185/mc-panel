@@ -1,4 +1,6 @@
+import { canonicalAddress } from "./ip-bans.ts";
 import type { ConsoleLine, ConsoleLineKind } from "./minecraft-server.ts";
+import { nameKey } from "./params.ts";
 import { addConsoleLine } from "./recent.ts";
 
 /** `[20:59:40] [Async Chat Thread - #0/INFO]: mensaje`. El hilo no puede tener `]`: así un mensaje no se hace pasar por otro prefijo. */
@@ -6,8 +8,16 @@ const PREFIX = /^\[(\d\d):(\d\d):(\d\d)\] \[([^\]]*)\/([A-Z]+)\]: (.*)$/;
 const CHAT = /^(?:\[Not Secure\] )?<([^\s<>]{1,32})> (.*)$/;
 /** Un nombre de Minecraft. Los de Bedrock pueden llevar un punto adelante. */
 const NAME = String.raw`\.?[A-Za-z0-9_]{1,16}`;
+const WHOLE_NAME = new RegExp(`^${NAME}$`);
+/**
+ * Si puede ser el nombre de alguien que jugó, como lo escribe el server. Acepta el punto de los de Bedrock.
+ * Es más amplio que `isPlayerName` (params.ts), que revisa lo que llega desde el panel: hoy, sobre un nombre con punto no se puede actuar.
+ */
+export const isSeenName = (value: unknown): value is string => typeof value === "string" && WHOLE_NAME.test(value);
 const JOIN = new RegExp(`^(?:System chat: )?(${NAME}) joined the game$`);
 const LEAVE = new RegExp(`^(?:System chat: )?(${NAME}) left the game$`);
+/** Al entrar sale la IP, con el puerto y, si es IPv6, a veces entre corchetes: `Fulano[/203.0.113.7:50312] logged in with…`. */
+const LOGIN = new RegExp(String.raw`^(${NAME})\[/\[?([^\[\]]+)\]?:\d+\] logged in with entity id `);
 const COMMAND = new RegExp(`^(${NAME}) issued server command: `);
 const RCON_COMMAND = /^(?:\[[^\]]+\] )?Rcon issued server command: /;
 const WARNING_LEVELS = new Set(["WARN", "ERROR", "FATAL"]);
@@ -78,6 +88,8 @@ export class ServerLog {
   /** Quién escribió la última entrada, por si las siguientes la continúan. */
   #lastSource: Source | null = null;
   #players = new Map<string, LoggedPlayer>();
+  /** La IP desde la que entró cada uno la última vez, por su nombre. No sale del agente. */
+  readonly #addresses = new Map<string, string>();
   #stopAskedAt: number | null = null;
 
   constructor(onLine: (line: ConsoleLine) => void) {
@@ -117,19 +129,27 @@ export class ServerLog {
     return [...this.#players.values()].map((player) => ({ ...player }));
   }
 
+  /** Desde qué IP entró la última vez, si se vio. Es solo para compararla: no sale del agente. */
+  addressOf(name: string): string | undefined {
+    return this.#addresses.get(nameKey(name));
+  }
+
   /** Deja conectados solo a los `count` que entraron último. */
   keepLatest(count: number, at: number) {
     const online = [...this.#players.values()].filter((player) => player.online).sort((a, b) => b.since - a.since);
     for (const player of online.slice(count)) leave(player, at);
   }
 
-  /** Lo que una línea dice del server, además de lo que muestra: quién entró o salió, si arrancó o si le pidieron `stop`. */
+  /** Lo que una línea dice del server, además de lo que muestra: quién entró o salió y desde dónde, si arrancó o si le pidieron `stop`. */
   #learnFrom({ kind, player, at }: ConsoleLine, { thread, message }: Entry) {
     if (thread === "Server thread" && STARTING.test(message)) {
       for (const other of this.#players.values()) if (other.online) leave(other, at);
       this.#stopAskedAt = null;
     }
     if (thread === "Server thread" && STOPPING.test(message)) this.#stopAskedAt = at;
+    const login = thread === "Server thread" ? LOGIN.exec(message) : null;
+    const address = login && canonicalAddress(login[2]!);
+    if (address) this.#addresses.set(nameKey(login[1]!), address);
     if (player && (kind === "join" || kind === "leave")) {
       this.#players.delete(player);
       this.#players.set(player, { name: player, online: kind === "join", since: at });

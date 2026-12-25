@@ -23,6 +23,24 @@ export async function readRconSettings(dir: string): Promise<RconSettings | null
   return { host: properties.get("server-ip") || "127.0.0.1", port, password };
 }
 
+/** Lo que `server.properties` dice de los jugadores. */
+export interface PlayerSettings {
+  /** La carpeta del mundo, donde se guardan sus datos. */
+  world: string;
+  /** null si no se sabe. */
+  whitelistEnabled: boolean | null;
+}
+
+export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = { world: "world", whitelistEnabled: null };
+
+/** Minecraft escribe siempre si la lista blanca está prendida: si no lo dice, el archivo está a medio escribir. */
+export function parsePlayerSettings(text: string): PlayerSettings {
+  const properties = parseJavaProperties(text);
+  const enabled = properties.get("white-list")?.toLowerCase();
+  if (enabled !== "true" && enabled !== "false") throw new Error("No dice si la lista blanca está prendida.");
+  return { world: properties.get("level-name") || DEFAULT_PLAYER_SETTINGS.world, whitelistEnabled: enabled === "true" };
+}
+
 /** El formato de propiedades de Java: `clave=valor`, comentarios con `#` o `!`, y barras para escapar. */
 function parseJavaProperties(text: string): Map<string, string> {
   const properties = new Map<string, string>();

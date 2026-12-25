@@ -130,6 +130,7 @@ export class SimulatedServer implements MinecraftServer {
       shutdown: this.#pendingShutdown,
       version: "Paper 26.4",
       playersOnline: this.#online().length,
+      unnamedOnline: 0,
       maxPlayers: MAX_PLAYERS,
       memoryLimitMb: 4096,
       stopLimitMs: 6 * MINUTE,

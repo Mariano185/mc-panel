@@ -7,6 +7,7 @@ import { ask, serve, statusOf } from "../test/agent.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import type { GameStatus } from "./game-status.ts";
 import { LogFile } from "./log-file.ts";
+import type { Player, ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 
 const S = 1000;
@@ -17,7 +18,7 @@ const at = (time: string, day = 31) => {
   return new Date(2026, 0, day, h, m, s).getTime();
 };
 const T0 = at("20:58:00");
-const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20 };
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 const RUNNING = systemctlShow("prendido", { startedAt: T0 - 60 * MIN, activeAt: T0 - 60 * MIN });
 
 /** Un server de verdad con su registro en una carpeta temporal. Se controla qué dice systemd, qué contesta el juego y qué hora es. */
@@ -34,6 +35,7 @@ async function watchLog(t: TestContext, first: { service?: string; game?: GameSt
   });
   await server.look();
   const { socketPath } = await serve(t, server);
+  const online = async () => (await ask(socketPath, "players.list")).data.filter((player: Player) => player.status === "online").map(({ name, since }: Player) => [name, since]) as [string, number][];
   return {
     server,
     socketPath,
@@ -44,7 +46,8 @@ async function watchLog(t: TestContext, first: { service?: string; game?: GameSt
     },
     status: () => statusOf(socketPath),
     activity: async () => (await ask(socketPath, "activity.list")).data.map(({ kind, at }: { kind: string; at: number }) => [kind, at - T0]) as [string, number][],
-    online: async () => (await ask(socketPath, "players.list")).data.filter((player: { status: string }) => player.status === "online").map(({ name, since }: { name: string; since: number }) => [name, since]),
+    online,
+    onlineNames: async () => (await online()).map(([name]) => name).sort(),
     /** El server escribe en su registro. La hora es la de la última modificación del archivo. */
     write: (text: string | Buffer, writtenAt = world.now) => {
       appendFileSync(path, text);
@@ -307,6 +310,96 @@ test("si el juego cuenta menos conectados que el registro por un rato, manda el 
   assert.equal((await online()).length, 2);
   await look(10 * S);
   assert.deepEqual(await online(), [["Lunita22", at("21:00:15")]]);
+});
+
+const joined = (name: string, time: string) => `[${time}] [Server thread/INFO]: ${name} joined the game\n`;
+const left = (name: string, time: string) => `[${time}] [Server thread/INFO]: ${name} left the game\n`;
+
+test("si el registro empezó con gente jugando, los que faltan son los que nombra el juego, desde que los vio", async (t) => {
+  const { write, read, look, online, onlineNames, status } = await watchLog(t, { game: { ...GAME, playersOnline: 2, names: ["MateAmargo", "Lunita22"] } });
+  await read();
+  const before = [["MateAmargo", T0], ["Lunita22", T0]];
+  assert.deepEqual(await online(), before);
+  await look(MIN);
+  assert.deepEqual(await online(), before);
+  assert.equal((await status()).unnamedOnline, 0);
+
+  // Entra otro: el juego puede tardar unos segundos en contarlo, y mientras tanto no se pierde nadie.
+  write(joined("ElZorro", "20:59:00"), at("20:59:00"));
+  await read();
+  await look(2 * S);
+  const three = [["MateAmargo", T0], ["Lunita22", T0], ["ElZorro", at("20:59:00")]];
+  assert.deepEqual((await online()).sort(), three.toSorted());
+  await look(4 * S, { game: { ...GAME, playersOnline: 3, names: ["MateAmargo", "Lunita22", "ElZorro"] } });
+  assert.deepEqual((await online()).sort(), three.toSorted());
+
+  // Cuando sale, el registro lo dice, aunque el juego todavía lo nombre.
+  write(left("MateAmargo", "20:59:06"), at("20:59:06"));
+  await read();
+  await look(2 * S);
+  assert.deepEqual(await onlineNames(), ["ElZorro", "Lunita22"]);
+});
+
+test("a los que el registro ya nombra no los repite, y sobre ellos manda el registro", async (t) => {
+  const { write, read, look, online, socketPath } = await watchLog(t);
+  write(joined("MateAmargo", "20:57:00") + joined("Cactus_7", "20:57:10") + left("Cactus_7", "20:57:50"), T0);
+  await read();
+  // Si no falta nadie, un nombre distinto es el mismo jugador con un apodo.
+  await look(2 * S, { game: { ...GAME, playersOnline: 1, names: ["Con_Apodo"] } });
+  assert.deepEqual(await online(), [["MateAmargo", at("20:57:00")]]);
+  await look(2 * S, { game: { ...GAME, playersOnline: 3, names: ["mateamargo", "Cactus_7", "Lunita22"] } });
+  assert.deepEqual(await online(), [["MateAmargo", at("20:57:00")], ["Lunita22", T0 + 4 * S]]);
+  const names = (await ask(socketPath, "players.list")).data.map(({ name }: { name: string }) => name);
+  assert.deepEqual(names.sort(), ["Cactus_7", "Lunita22", "MateAmargo"]);
+});
+
+test("si el juego no nombra a todos, dice cuántos conectados no se sabe quiénes son", async (t) => {
+  const { server, write, read, look, onlineNames, status } = await watchLog(t, { game: { ...GAME, playersOnline: 4, names: ["MateAmargo"] } });
+  const events: ServerEvent[] = [];
+  server.subscribe((event) => events.push(event));
+  write(joined("ElZorro", "20:57:00"), T0);
+  await read();
+  await look(2 * S);
+  // El juego y el registro no se enteran al mismo tiempo: un desfasaje corto es normal.
+  assert.equal((await status()).unnamedOnline, 0);
+  events.length = 0;
+  await look(10 * S);
+  assert.equal((await status()).unnamedOnline, 2);
+  assert.deepEqual(events.map((event) => event.type === "status" && event.status.unnamedOnline), [2]);
+  assert.deepEqual(await onlineNames(), ["ElZorro", "MateAmargo"]);
+
+  // Con muchos conectados, el juego da otros nombres cada vez: los que ya se saben quedan.
+  await look(2 * S, { game: { ...GAME, playersOnline: 4, names: ["Lunita22"] } });
+  assert.equal((await status()).unnamedOnline, 1);
+  assert.deepEqual(await onlineNames(), ["ElZorro", "Lunita22", "MateAmargo"]);
+  await look(2 * S, { game: null });
+  assert.equal((await onlineNames()).length, 3);
+});
+
+test("si el juego no nombra a nadie, no inventa: solo dice cuántos faltan", async (t) => {
+  const { read, look, online, status } = await watchLog(t, { game: { ...GAME, playersOnline: 2 } });
+  await read();
+  await look(12 * S);
+  assert.deepEqual(await online(), []);
+  assert.equal((await status()).unnamedOnline, 2);
+  await look(2 * S, { game: { ...GAME, playersOnline: 0 } });
+  assert.equal((await status()).unnamedOnline, 0);
+});
+
+test("si el juego cuenta menos que los que nombró por un rato, quedan los que nombra ahora; y si el server se reinicia, ninguno", async (t) => {
+  const { read, look, online, status } = await watchLog(t, { game: { ...GAME, playersOnline: 2, names: ["MateAmargo", "Lunita22"] } });
+  await read();
+  const alone = { ...GAME, playersOnline: 1, names: ["Lunita22"] };
+  await look(2 * S, { game: alone });
+  assert.equal((await online()).length, 2);
+  await look(10 * S);
+  assert.deepEqual(await online(), [["Lunita22", T0]]);
+
+  const restarted = systemctlShow("prendido", { startedAt: T0 + 20 * S, activeAt: T0 + 20 * S });
+  await look(20 * S, { service: restarted, game: null });
+  assert.deepEqual(await online(), []);
+  await look(20 * S, { game: { ...GAME, playersOnline: 1 } });
+  assert.deepEqual([(await status()).state, (await online()).length], ["running", 0]);
 });
 
 test("un stop escrito en el juego queda como apagado, y una caída como caída", async (t) => {

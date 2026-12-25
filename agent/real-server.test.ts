@@ -10,7 +10,7 @@ const S = 1000;
 const MIN = 60 * S;
 /** La hora en que empieza cada test. */
 const T0 = Date.UTC(2026, 0, 31, 12);
-const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20 };
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] };
 
 /** Mira un server de verdad del que se controla todo: qué dice systemd, qué contesta el juego y qué hora es. */
 async function watch(t: TestContext, first: { service: string | Error; game?: GameStatus | null }) {
@@ -48,7 +48,7 @@ test("un server que ya estaba prendido", async (t) => {
   const { status, activity } = await watch(t, running);
   assert.deepEqual(await status(), {
     state: "running", now: T0, since: T0 - 60 * MIN, problem: null, crashedAt: null, shutdown: null,
-    version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, memoryLimitMb: null, stopLimitMs: 3 * MIN, simulated: false, readOnly: true,
+    version: "Paper 26.4", playersOnline: 2, unnamedOnline: 0, maxPlayers: 20, memoryLimitMb: null, stopLimitMs: 3 * MIN, simulated: false, readOnly: true,
   });
   assert.deepEqual(await activity(), []);
 });
@@ -266,7 +266,7 @@ test("sin registro ni medidas, lo que no puede mirar queda vacío o lo dice, sin
   for (const [action, params] of [["console.history", {}], ["players.list", {}], ["metrics.history", { range: "1h" }]] as const) {
     assert.deepEqual((await ask(socketPath, action, params)).data, [], action);
   }
-  // La lista blanca del server verdadero todavía no se lee: no se sabe si está prendida.
+  // Sin los archivos del server no se sabe si la lista blanca está prendida.
   assert.deepEqual(await ask(socketPath, "whitelist.get"), { id: 1, ok: true, data: null });
   assert.equal((await ask(socketPath, "server.stop")).error.code, "read_only");
 });
