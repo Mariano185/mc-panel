@@ -68,6 +68,14 @@ _Evitar_: eventos, historial
 Cómo anduvo el server a lo largo del tiempo: TPS, memoria, procesador y jugadores.
 _Evitar_: actividad, estadísticas
 
+**Hueco**:
+Un rato del historial de uso sin datos, porque el server estaba apagado o no se lo pudo medir. No cuenta para el promedio.
+_Evitar_: corte, cero
+
+**Peor momento**:
+Cuando una medida del historial de uso llegó a su peor valor: el TPS más bajo, o la memoria y el procesador más altos. En los jugadores es el momento con más gente.
+_Evitar_: pico, máximo
+
 ## Los jugadores
 
 **Conectado**:

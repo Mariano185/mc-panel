@@ -71,6 +71,8 @@
   --radius-md: var(--radius);
   --font-sans: "Figtree Variable", "Segoe UI", sans-serif;
   --font-display: "Pixelify Sans", "Figtree Variable", sans-serif;
+  /* Pixelify junta "fi" en un dibujo que parece una A: "Gráficos" no se leería. */
+  --font-display--font-feature-settings: "liga" 0;
 }
 
 /* Si un borde no dice de qué color es, usa el del tema. */

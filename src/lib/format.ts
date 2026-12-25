@@ -14,9 +14,32 @@ export function formatDuration(ms: number): string {
   return rest ? `${main} ${rest}` : main;
 }
 
+const DAY_FORMAT: Intl.DateTimeFormatOptions = { day: "numeric", month: "numeric" };
+const TIME_FORMAT: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+/** Crear uno cuesta mucho más que usarlo, y la tabla de los gráficos necesita cientos de horas. */
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+function formatDate(at: number, options: Intl.DateTimeFormatOptions, timeZone?: string): string {
+  const key = `${options === DAY_FORMAT} ${timeZone}`;
+  let format = formats.get(key);
+  if (!format) formats.set(key, (format = new Intl.DateTimeFormat("es-AR", { ...options, timeZone })));
+  return format.format(at);
+}
+
+/** El día local: "1/1". */
+export const formatDay = (at: number, timeZone?: string) => formatDate(at, DAY_FORMAT, timeZone);
+/** La hora local: "21:05". */
+export const formatTime = (at: number, timeZone?: string) => formatDate(at, TIME_FORMAT, timeZone);
+
 /** La hora local, y también el día si no es hoy: "21:05", "1/1 21:05". */
 export function formatMoment(at: number, now: number, timeZone?: string): string {
-  const day = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "numeric", timeZone });
-  const time = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(at);
-  return day.format(at) === day.format(now) ? time : `${day.format(at)} ${time}`;
+  const [day, time] = [formatDay(at, timeZone), formatTime(at, timeZone)];
+  return day === formatDay(now, timeZone) ? time : `${day} ${time}`;
+}
+
+/** De cuándo a cuándo, sin repetir el día: "1/1 21:00 a 22:00", "1/1 21:00 a 2/1 08:20". */
+export function formatSpan(from: number, to: number, now: number, timeZone?: string): string {
+  // La medianoche es el final del día, no el principio del que sigue.
+  const sameDay = formatDay(from, timeZone) === formatDay(to - 1, timeZone);
+  return `${formatMoment(from, now, timeZone)} a ${sameDay ? "" : `${formatDay(to, timeZone)} `}${formatTime(to, timeZone)}`;
 }
