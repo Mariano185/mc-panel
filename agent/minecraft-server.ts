@@ -196,8 +196,8 @@ export interface UsageHistory {
 }
 
 export interface UsagePoint extends Required<MetricsSample> {
-  /** Si adentro hubo cortes, de los datos o del TPS. Solo pasa cuando son demasiados para separarlos: lo común es que cada corte separe dos puntos. */
-  interrupted?: true;
+  /** Las medidas que tienen huecos adentro del tramo. Solo pasa cuando son demasiados para separarlos: lo común es que cada hueco separe dos puntos. */
+  holes?: readonly Measure[];
 }
 
 export interface MeasureSummary {

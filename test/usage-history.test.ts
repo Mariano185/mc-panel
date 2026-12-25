@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { HistoryRange, Measure, MetricsSample } from "../agent/minecraft-server.ts";
+import { type HistoryRange, type Measure, MEASURES, type MetricsSample } from "../agent/minecraft-server.ts";
 import { summarizeUsage } from "../agent/usage-history.ts";
 import {
-  chartDrawing, chartTop, formatMeasure, historyAddress, historyMoments, momentAt, momentText, readRange, startNotice, timeTicks,
+  chartDrawing, hasHoles, historyAddress, historyMoments, MEASURE_INFO, momentAt, pointedPlace, readRange, startNotice, timeTicks,
 } from "../src/lib/usage-history.ts";
 
 // Un lugar donde en invierno son 5 horas menos que UTC y en verano 4.
@@ -33,81 +33,152 @@ const draw = (measure: Measure, range: HistoryRange, stretches: Stretch[], max =
 const x = (ago: number, length: number) => 1 - ago / length;
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} en vez de ${expected}`);
 /** De dónde a dónde va cada línea. */
-const ends = (lines: { points: { x: number }[] }[]) => lines.map(({ points }) => [points[0]!.x, points.at(-1)!.x]);
+const ends = (lines: { x: number }[][]) => lines.map((points) => [points[0]!.x, points.at(-1)!.x]);
 
 test("con datos de todo el período hay una sola línea, de punta a punta, y ningún hueco", () => {
   for (const [range, length] of Object.entries(LENGTH) as [HistoryRange, number][]) {
-    const { lines, gaps } = draw("tps", range, [{ from: length, to: 0 }]);
+    const { lines, dots, gaps } = draw("tps", range, [{ from: length, to: 0 }]);
     assert.deepEqual(ends(lines), [[0, 1]], range);
-    assert.deepEqual(gaps, []);
-    assert.ok(lines[0]!.points.every(({ y }) => y === 1));
+    assert.deepEqual([dots, gaps], [[], []]);
+    assert.ok(lines[0]!.every(({ y }) => y === 1));
   }
 });
 
 test("la línea pasa por el medio de cada tramo, a la altura de su peor valor", () => {
-  const { lines } = draw("cpuPercent", "24h", [{ from: 10 * MIN, to: 5 * MIN, cpuPercent: 25 }, { from: 5 * MIN, to: 0, cpuPercent: 75 }], 100);
+  const { lines } = draw("cpuPercent", "7d", [{ from: 2 * HOUR, to: HOUR, cpuPercent: 25 }, { from: HOUR, to: 0, cpuPercent: 75 }], 100);
   assert.equal(lines.length, 1);
-  const [start, first, second, end] = lines[0]!.points;
+  const [start, first, second, end] = lines[0]!;
   assert.deepEqual([start!.y, first!.y, second!.y, end!.y], [0.25, 0.25, 0.75, 0.75]);
-  near(start!.x, x(10 * MIN, DAY));
-  near(first!.x, x(7.5 * MIN, DAY));
-  near(second!.x, x(2.5 * MIN, DAY));
+  near(start!.x, x(2 * HOUR, 7 * DAY));
+  near(first!.x, x(1.5 * HOUR, 7 * DAY));
+  near(second!.x, x(0.5 * HOUR, 7 * DAY));
   assert.equal(end!.x, 1);
 });
 
 test("en un hueco la línea se corta justo donde empieza y sigue justo donde termina, por más corto que sea", () => {
   for (const [range, length] of Object.entries(LENGTH) as [HistoryRange, number][]) {
     // Un rato largo apagado, y un minuto solo que falta.
-    const { lines, gaps } = draw("memoryMb", range, [{ from: length, to: 10 * HOUR }, { from: 7 * HOUR, to: 61 * MIN }, { from: HOUR, to: 0 }], 4096);
-    assert.equal(lines.length, 3, range);
-    assert.equal(gaps.length, 2, range);
-    near(lines[0]!.points.at(-1)!.x, x(10 * HOUR, length));
-    near(gaps[0]!.from, x(10 * HOUR, length));
-    near(gaps[0]!.to, x(7 * HOUR, length));
-    near(lines[1]!.points[0]!.x, x(7 * HOUR, length));
-    near(gaps[1]!.from, x(61 * MIN, length));
-    near(gaps[1]!.to, x(HOUR, length));
-    assert.ok(lines.every(({ kind }) => kind !== "alone"));
+    const { lines, dots, gaps } = draw("memoryMb", range, [{ from: length, to: 23 * HOUR }, { from: 20 * HOUR, to: 9 * HOUR + MIN }, { from: 9 * HOUR, to: 0 }], 4096);
+    assert.deepEqual([lines.length, dots.length, gaps.length], [3, 0, 2], range);
+    near(lines[0]!.at(-1)!.x, x(23 * HOUR, length));
+    near(gaps[0]!.from, x(23 * HOUR, length));
+    near(gaps[0]!.to, x(20 * HOUR, length));
+    near(lines[1]![0]!.x, x(20 * HOUR, length));
+    near(gaps[1]!.from, x(9 * HOUR + MIN, length));
+    near(gaps[1]!.to, x(9 * HOUR, length));
   }
 });
 
-test("una sola muestra también se dibuja, y se sabe que está suelta para que se vea", () => {
+test("una sola muestra se dibuja como un punto, más grande si no tiene nada cerca", () => {
   for (const range of ["24h", "7d", "30d"] as const) {
-    const { lines, gaps } = draw("players", range, [{ from: 5 * HOUR, to: 5 * HOUR - MIN }], 4);
-    assert.equal(lines.length, 1);
-    assert.equal(lines[0]!.kind, "alone");
-    assert.ok(lines[0]!.points.every(({ y }) => y === 0.5));
+    const { lines, dots, gaps } = draw("players", range, [{ from: 12 * HOUR, to: 12 * HOUR - MIN }], 4);
+    assert.deepEqual([lines.length, dots.length], [0, 1]);
+    assert.deepEqual([dots[0]!.y, dots[0]!.alone], [0.5, true]);
+    near(dots[0]!.x, x(12 * HOUR - MIN / 2, LENGTH[range]));
     // A cada lado, sin datos.
     assert.equal(gaps.length, 2);
     assert.deepEqual([gaps[0]!.from, gaps[1]!.to], [0, 1]);
   }
-  // Pegada a otra línea ya se ve: agrandarla taparía el hueco que hay en el medio.
-  const { lines } = draw("players", "30d", [{ from: 2 * DAY, to: HOUR }, { from: 59 * MIN, to: 58 * MIN }], 4);
-  assert.deepEqual(lines.map(({ kind }) => kind), ["line", "speck"]);
+  // Pegado a una línea ya se ve: más grande taparía el hueco que hay en el medio.
+  const { lines, dots } = draw("players", "30d", [{ from: 2 * DAY, to: HOUR }, { from: 59 * MIN, to: 58 * MIN }], 4);
+  assert.deepEqual([lines.length, dots.map(({ alone }) => alone)], [1, [false]]);
+});
+
+test("un rato corto queda como un punto en su peor momento", () => {
+  const stretches: Stretch[] = [{ from: 90 * MIN, to: 85 * MIN }, { from: 85 * MIN, to: 80 * MIN, tps: 12, cpuPercent: 90 }];
+  for (const [measure, max, y] of [["tps", 20, 0.6], ["cpuPercent", 100, 0.9]] as const) {
+    const { dots } = draw(measure, "24h", stretches, max);
+    assert.deepEqual(dots.map((dot) => dot.y), [y]);
+    near(dots[0]!.x, x(82.5 * MIN, DAY));
+  }
 });
 
 test("sin TPS se corta solo la línea del TPS", () => {
-  const stretches: Stretch[] = [{ from: 5 * HOUR, to: 4 * HOUR }, { from: 4 * HOUR, to: 3 * HOUR, tps: null }, { from: 3 * HOUR, to: 0 }];
+  const stretches: Stretch[] = [{ from: 9 * HOUR, to: 6 * HOUR }, { from: 6 * HOUR, to: 3 * HOUR, tps: null }, { from: 3 * HOUR, to: 0 }];
   const tps = draw("tps", "7d", stretches);
   assert.equal(tps.lines.length, 2);
-  near(tps.gaps[1]!.from, x(4 * HOUR, 7 * DAY));
+  near(tps.gaps[1]!.from, x(6 * HOUR, 7 * DAY));
   near(tps.gaps[1]!.to, x(3 * HOUR, 7 * DAY));
   const memory = draw("memoryMb", "7d", stretches, 4096);
   assert.deepEqual([memory.lines.length, memory.gaps.length], [1, 1]);
 });
 
-test("un punto que junta demasiados cortes se marca como hueco, aunque tenga valores", () => {
-  const flapping = Array.from({ length: 80 }, (_, i): Stretch => ({ from: 4 * HOUR - 3 * i * MIN, to: 4 * HOUR - (3 * i + 1) * MIN }));
-  const { gaps } = draw("cpuPercent", "30d", flapping, 100);
-  // Las líneas no tapan ningún hueco de verdad, y donde hay valores con cortes también queda marcado.
-  assert.deepEqual(gaps.filter(({ partial }) => partial).length, 1);
-  const marked = gaps.filter(({ to }) => to > x(4 * HOUR, 30 * DAY)).reduce((sum, { from, to }) => sum + to - Math.max(from, x(4 * HOUR, 30 * DAY)), 0);
-  assert.ok(marked * 30 * DAY > 3.5 * HOUR, `${(marked * 30 * DAY) / HOUR} h`);
+/** Un día entero de a tres minutos, con los que diga `third` en el último de cada tres. */
+const flapping = (third: Partial<MetricsSample> | null) =>
+  Array.from({ length: 480 }, (_, i): Stretch[] => {
+    const from = 3 * DAY - 3 * i * MIN;
+    return [{ from, to: from - 2 * MIN }, ...(third ? [{ from: from - 2 * MIN, to: from - 3 * MIN, ...third }] : [])];
+  }).flat();
+
+test("donde hay demasiados huecos no pasa ninguna línea: quedan puntos sueltos, y el peor momento está", () => {
+  for (const range of ["7d", "30d"] as const) {
+    const [start, end] = [x(3 * DAY, LENGTH[range]), x(2 * DAY + MIN, LENGTH[range])];
+    const stretches = [{ from: 4 * DAY, to: 3 * DAY }, ...flapping(null), { from: 2 * DAY, to: 0 }];
+    // El último minuto que se midió antes de uno de los huecos, el del medio del día.
+    stretches[241]!.cpuPercent = 97;
+    const { lines, dots, gaps } = draw("cpuPercent", range, stretches, 100);
+    assert.deepEqual(lines.length, 2, range);
+    assert.ok(lines[0]!.at(-1)!.x <= start + (3 * MIN) / LENGTH[range] && lines[1]![0]!.x >= end - 1e-9, range);
+    const marked = gaps.filter(({ from }) => from > start).reduce((sum, { from, to }) => sum + to - from, 0);
+    assert.ok(marked > 0.6 * (end - start) && marked <= end - start, `${marked / (end - start)}`);
+    assert.ok(dots.some(({ y }) => y === 0.97), range);
+    // No están tan juntos como para parecer una línea: como mucho hay dos seguidos.
+    const inside = dots.filter((dot) => dot.x > start && dot.x < end);
+    assert.ok(inside.length >= 3, `${inside.length} puntos`);
+    inside.slice(2).forEach((dot, i) => assert.ok(dot.x - inside[i]!.x > 0.009, `${dot.x - inside[i]!.x}`));
+  }
+});
+
+test("si solo va y viene el TPS, las demás medidas no tienen huecos", () => {
+  const data = history("30d", [{ from: 4 * DAY, to: 3 * DAY }, ...flapping({ tps: null }), { from: 2 * DAY, to: 0 }]);
+  const moments = historyMoments(data);
+  const joined = moments.filter(({ point }) => point?.holes);
+  assert.ok(joined.length >= 6, `${joined.length}`);
+  for (const { point } of joined) assert.deepEqual(MEASURES.map((measure) => hasHoles(point!, measure)), [true, false, false, false]);
+  const drawing = (measure: Measure) => chartDrawing(moments, measure, { from: data.from, to: data.to, max: 4096 });
+  assert.ok(drawing("tps").gaps.length > 1);
+  for (const measure of ["memoryMb", "cpuPercent", "players"] as const) {
+    const { lines, dots, gaps } = drawing(measure);
+    // Una sola línea sin cortes, y el rato de antes, que no tiene historial.
+    assert.deepEqual([lines.length, dots.length, gaps.length], [1, 0, 1], measure);
+  }
+});
+
+test("con el mouse cerca de un punto suelto se señala ese punto, aunque haya durado menos que un píxel", () => {
+  const width = 433;
+  for (const [range, length] of Object.entries(LENGTH) as [HistoryRange, number][]) {
+    for (const minutes of [1, 20]) {
+      const data = history(range, [{ from: 12 * HOUR, to: 12 * HOUR - minutes * MIN }]);
+      const moments = historyMoments(data);
+      const drawing = chartDrawing(moments, "players", { from: data.from, to: data.to, max: 4 });
+      // El mouse va de a píxeles enteros, y el gráfico no siempre empieza en uno.
+      for (const offset of [0, 0.3, 0.5]) {
+        const measured = Array.from({ length: width }, (_, pixel) => pointedPlace((pixel + offset) / width, 1 / width, drawing))
+          .map((place) => moments[momentAt(moments, data.from + place * length)]!.point !== null);
+        const reached = measured.filter(Boolean).length;
+        assert.ok(reached >= 5, `${range}, ${minutes} min: ${reached} píxeles`);
+        // Y un poco más allá, el hueco.
+        assert.ok(reached <= 7 + (minutes * MIN * width) / length, `${range}, ${minutes} min: ${reached} píxeles`);
+      }
+    }
+  }
+});
+
+test("un hueco más corto que un píxel también se puede señalar donde se ve", () => {
+  const width = 433;
+  const data = history("30d", [{ from: 30 * DAY, to: 12 * HOUR + MIN }, { from: 12 * HOUR, to: 0 }]);
+  const moments = historyMoments(data);
+  const drawing = chartDrawing(moments, "tps", { from: data.from, to: data.to, max: 20 });
+  for (const offset of [0, 0.3, 0.5]) {
+    const holes = Array.from({ length: width }, (_, pixel) => pointedPlace((pixel + offset) / width, 1 / width, drawing))
+      .filter((place) => moments[momentAt(moments, data.from + place * 30 * DAY)]!.point === null);
+    assert.ok(holes.length >= 1 && holes.length <= 3, `${holes.length} píxeles`);
+  }
 });
 
 test("un valor más alto que el máximo no se sale del gráfico", () => {
   const { lines } = draw("cpuPercent", "24h", [{ from: HOUR, to: 0, cpuPercent: 100.4 }], 100);
-  assert.ok(lines[0]!.points.every(({ y }) => y === 1));
+  assert.ok(lines[0]!.every(({ y }) => y === 1));
 });
 
 test("los momentos van seguidos: cada tramo y cada hueco, en orden", () => {
@@ -130,24 +201,16 @@ test("el minuto que está corriendo todavía no se guardó: no es un hueco", () 
   assert.deepEqual([off.at(-1)!.point, off.at(-1)!.to], [null, NOW]);
 });
 
-test("cada momento se dice con su hora local, y si no hay datos o hubo cortes, lo dice", () => {
-  const zone = "America/Argentina/Buenos_Aires";
-  const [before, point] = historyMoments(history("7d", [{ from: 24 * HOUR, to: 23 * HOUR }]));
-  assert.equal(momentText(point!, NOW, zone), "30/1 09:00 a 10:00");
-  assert.equal(momentText(before!, NOW, zone), "24/1 09:00 a 30/1 09:00");
-  assert.equal(momentText({ ...point!, point: { ...point!.point!, interrupted: true } }, NOW, zone), "30/1 09:00 a 10:00, con cortes");
-});
-
 test("cada valor lleva su unidad, con un decimal como mucho", () => {
   assert.deepEqual(
-    (["tps", "memoryMb", "cpuPercent", "players"] as const).map((measure) => formatMeasure(measure, measure === "memoryMb" ? 2355 : 19.94)),
+    (["tps", "memoryMb", "cpuPercent", "players"] as const).map((measure) => MEASURE_INFO[measure].format(measure === "memoryMb" ? 2355 : 19.94)),
     ["19,9", "2,3 GB", "19,9 %", "19,9"],
   );
-  assert.equal(formatMeasure("tps", 20), "20");
+  assert.equal(MEASURE_INFO.tps.format(20), "20");
 });
 
 test("la escala llega a un número redondo que se puede partir al medio, y nada queda afuera", () => {
-  const top = (measure: Measure, highest: number, memoryLimitMb: number | null = null) => chartTop(measure, highest, memoryLimitMb);
+  const top = (measure: Measure, highest: number, memoryLimitMb: number | null = null) => MEASURE_INFO[measure].top(highest, memoryLimitMb);
   assert.equal(top("tps", 20), 20);
   assert.equal(top("cpuPercent", 12), 100);
   // Con poca gente, un gráfico hasta el máximo del server sería una línea pegada al piso.

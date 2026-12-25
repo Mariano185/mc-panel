@@ -279,9 +279,9 @@ test("lo que tiene más de 30 días se borra, y el archivo deja de crecer", asyn
   assert.ok(since! >= now - 30 * DAY - 2 * MIN);
 });
 
-test("si se corta a cada rato, los puntos no se multiplican, y el que resume cortes lo dice", async (t) => {
+test("si se apaga a cada rato, los puntos no se multiplican, y el que junta huecos dice qué medidas los tienen", async (t) => {
   const path = dataDir(t);
-  // Un día entero en que se cae cada tres minutos, y un día en que el TPS va y viene.
+  // Un día entero en que se cae cada tres minutos, uno en que solo el TPS va y viene, y uno normal.
   const now = fill(path, T0, 3 * 24 * 60, (minute) => {
     if (minute < 24 * 60) return minute % 3 === 2 ? null : minute === 700 ? { tps: 3 } : {};
     return minute < 2 * 24 * 60 && minute % 2 === 0 ? { tps: null } : {};
@@ -291,18 +291,27 @@ test("si se corta a cada rato, los puntos no se multiplican, y el que resume cor
   for (let step = 0; step < 12; step++) {
     const pieces = inStep(step);
     assert.equal(pieces.length, 12);
-    assert.deepEqual(pieces.map(({ interrupted }) => interrupted), [...Array(11).fill(undefined), true]);
+    // Lo que se pudo medir siempre no tiene huecos, aunque el TPS sí.
+    const holes = step < 6 ? ["tps", "memoryMb", "cpuPercent", "players"] : ["tps"];
+    assert.deepEqual(pieces.map((point) => point.holes), [...Array(11).fill(undefined), holes]);
     // Entre todos llegan hasta el final del tramo.
     const { at, span } = pieces.at(-1)!;
     assert.ok(T0 + (step + 1) * 4 * HOUR - (at + span) <= MIN);
   }
-  assert.ok(points.slice(-6).every(({ span, interrupted }) => span === 4 * HOUR && !interrupted));
+  assert.ok(points.slice(-6).every(({ span, holes }) => span === 4 * HOUR && !holes));
   // El peor momento está, y es el mismo.
   assert.equal(Math.min(...points.map(({ tps }) => tps ?? 20)), 3);
   assert.equal(summary.tps!.worst.at, T0 + 700 * MIN);
 });
 
-test("pedir 30 días tarda menos de 100 ms, aunque se haya cortado a cada rato", async (t) => {
+test("si primero falta solo el TPS y después todo, el punto que los junta tiene huecos en todas las medidas", async (t) => {
+  const path = dataDir(t);
+  const now = fill(path, T0, 4 * 60, (minute) => (minute === 200 ? null : minute % 2 === 0 ? { tps: null } : {}));
+  const { points } = await historyOf(t, path, now, "30d");
+  assert.deepEqual(points.at(-1)!.holes, ["tps", "memoryMb", "cpuPercent", "players"]);
+});
+
+test("pedir 30 días tarda menos de 100 ms, aunque se haya apagado a cada rato", async (t) => {
   const steady = dataDir(t);
   const watched = await watchHistory(t, steady, fill(steady, T0, 30 * 24 * 60));
   const broken = dataDir(t);

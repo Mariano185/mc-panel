@@ -9,6 +9,8 @@ const KEEP_MS = RANGE_LENGTH["30d"];
 /** Un problema con la base del historial. El agente sigue andando sin ella. */
 export class HistoryError extends Error {}
 
+const readError = (error: unknown) => new HistoryError(`No se puede leer el historial: ${(error as Error).message}`);
+
 /** Lo que se avisa cuando la base no anda. */
 export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso ni la actividad.";
 
@@ -69,15 +71,20 @@ export class History {
     this.#write(() => this.#db.prepare("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)").run(id, at, kind, player ?? null));
   }
 
-  /** Los minutos guardados desde un momento, del más viejo al más nuevo. Donde no hubo muestras no hay nada. */
-  minutes(from: number): MetricsSample[] {
-    const rows = this.#read(() => {
+  /**
+   * Los minutos guardados desde un momento, del más viejo al más nuevo. Donde no hubo muestras no hay nada. Se leen de a
+   * uno, a medida que se recorren: en 30 días son 43.000, y juntarlos primero en una lista tarda el doble.
+   */
+  *minutes(from: number): Generator<MetricsSample, void> {
+    try {
       const query = this.#db.prepare("SELECT at, tps, memory_mb, cpu_percent, players FROM samples WHERE at >= ? ORDER BY at");
-      // En 30 días son 43.000 filas: como listas se leen en la mitad del tiempo que como objetos.
+      // Como listas se leen en la mitad del tiempo que como objetos.
       query.setReturnArrays(true);
-      return query.all(from);
-    }) as unknown as [number, number | null, number, number, number][];
-    return rows.map(([at, tps, memoryMb, cpuPercent, players]) => ({ at, tps, memoryMb, cpuPercent, players, span: MINUTE }));
+      const rows = query.iterate(from) as unknown as Iterable<[number, number | null, number, number, number]>;
+      for (const [at, tps, memoryMb, cpuPercent, players] of rows) yield { at, tps, memoryMb, cpuPercent, players, span: MINUTE };
+    } catch (error) {
+      throw readError(error);
+    }
   }
 
   /** El primer minuto guardado, o null si no hay ninguno. */
@@ -112,7 +119,7 @@ export class History {
     try {
       return query();
     } catch (error) {
-      throw new HistoryError(`No se puede leer el historial: ${(error as Error).message}`);
+      throw readError(error);
     }
   }
 }

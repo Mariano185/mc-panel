@@ -65,9 +65,9 @@ export class SimulatedServer implements MinecraftServer {
   #activity: ActivityItem[];
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
-  /** Los minutos medidos desde el principio de esa hora. Los de antes se inventan recién cuando se piden. */
+  /** Los minutos medidos desde el principio de esa hora, hasta 30 días. Los de antes se inventan recién cuando se piden. */
   readonly #minutes: MetricsSample[] = [];
-  readonly #createdAt: number;
+  readonly #inventedUntil: number;
   readonly #firstStartedAt: number;
   readonly #game: Game = {
     disconnect: (name) => this.#leave(this.#find(name)),
@@ -103,7 +103,6 @@ export class SimulatedServer implements MinecraftServer {
     this.#seed = options.seed;
     this.#random = seededRandom(options.seed);
     this.#now = options.now ?? Date.now();
-    this.#createdAt = this.#now;
     this.#since = this.#firstStartedAt = this.#now - 4 * HOUR - 56 * MINUTE;
     this.#players = inventedPlayers(this.#now);
     // Del registro sale la IP de los que entraron desde que arrancó.
@@ -111,6 +110,7 @@ export class SimulatedServer implements MinecraftServer {
     this.#activity = inventedActivity(this.#since, this.#players);
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
     for (const sample of this.#samples) this.#addToMinutes(sample);
+    this.#inventedUntil = this.#minutes[0]!.at;
     for (const line of inventedConsole(this.#since, this.#now, this.#activity, this.#seed)) {
       this.#console = addConsoleLine(this.#console, { id: this.#nextLineId++, ...line });
     }
@@ -312,14 +312,17 @@ export class SimulatedServer implements MinecraftServer {
   /** Lo inventado de antes, con sus huecos, y lo que se midió después. */
   async metricsHistory(range: HistoryRange): Promise<UsageHistory> {
     const to = this.#now;
-    const before = inventedMinutes({ from: to - RANGE_LENGTH[range], to: this.#minutes[0]!.at, startedAt: this.#firstStartedAt, seed: this.#seed });
-    return summarizeUsage([...before, ...this.#minutes], { range, to, since: this.#createdAt - RANGE_LENGTH["30d"] });
+    const before = inventedMinutes({ from: to - RANGE_LENGTH[range], to: this.#inventedUntil, startedAt: this.#firstStartedAt, seed: this.#seed });
+    // Como el de verdad, tiene lo de los últimos 30 días.
+    return summarizeUsage([...before, ...this.#minutes], { range, to, since: to - RANGE_LENGTH["30d"] });
   }
 
   #addToMinutes(sample: MetricsSample) {
     const last = this.#minutes.at(-1) ?? null;
     const minute = addToMinute(last, sample);
-    if (minute !== last) this.#minutes.push(minute);
+    if (minute === last) return;
+    this.#minutes.push(minute);
+    if (this.#minutes[0]!.at < this.#now - RANGE_LENGTH["30d"]) this.#minutes.shift();
   }
 
   subscribe(listener: (event: ServerEvent) => void): () => void {

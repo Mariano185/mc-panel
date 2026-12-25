@@ -219,7 +219,7 @@ export class RealServer implements ReadOnlyServer {
 
   /** Los minutos guardados y, después, las muestras de cada 2 segundos desde que arrancó. */
   async recentMetrics(): Promise<MetricsSample[]> {
-    const stored = this.#withHistory((history) => history.minutes(this.#now() - RECENT_MS));
+    const stored = this.#withHistory((history) => [...history.minutes(this.#now() - RECENT_MS)]);
     if (!stored) return [...this.#samples];
     const firstLive = this.#samples[0]?.at ?? Infinity;
     return [...stored.filter(({ at, span = 0 }) => at + span <= firstLive), ...this.#samples];
@@ -228,9 +228,9 @@ export class RealServer implements ReadOnlyServer {
   /** Lo guardado del período. Sin la base falla: con lo de la última hora parecería que el historial recién empieza. */
   async metricsHistory(range: HistoryRange): Promise<UsageHistory> {
     const to = this.#now();
-    const stored = this.#withHistory((history) => ({ minutes: history.minutes(to - RANGE_LENGTH[range]), since: history.since() }));
-    if (!stored) throw new ActionError("invalid_state", "El agente no puede leer el historial guardado. En su registro dice por qué.");
-    return summarizeUsage(stored.minutes, { range, to, since: stored.since });
+    const usage = this.#withHistory((history) => summarizeUsage(history.minutes(to - RANGE_LENGTH[range]), { range, to, since: history.since() }));
+    if (!usage) throw new ActionError("invalid_state", "El agente no puede leer el historial guardado. En su registro dice por qué.");
+    return usage;
   }
 
   async whitelist(): Promise<Whitelist | null> {

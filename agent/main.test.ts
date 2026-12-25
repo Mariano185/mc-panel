@@ -9,6 +9,7 @@ import { answerWell, startFakeGame } from "../test/fake-game.ts";
 import { startFakeRcon, tpsReply } from "../test/fake-rcon.ts";
 import { copySampleServer } from "../test/sample-server.ts";
 import { systemctlShow } from "../test/systemctl.ts";
+import { History } from "./history.ts";
 
 const MAIN = ["agent/main.ts"];
 /** El entorno sin la configuración que pueda haber en esta máquina. */
@@ -231,6 +232,24 @@ test("la actividad sigue ahí después de reiniciar el agente", async (t) => {
 
   await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
   assert.deepEqual((await ask(env.AGENT_SOCKET, "activity.list")).data, seen);
+});
+
+test("el primer pedido de 30 días, recién arrancado, también tarda menos de 100 ms", async (t) => {
+  const { env } = fakeSystemctl(t);
+  const minute = 60_000;
+  const end = Math.floor(Date.now() / minute) * minute;
+  let at = end - 30 * 24 * 60 * minute;
+  const history = History.open(env.AGENT_HISTORY, () => at);
+  // Cada 200 minutos falta uno: así hay huecos en todos los tramos.
+  for (let i = 0; at < end; i++, at += minute) if (i % 200) history.addMinute({ at, tps: 19.9, memoryMb: 2048 + (i % 500), cpuPercent: 10.5, players: i % 5 });
+  history.close();
+  await startMain(t, env);
+  await statusOf(env.AGENT_SOCKET);
+  const started = performance.now();
+  const { points } = (await ask(env.AGENT_SOCKET, "metrics.history", { range: "30d" })).data;
+  const took = performance.now() - started;
+  t.diagnostic(`${points.length} puntos en ${took.toFixed(1)} ms`);
+  assert.ok(points.length > 180 && took < 100, `tardó ${took} ms`);
 });
 
 test("si no puede abrir el historial arranca igual, sin historial, y lo avisa", async (t) => {

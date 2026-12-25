@@ -103,7 +103,7 @@ const HistoryView = memo(function HistoryView({ history, memoryLimitMb, asTable 
         <>
           <p className="text-muted-foreground text-sm">
             Cada {asTable ? "renglón" : "punto"} resume hasta {formatDuration(RANGE_STEP[history.range])} y muestra lo peor de ese rato: el TPS más bajo, y lo más alto de lo demás.{" "}
-            {!asTable && "Donde la línea se corta, con una marca abajo, no hay datos: el server estaba apagado o no se lo pudo medir."}
+            {!asTable && "Donde la línea se corta, con una marca abajo, no hay datos: el server estaba apagado o no se lo pudo medir. Con un clic, el momento queda fijo hasta que hagas clic afuera."}
           </p>
           {asTable ? (
             <UsageTable history={history} moments={moments} />

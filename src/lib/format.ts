@@ -14,22 +14,28 @@ export function formatDuration(ms: number): string {
   return rest ? `${main} ${rest}` : main;
 }
 
-const DAY_FORMAT: Intl.DateTimeFormatOptions = { day: "numeric", month: "numeric" };
-const TIME_FORMAT: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const { format } = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
+/** Un número con un decimal como mucho: "20", "19,8". */
+export const formatNumber = (value: number) => format(value);
+
+const DATE_FORMATS = {
+  day: { day: "numeric", month: "numeric" },
+  time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
 /** Crear uno cuesta mucho más que usarlo, y la tabla de los gráficos necesita cientos de horas. */
 const formats = new Map<string, Intl.DateTimeFormat>();
 
-function formatDate(at: number, options: Intl.DateTimeFormatOptions, timeZone?: string): string {
-  const key = `${options === DAY_FORMAT} ${timeZone}`;
+function formatDate(at: number, kind: keyof typeof DATE_FORMATS, timeZone?: string): string {
+  const key = `${kind} ${timeZone}`;
   let format = formats.get(key);
-  if (!format) formats.set(key, (format = new Intl.DateTimeFormat("es-AR", { ...options, timeZone })));
+  if (!format) formats.set(key, (format = new Intl.DateTimeFormat("es-AR", { ...DATE_FORMATS[kind], timeZone })));
   return format.format(at);
 }
 
 /** El día local: "1/1". */
-export const formatDay = (at: number, timeZone?: string) => formatDate(at, DAY_FORMAT, timeZone);
+export const formatDay = (at: number, timeZone?: string) => formatDate(at, "day", timeZone);
 /** La hora local: "21:05". */
-export const formatTime = (at: number, timeZone?: string) => formatDate(at, TIME_FORMAT, timeZone);
+export const formatTime = (at: number, timeZone?: string) => formatDate(at, "time", timeZone);
 
 /** La hora local, y también el día si no es hoy: "21:05", "1/1 21:05". */
 export function formatMoment(at: number, now: number, timeZone?: string): string {
