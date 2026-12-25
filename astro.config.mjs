@@ -11,5 +11,10 @@ export default defineConfig({
   security: { checkOrigin: false },
   // Solo esta máquina. Abrirlo a la red es una decisión aparte.
   server: { host: "127.0.0.1", port: 4321 },
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    // El panel compilado lleva adentro sus dependencias: donde se instala no hace falta npm ni node_modules.
+    // Solo al compilar: con `astro dev` tienen que quedar afuera.
+    ...(process.argv.includes("build") && { ssr: { noExternal: true } }),
+  },
 });
