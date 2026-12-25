@@ -1,12 +1,7 @@
 import type { MetricsSample, ServerStatus } from "../../agent/minecraft-server.ts";
 import { RECENT_MS } from "../../agent/recent.ts";
-import { chartLines, GAP_MS, type Point } from "@/lib/chart";
-
-const MB_PER_GB = 1024;
-/** Con poca gente, un gráfico hasta el máximo del server sería una línea pegada al piso. */
-const FEW_PLAYERS = 5;
-
-const { format } = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
+import { areaPath, chartLines, FEW_PLAYERS, GAP_MS, linePath, MB_PER_GB, type Point } from "@/lib/chart";
+import { formatNumber } from "@/lib/format";
 
 interface Indicator {
   label: string;
@@ -24,7 +19,7 @@ const INDICATORS: Indicator[] = [
   {
     label: "Memoria",
     value: ({ memoryMb }) => memoryMb / MB_PER_GB,
-    unit: ({ memoryLimitMb }) => (memoryLimitMb === null ? "GB" : `de ${format(memoryLimitMb / MB_PER_GB)} GB`),
+    unit: ({ memoryLimitMb }) => (memoryLimitMb === null ? "GB" : `de ${formatNumber(memoryLimitMb / MB_PER_GB)} GB`),
     max: ({ memoryLimitMb }, samples) => (memoryLimitMb ?? Math.max(...samples.map(({ memoryMb }) => memoryMb))) / MB_PER_GB,
   },
   { label: "Procesador", value: ({ cpuPercent }) => cpuPercent, unit: () => "%", max: () => 100 },
@@ -60,7 +55,7 @@ export function Usage({ status, samples, now }: { status: ServerStatus; samples:
               <p className="mt-1 mb-2 flex items-baseline gap-2">
                 {shown !== null ? (
                   <>
-                    <span className="text-3xl leading-tight font-semibold">{format(shown)}</span> <span className="text-muted-foreground">{unit(status)}</span>
+                    <span className="text-3xl leading-tight font-semibold">{formatNumber(shown)}</span> <span className="text-muted-foreground">{unit(status)}</span>
                   </>
                 ) : (
                   <>
@@ -78,8 +73,6 @@ export function Usage({ status, samples, now }: { status: ServerStatus; samples:
   );
 }
 
-const path = (line: Point[]) => line.map(({ x, y }, i) => `${i ? "L" : "M"}${(x * 100).toFixed(2)} ${((1 - y) * 100).toFixed(2)}`).join("");
-
 /** `live` marca con un punto el valor de ahora. El número ya está escrito, así que el dibujo no se lee en voz alta. */
 function Chart({ lines, live }: { lines: Point[][]; live: boolean }) {
   const end = lines.at(-1)?.at(-1);
@@ -88,9 +81,9 @@ function Chart({ lines, live }: { lines: Point[][]; live: boolean }) {
       <svg className="text-chart block size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
         {lines.map((line, i) => (
           <g key={i}>
-            <path fill="currentColor" fillOpacity={0.12} d={`${path(line)}V100H${(line[0]!.x * 100).toFixed(2)}Z`} />
+            <path fill="currentColor" fillOpacity={0.12} d={areaPath(line)} />
             {/* El tramo de largo cero hace que una muestra suelta se vea como un punto. */}
-            <path data-line fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" d={`${path(line)}h0`} />
+            <path data-line fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" d={`${linePath(line)}h0`} />
           </g>
         ))}
       </svg>

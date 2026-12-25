@@ -1,9 +1,9 @@
-import type { ActionName, ActionParams } from "../../agent/actions.ts";
+import type { ActionName, ActionParams, ActionResult } from "../../agent/actions.ts";
 
 const TIMEOUT_MS = 10_000;
 
-/** Pide una acción desde el navegador. Si no se puede hacer, el error trae el motivo para mostrarlo. */
-export async function sendAction<A extends ActionName>(action: A, params: ActionParams<A>): Promise<void> {
+/** Pide una acción desde el navegador y devuelve lo que contesta el agente. Si no se puede hacer, el error trae el motivo para mostrarlo. */
+export async function sendAction<A extends ActionName>(action: A, params: ActionParams<A>): Promise<ActionResult<A>> {
   const response = await fetch("/api/action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -12,7 +12,7 @@ export async function sendAction<A extends ActionName>(action: A, params: Action
   }).catch(() => {
     throw new Error("No se pudo hablar con el panel. Fijate si tenés red.");
   });
-  if (response.ok) return;
-  const { error } = await response.json().catch(() => ({}));
+  const { data, error } = await response.json().catch(() => ({}));
+  if (response.ok) return data;
   throw new Error(error ?? "El panel no pudo hacerlo. Probá de nuevo.");
 }

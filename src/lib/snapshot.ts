@@ -8,7 +8,7 @@ export const SNAPSHOT_REQUESTS: { [K in keyof Snapshot]: { action: ActionName; p
   players: { action: "players.list" },
   console: { action: "console.history" },
   activity: { action: "activity.list" },
-  metrics: { action: "metrics.history", params: { range: "1h" } },
+  metrics: { action: "metrics.recent" },
   whitelist: { action: "whitelist.get" },
 };
 export const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_REQUESTS) as (keyof Snapshot)[];

@@ -29,7 +29,7 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
 
-  for (const name of ["Inicio", "Consola", "Jugadores", "Salir"]) {
+  for (const name of ["Inicio", "Consola", "Jugadores", "Gráficos", "Salir"]) {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name, visible: true });
   }
@@ -40,9 +40,9 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
 test("el menú solo tiene pantallas que existen y marca la actual", async ({ page, logIn }) => {
   await logIn();
   const links = page.getByRole("navigation", { name: "Secciones" }).getByRole("link");
-  for (const [path, current] of [["/", "Inicio"], ["/consola", "Consola"], ["/jugadores?jugador=ElZorro", "Jugadores"]] as const) {
+  for (const [path, current] of [["/", "Inicio"], ["/consola", "Consola"], ["/jugadores?jugador=ElZorro", "Jugadores"], ["/graficos?periodo=7d", "Gráficos"]] as const) {
     await page.goto(path);
-    await expect(links).toHaveText(["Inicio", "Consola", "Jugadores"]);
+    await expect(links).toHaveText(["Inicio", "Consola", "Jugadores", "Gráficos"]);
     await expect(page.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
     await expect(links.and(page.locator("[aria-current]"))).toHaveCount(1);
   }
@@ -98,6 +98,15 @@ for (const width of [360, 768, 1360]) {
 
     await page.goto("/jugadores?jugador=MateAmargo");
     await expect(page.getByRole("complementary", { name: "Detalle del jugador" }).getByRole("heading")).toBeVisible();
+    expect(await overflow()).toBe(0);
+
+    await page.goto("/graficos");
+    const toggle = page.getByRole("button", { name: "Ver como tabla" });
+    await expect(toggle).toBeEnabled();
+    expect(await overflow()).toBe(0);
+    // La tabla no entra en un celular: se corre sola, sin correr la página.
+    await toggle.click();
+    await expect(page.getByRole("table", { name: "Historial de uso" })).toBeVisible();
     expect(await overflow()).toBe(0);
   });
 }

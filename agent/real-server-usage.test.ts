@@ -67,7 +67,7 @@ async function watchUsage(t: TestContext, { answer = ((_, reply) => reply(tpsRep
     measure: async () => {
       await server.measureTps().catch((error: Error) => void errors.push(error.message));
     },
-    samples: async () => (await ask(socketPath, "metrics.history", { range: "1h" })).data as { at: number; tps: number | null; memoryMb: number; cpuPercent: number; players: number }[],
+    samples: async () => (await ask(socketPath, "metrics.recent")).data as { at: number; tps: number | null; memoryMb: number; cpuPercent: number; players: number }[],
   };
 }
 

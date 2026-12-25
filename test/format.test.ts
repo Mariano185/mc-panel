@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDuration, formatMoment } from "../src/lib/format.ts";
+import { formatDuration, formatMoment, formatSpan } from "../src/lib/format.ts";
 
 test("las duraciones se leen con las dos unidades que importan", () => {
   const [S, M, H, D] = [1000, 60_000, 3_600_000, 86_400_000];
@@ -17,4 +17,15 @@ test("la hora sale en la zona horaria pedida, y con el día si no es hoy", () =>
   assert.equal(formatMoment(at, now, "America/Argentina/Buenos_Aires"), "21:05");
   assert.equal(formatMoment(at, now, "UTC"), "00:05");
   assert.equal(formatMoment(at - 3 * 3_600_000, now, "UTC"), "1/1 21:05");
+});
+
+test("un rato se dice con los días que hacen falta", () => {
+  const at = (day: number, hour: number, minute = 0) => Date.UTC(2026, 0, day, hour, minute);
+  const now = at(31, 12);
+  assert.equal(formatSpan(at(31, 9), at(31, 9, 5), now, "UTC"), "09:00 a 09:05");
+  assert.equal(formatSpan(at(30, 20), at(30, 21), now, "UTC"), "30/1 20:00 a 21:00");
+  // La medianoche es el final del día, no el principio del que sigue.
+  assert.equal(formatSpan(at(30, 23), at(31, 0), now, "UTC"), "30/1 23:00 a 00:00");
+  assert.equal(formatSpan(at(28, 22), at(31, 8, 20), now, "UTC"), "28/1 22:00 a 31/1 08:20");
+  assert.equal(formatSpan(at(31, 2), at(31, 3), now, "America/Argentina/Buenos_Aires"), "30/1 23:00 a 00:00");
 });

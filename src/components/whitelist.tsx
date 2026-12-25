@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type SubmitEvent, useId, useRef, useState } from "react";
 import type { Player, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
 import { PLAYER_NAME_MAX_LENGTH, sameName } from "../../agent/params.ts";
 import { useAction } from "@/hooks/use-action";
@@ -118,7 +118,7 @@ function AddForm({ names, disabled, hydrated, onAdd }: AddFormProps) {
   const id = useId();
   const hint = useId();
   const problem = text.trim() === "" && !tried ? null : addProblem(text, names);
-  const add = async (event: FormEvent) => {
+  const add = async (event: SubmitEvent) => {
     event.preventDefault();
     if (disabled) return;
     const name = text.trim();

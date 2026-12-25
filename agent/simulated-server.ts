@@ -1,17 +1,20 @@
 import { ActionError } from "./action-error.ts";
 import {
-  type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type IpBan, type MetricsRange, type MetricsSample, type MinecraftServer,
-  type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type Whitelist,
+  type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample, type MinecraftServer,
+  type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
+  type Whitelist,
 } from "./minecraft-server.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
 import { sameName } from "./params.ts";
+import { RANGE_LENGTH } from "./ranges.ts";
 import { addActivity, addConsoleLine, addSample } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
-  CHAT, inventedActivity, inventedAddress, inventedConsole, inventedHistory, inventedLastHour, inventedPlayers, inventedSample, LAG_WARNING,
+  CHAT, inventedActivity, inventedAddress, inventedConsole, inventedLastHour, inventedMinutes, inventedPlayers, inventedSample, LAG_WARNING,
   RCON_EVERY_SECONDS, RCON_QUERY, seededRandom,
 } from "./simulated-world.ts";
+import { addToMinute, summarizeUsage } from "./usage-history.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -62,6 +65,10 @@ export class SimulatedServer implements MinecraftServer {
   #activity: ActivityItem[];
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
+  /** Los minutos medidos desde el principio de esa hora, hasta 30 días. Los de antes se inventan recién cuando se piden. */
+  readonly #minutes: MetricsSample[] = [];
+  readonly #inventedUntil: number;
+  readonly #firstStartedAt: number;
   readonly #game: Game = {
     disconnect: (name) => this.#leave(this.#find(name)),
     setBanned: (name, banned) => {
@@ -96,12 +103,14 @@ export class SimulatedServer implements MinecraftServer {
     this.#seed = options.seed;
     this.#random = seededRandom(options.seed);
     this.#now = options.now ?? Date.now();
-    this.#since = this.#now - 4 * HOUR - 56 * MINUTE;
+    this.#since = this.#firstStartedAt = this.#now - 4 * HOUR - 56 * MINUTE;
     this.#players = inventedPlayers(this.#now);
     // Del registro sale la IP de los que entraron desde que arrancó.
     for (const player of this.#players) if (player.status === "online" || (player.status === "offline" && player.since > this.#since)) this.#learnAddress(player);
     this.#activity = inventedActivity(this.#since, this.#players);
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
+    for (const sample of this.#samples) this.#addToMinutes(sample);
+    this.#inventedUntil = this.#minutes[0]!.at;
     for (const line of inventedConsole(this.#since, this.#now, this.#activity, this.#seed)) {
       this.#console = addConsoleLine(this.#console, { id: this.#nextLineId++, ...line });
     }
@@ -296,9 +305,24 @@ export class SimulatedServer implements MinecraftServer {
     return [...this.#activity];
   }
 
-  async metricsHistory(range: MetricsRange) {
-    if (range === "1h") return [...this.#samples];
-    return inventedHistory(range, this.#now, this.#seed);
+  async recentMetrics() {
+    return [...this.#samples];
+  }
+
+  /** Lo inventado de antes, con sus huecos, y lo que se midió después. */
+  async metricsHistory(range: HistoryRange): Promise<UsageHistory> {
+    const to = this.#now;
+    const before = inventedMinutes({ from: to - RANGE_LENGTH[range], to: this.#inventedUntil, startedAt: this.#firstStartedAt, seed: this.#seed });
+    // Como el de verdad, tiene lo de los últimos 30 días.
+    return summarizeUsage([...before, ...this.#minutes], { range, to, since: to - RANGE_LENGTH["30d"] });
+  }
+
+  #addToMinutes(sample: MetricsSample) {
+    const last = this.#minutes.at(-1) ?? null;
+    const minute = addToMinute(last, sample);
+    if (minute === last) return;
+    this.#minutes.push(minute);
+    if (this.#minutes[0]!.at < this.#now - RANGE_LENGTH["30d"]) this.#minutes.shift();
   }
 
   subscribe(listener: (event: ServerEvent) => void): () => void {
@@ -325,6 +349,7 @@ export class SimulatedServer implements MinecraftServer {
     if (this.#now % METRICS_EVERY < SECOND) {
       const sample = inventedSample(this.#now, this.#online().length, this.#random);
       this.#samples = addSample(this.#samples, sample);
+      this.#addToMinutes(sample);
       this.#emit({ type: "metrics", sample });
       if (sample.tps !== null && sample.tps < LAG_TPS) this.#print("warning", LAG_WARNING);
     }

@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { type AnyServer, METRICS_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
+import { type AnyServer, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
 import { flag, oneOf, params, playerName } from "./params.ts";
 
@@ -59,7 +59,8 @@ export const actions = {
 
   "activity.list": reads(params({}), (server) => server.activity()),
 
-  "metrics.history": reads(params({ range: oneOf(METRICS_RANGES) }), (server, { range }) => server.metricsHistory(range)),
+  "metrics.recent": reads(params({}), (server) => server.recentMetrics()),
+  "metrics.history": reads(params({ range: oneOf(HISTORY_RANGES) }), (server, { range }) => server.metricsHistory(range)),
 };
 
 export type ActionName = keyof typeof actions;

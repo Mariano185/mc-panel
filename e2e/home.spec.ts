@@ -15,7 +15,7 @@ test("los números son los del agente y cambian solos", async ({ page, server })
   const es = (value: number | null) => String(value).replace(".", ",");
   await page.goto("/");
   for (let i = 0; i < 3; i++) {
-    const { tps, memoryMb, cpuPercent } = (await server.metricsHistory("1h")).at(-1)!;
+    const { tps, memoryMb, cpuPercent } = (await server.recentMetrics()).at(-1)!;
     const { playersOnline } = await server.status();
     await expect(indicator(page, "TPS")).toHaveText(new RegExp(`^TPS${es(tps)} ?de 20`));
     await expect(indicator(page, "Memoria")).toHaveText(new RegExp(`^Memoria${es(Math.round((memoryMb / 1024) * 10) / 10)} ?de 4 GB`));

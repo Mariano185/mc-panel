@@ -1,0 +1,17 @@
+---
+import { Charts } from "../components/charts";
+import Panel from "../layouts/panel.astro";
+import { askAgent } from "../lib/agent";
+import { readRange } from "../lib/usage-history";
+
+const { search } = Astro.url;
+// Si falta algo, la pantalla lo vuelve a pedir y dice por qué no está.
+const [status, history] = await Promise.all([
+  askAgent("server.status", {}).catch(() => null),
+  askAgent("metrics.history", { range: readRange(search) }).catch(() => null),
+]);
+---
+
+<Panel title="Gráficos">
+  <Charts client:load initial={{ status, history }} search={search} />
+</Panel>
