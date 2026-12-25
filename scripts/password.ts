@@ -17,5 +17,6 @@ if (password === "") {
   console.error("La contraseña no puede estar vacía.");
   process.exit(1);
 }
-console.error("Copiá esta línea en el archivo .env:");
+// Cuando la lee un programa no hay nada que copiar.
+if (process.stdout.isTTY) console.error("Copiá esta línea en el archivo .env:");
 console.log(`PANEL_PASSWORD_HASH=${await hashPassword(password)}`);
