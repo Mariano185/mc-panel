@@ -13,5 +13,9 @@ test("el panel compilado anda sin node_modules", async (t) => {
   const panel = await runPanel({ PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH }, [join(dir, "dist/server/entry.mjs")]);
   t.after(panel.close);
   assert.ok(panel.url, panel.output());
-  assert.equal((await fetch(`${panel.url}/login`)).status, 200, panel.output());
+  const login = await fetch(`${panel.url}/login`);
+  assert.equal(login.status, 200, panel.output());
+  const [style] = /\/_astro\/[^"]+\.css/.exec(await login.text()) ?? [];
+  assert.ok(style);
+  assert.equal((await fetch(`${panel.url}${style}`)).status, 200);
 });

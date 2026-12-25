@@ -15,6 +15,7 @@
     "build": "astro build",
     "start": "node --env-file-if-exists=.env scripts/start.ts",
     "password": "node scripts/password.ts",
+    "package": "npm run build && node scripts/package.ts",
     "test": "npm run build && node --test \"{agent,test}/**/*.test.ts\"",
     "e2e": "npm run build && playwright test",
     "check": "astro check && tsc --noEmit"
