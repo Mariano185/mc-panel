@@ -10,7 +10,7 @@ export function ActivityLog({ initial, search }: { initial: InitialLog<ActivityI
     <LogScreen
       log={ACTIVITY_LOG}
       title="Bitácora"
-      intro="Lo que va pasando en el server: quién entra, quién sale y cuándo se prende, se apaga o se cae."
+      intro={<>Lo que va pasando en el server: quién entra, quién sale y cuándo se prende, se apaga o se cae. Las trampas van aparte, en el <a href="tramposos" className="text-link-light font-semibold hover:underline">historial de tramposos</a>.</>}
       status={snapshot?.status ?? initial.status}
       recent={snapshot?.activity}
       initial={initial}
