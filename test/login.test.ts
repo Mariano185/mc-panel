@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { LoginAttempts } from "../src/lib/login-attempts.ts";
+import { DEMO_OWNER } from "../src/lib/demo.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession } from "../src/lib/session.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
@@ -18,7 +19,7 @@ async function panelWith(t: TestContext, env: Record<string, string> = {}) {
   const { url } = panel;
   const post = (path: string, { headers, ...options }: RequestOptions = {}) =>
     send(url + path, { method: "POST", headers: { origin: url, ...headers }, ...options });
-  const logIn = (password: string, options?: RequestOptions) => submit(`${url}/login`, { password }, options);
+  const logIn = (password: string, { name = DEMO_OWNER, ...options }: RequestOptions & { name?: string } = {}) => submit(`${url}/login`, { name, password }, options);
   const get = (path: string, cookie?: string) => send(url + path, { headers: cookie ? { cookie } : {} });
   return { url, get, post, logIn };
 }
@@ -49,20 +50,38 @@ test("el login y sus archivos se ven sin sesión, y la demo dice su contraseña"
   const { get } = await panelWith(t);
   const page = await get("/login");
   assert.equal(page.status, 200);
-  assert.match(page.body, /la contraseña es <strong>demo<\/strong>/);
+  assert.match(page.body, /Entrá como <strong>MateAmargo<\/strong>, con la contraseña <strong>demo<\/strong>/);
   const stylesheet = /href="(\/_astro\/[^"]+\.css)"/.exec(page.body)?.[1];
   assert.equal((await get(stylesheet!)).status, 200);
 });
 
-test("con otra contraseña, el login no habla de la demo", async (t) => {
-  const { stdout } = spawnSync(process.execPath, ["scripts/password.ts"], { input: "una clave larga\n", encoding: "utf8" });
-  const hash = /^PANEL_PASSWORD_HASH=(\S+)$/m.exec(stdout)![1]!;
-  assert.doesNotMatch(stdout, /una clave larga/);
-
-  const { get, logIn } = await panelWith(t, { PANEL_PASSWORD_HASH: hash });
+test("fuera de la demo, el login no habla de ella", async (t) => {
+  const { get } = await panelWith(t, { PANEL_DEMO: "" });
   assert.doesNotMatch((await get("/login")).body, /demo/i);
-  assert.equal((await logIn("demo")).status, 401);
-  assert.equal((await logIn("una clave larga")).status, 303);
+});
+
+test("entra con el nombre sin importar las mayúsculas", async (t) => {
+  const { logIn } = await panelWith(t);
+  for (const name of ["MateAmargo", "mateamargo", "MATEAMARGO"]) assert.equal((await logIn("demo", { name })).status, 303, name);
+});
+
+test("un nombre que no existe recibe la misma respuesta que una contraseña equivocada, y tarda lo mismo", async (t) => {
+  const { logIn } = await panelWith(t);
+  const attempt = async (name: string, from: string) => {
+    const start = performance.now();
+    const { status, body } = await logIn("otra", { name, from });
+    // Lo único distinto es el nombre que se escribió, que vuelve en el formulario.
+    return { status, body: body.replace(`value="${name}"`, ""), ms: performance.now() - start };
+  };
+  const [existing, missing]: number[][] = [[], []];
+  for (let i = 2; i < 7; i++) {
+    const [wrong, unknown] = [await attempt("MateAmargo", `127.0.0.${i}`), await attempt("NoExiste", `127.0.1.${i}`)];
+    assert.deepEqual([unknown.status, unknown.body], [401, wrong.body]);
+    existing!.push(wrong.ms);
+    missing!.push(unknown.ms);
+  }
+  const median = (times: number[]) => times.sort((a, b) => a - b)[2]!;
+  assert.ok(median(missing!) > median(existing!) / 2, `${missing} contra ${existing}`);
 });
 
 test("entra con la contraseña y sale", async (t) => {
@@ -70,7 +89,7 @@ test("entra con la contraseña y sale", async (t) => {
   const wrong = await logIn("otra");
   assert.equal(wrong.status, 401);
   assert.equal(wrong.cookie, undefined);
-  assert.match(wrong.body, /contraseña no es correcta/);
+  assert.match(wrong.body, /El nombre o la contraseña no son correctos/);
 
   const right = await logIn("demo");
   assert.deepEqual([right.status, right.headers.location], [303, "/"]);

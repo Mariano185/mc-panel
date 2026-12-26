@@ -1,31 +1,36 @@
 ---
+import NameField from "../components/name-field.astro";
 import PasswordField from "../components/password-field.astro";
 import { BlockButton } from "../components/ui/block-button";
 import Paper from "../layouts/paper.astro";
-import { configuredPasswordHash, DEMO_PASSWORD_HASH, verifyPassword } from "../lib/password";
+import { findByPassword, hasAdmin } from "../lib/accounts";
+import { accountsDb } from "../lib/accounts-db";
+import { DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../lib/demo";
+import { readForm } from "../lib/form";
+import { configuredPasswordHash } from "../lib/password";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../lib/session";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
 
 if (Astro.locals.sessionExpiresAt !== null) return Astro.redirect("/", 303);
 
-const hash = configuredPasswordHash();
+let name = "";
 let error: string | null = null;
 let blockedMs = loginAttempts.blockedFor(Astro.clientAddress, Date.now());
 
 if (Astro.request.method === "POST") {
-  const form = await Astro.request.formData().catch(() => null);
-  const password = form?.get("password");
+  const form = await readForm(Astro.request);
+  name = form.name ?? "";
   blockedMs = loginAttempts.count(Astro.clientAddress, Date.now());
   if (blockedMs === 0) {
-    if (typeof password === "string" && (await verifyPassword(password, hash))) {
+    if (await findByPassword(accountsDb(), name, form.password ?? "")) {
       loginAttempts.succeed(Astro.clientAddress);
-      Astro.cookies.set(SESSION_COOKIE, createSession(hash, Date.now()), {
+      Astro.cookies.set(SESSION_COOKIE, createSession(configuredPasswordHash(), Date.now()), {
         path: "/", httpOnly: true, sameSite: "strict", secure: Astro.url.protocol === "https:", maxAge: SESSION_SECONDS,
       });
       return Astro.redirect("/", 303);
     }
     Astro.response.status = 401;
-    error = "La contraseña no es correcta.";
+    error = "El nombre o la contraseña no son correctos.";
   }
 }
 
@@ -39,10 +44,12 @@ if (blockedMs > 0) {
 
 <Paper title="Entrar al panel">
   <form method="post" class="flex flex-col gap-4">
-    <PasswordField name="password" label="Contraseña" autocomplete="current-password" autofocus describedBy={error ? "error" : undefined} invalid={error !== null} />
+    <NameField value={name} describedBy={error ? "error" : undefined} invalid={error !== null} />
+    <PasswordField name="password" label="Contraseña" autocomplete="current-password" describedBy={error ? "error" : undefined} invalid={error !== null} />
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <BlockButton className="text-lg">Entrar</BlockButton>
-    {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}
+    {isDemo() && <p>Es la demo. Entrá como <strong>{DEMO_OWNER}</strong>, con la contraseña <strong>{DEMO_PASSWORD}</strong>.</p>}
+    {!hasAdmin(accountsDb()) && <p>Todavía no hay ninguna cuenta. Para crear la del admin, corré <code>mc-panel admin</code> en la máquina del panel.</p>}
     <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
   </form>
 </Paper>

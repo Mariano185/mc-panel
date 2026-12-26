@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openAccounts } from "../src/lib/accounts-db.ts";
+import { addDemoAccounts } from "../src/lib/demo.ts";
 import { startAgent, type Agent } from "../agent/agent.ts";
 import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
@@ -63,18 +65,20 @@ export async function runPanel(env: Record<string, string | undefined>, args = [
   };
 }
 
-/** El panel compilado con un agente simulado propio. La contraseña es `demo`. */
-export async function startPanel(options: { server?: AnyServer; env?: Record<string, string>; startTimeoutMs?: number } = {}) {
+/** El panel compilado con un agente simulado propio y las cuentas de la demo, o sin ninguna. */
+export async function startPanel(options: { server?: AnyServer; env?: Record<string, string>; startTimeoutMs?: number; noAccounts?: boolean } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
   const socketPath = join(dir, "agent.sock");
   const accounts = join(dir, "accounts.sqlite");
+  const db = openAccounts(accounts);
+  if (!options.noAccounts) addDemoAccounts(db);
   const server = options.server ?? new SimulatedServer({ seed: 1 });
   let agent: Agent | null = await startAgent({ server, socketPath });
   const stopAgent = async () => {
     await agent?.close();
     agent = null;
   };
-  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env }, undefined, options.startTimeoutMs);
+  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_DEMO: "true", PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env }, undefined, options.startTimeoutMs);
   if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
   return {
     url: panel.url,
@@ -88,6 +92,7 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
     close: async () => {
       await panel.close();
       await stopAgent();
+      db.close();
       await rm(dir, { recursive: true, force: true });
     },
   };

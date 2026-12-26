@@ -10,7 +10,7 @@ import { startPanel } from "./panel.ts";
 const ADA = { name: "Ada_1", password: "una clave bien larga" };
 
 async function panelWith(t: TestContext) {
-  const panel = await startPanel();
+  const panel = await startPanel({ noAccounts: true });
   t.after(panel.close);
   /** El enlace que da el comando de la máquina, con la dirección del panel. */
   const adminLink = () => {
