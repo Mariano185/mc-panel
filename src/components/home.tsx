@@ -35,12 +35,10 @@ function LiveHome({ snapshot, path, seesPlayers }: { snapshot: HomeSnapshot; pat
         </Landscape>
       </section>
       <Usage status={status} samples={metrics} now={now} />
-      <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-[3fr_2fr]">
-        <div className="flex min-w-0 flex-col gap-8 lg:order-1">
-          <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={seesPlayers ? `${path}/jugadores` : null} now={now} />
-          <RecentCheats cheats={cheats} plugin={status.plugin} players={online.length} now={now} path={`${path}/tramposos`} />
-        </div>
-        <RecentActivity activity={activity} above={`${online.length} ${cheats.at(-1)?.id}`} now={now} path={`${path}/bitacora`} />
+      <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-[3fr_2fr] lg:grid-rows-[auto_1fr]">
+        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={seesPlayers ? `${path}/jugadores` : null} now={now} />
+        <RecentActivity activity={activity} players={online.length} now={now} path={`${path}/bitacora`} />
+        <RecentCheats cheats={cheats} plugin={status.plugin} players={online.length} now={now} path={`${path}/tramposos`} />
       </div>
     </>
   );
