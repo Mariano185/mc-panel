@@ -5,23 +5,30 @@ import Panel from "../layouts/panel.astro";
 import { listAccounts } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
 import { readForm } from "../lib/form";
-import { cancelInvitation, createInvitation, INVITATION_DAYS, openInvitations, timeLeft } from "../lib/links";
+import { cancelInvitation, createInvitation, createPasswordLink, INVITATION_DAYS, LINK_HOURS, openInvitations, timeLeft } from "../lib/links";
 
 const NOTE_MAX = 40;
 const db = accountsDb();
-let made: { who: string; path: string } | null = null;
+const accounts = listAccounts(db);
+/** El enlace que se acaba de crear. */
+let made: { title: string; path: string; lasts: string } | null = null;
 
 if (Astro.request.method === "POST") {
   const { accion, ...form } = await readForm(Astro.request);
   if (accion === "invitar") {
     const who = form.para?.trim().slice(0, NOTE_MAX) || "alguien";
-    made = { who, path: createInvitation(db, who) };
+    made = { title: `Mandale este enlace a ${who}`, path: createInvitation(db, who), lasts: `${INVITATION_DAYS} días` };
   } else if (accion === "anular") cancelInvitation(db, Number(form.id));
+  else if (accion === "enlace") {
+    // El admin no: si le roban la sesión, con esto se quedarían con la cuenta. Para él está el comando de la máquina.
+    const account = accounts.find(({ id, isAdmin }) => id === Number(form.id) && !isAdmin);
+    if (account) made = { title: `Mandale este enlace a ${account.name}, para que elija otra contraseña`, path: createPasswordLink(db, account.id), lasts: `${LINK_HOURS} horas` };
+    else Astro.response.status = 400;
+  }
 }
 
 const asking = !made && Astro.url.searchParams.has("invitar");
 const invitations = openInvitations(db);
-const accounts = listAccounts(db);
 ---
 
 <Panel title="Cuentas">
@@ -46,7 +53,7 @@ const accounts = listAccounts(db);
         </form>
       )
     }
-    {made && <LinkMade title={`Mandale este enlace a ${made.who}`} path={made.path} lasts={`${INVITATION_DAYS} días`} back="/cuentas" />}
+    {made && <LinkMade title={made.title} path={made.path} lasts={made.lasts} back="/cuentas" />}
     <section>
       <h2 class="mb-1.5 text-xl font-semibold">Invitaciones sin usar</h2>
       {invitations.length === 0 && <p class="text-muted-foreground">No hay ninguna.</p>}
@@ -64,15 +71,27 @@ const accounts = listAccounts(db);
       </ul>
     </section>
     <section>
-      <h2 class="mb-1.5 text-xl font-semibold">Quiénes tienen cuenta</h2>
-      <ul>
-        {accounts.map(({ name, isAdmin }) => (
-          <li class="flex min-h-13 items-center gap-1.5 border-b">
-            <strong class="font-semibold">{name}</strong>
-            {isAdmin && <span class="text-muted-foreground">admin</span>}
-          </li>
-        ))}
-      </ul>
+      <h2 class="mb-3.5 text-xl font-semibold">Quiénes tienen cuenta</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left [&_:is(th,td)]:border-b [&_:is(th,td)]:pr-4 [&_tbody_:is(th,td)]:h-17 [&_th]:font-normal [&_thead_th]:text-muted-foreground [&_thead_th]:pb-2.5 [&_thead_th]:font-medium">
+          <thead><tr><th scope="col">Cuenta</th><th scope="col">Contraseña</th></tr></thead>
+          <tbody>
+            {accounts.map(({ id, name, isAdmin }) => (
+              <tr>
+                <th scope="row"><strong class="font-semibold">{name}</strong> {isAdmin && <span class="text-muted-foreground">admin</span>}</th>
+                <td>
+                  {isAdmin ? <span class="text-muted-foreground">La cambiás en <a href="/cuenta" class="underline">Mi cuenta</a></span> : (
+                    <form method="post" action="/cuentas">
+                      <input type="hidden" name="id" value={id} />
+                      <button name="accion" value="enlace" aria-label={`Crear un enlace para que ${name} cambie la contraseña`} class="border-input hover:bg-muted min-h-11 rounded-md border px-3.5 font-medium">Crear enlace</button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   </div>
 </Panel>
