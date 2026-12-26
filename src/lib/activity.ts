@@ -1,6 +1,6 @@
-import { ACTIVITY_ABOUT, type ActivityItem, type ActivityKind, type ActivityQuery } from "../../agent/minecraft-server.ts";
+import { ACTIVITY_ABOUT, type ActivityItem, type ActivityKind, type ActivityPage, type ActivityQuery } from "../../agent/minecraft-server.ts";
 import { isPlayerName } from "../../agent/params.ts";
-import { isAboutServer } from "../../agent/activity-page.ts";
+import { isAboutServer, matchesActivity } from "../../agent/activity-page.ts";
 
 /** Lo que se dice de cada cosa. En las de un jugador, va después de su nombre. */
 const TEXTS: Record<ActivityKind, string> = {
@@ -64,4 +64,22 @@ export function filtersSearch({ player, about }: ActivityFilters): string {
   if (about) params.set("ver", ABOUT_WORDS[about]);
   const query = params.toString();
   return query && `?${query}`;
+}
+
+/** Lo que se lleva leído de la bitácora, de lo más viejo a lo más nuevo. */
+export interface ActivityLog extends ActivityPage {
+  /** Lo último que se sabe que pasó, entre o no en los filtros. null si todavía no se sabe. */
+  newest: number | null;
+}
+
+/**
+ * Suma lo que va pasando. `recent` es lo último que pasó, sin filtrar. null si entre lo leído y eso falta algo, como después
+ * de un corte largo: hay que leer de nuevo.
+ */
+export function addRecent<L extends ActivityLog>(log: L, recent: ActivityItem[], filters: ActivityFilters): L | null {
+  const newest = recent.at(-1)?.id ?? 0;
+  if (newest === log.newest) return log;
+  if (log.newest !== null && (newest < log.newest || recent[0]!.id > log.newest + 1)) return null;
+  const last = log.items.at(-1)?.id ?? 0;
+  return { ...log, newest, items: [...log.items, ...recent.filter((item) => item.id > last && matchesActivity(item, filters))] };
 }

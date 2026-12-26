@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { SimulatedServer } from "../agent/simulated-server.ts";
+import { wait } from "../test/panel.ts";
 import { describeActivity } from "../src/lib/activity.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -88,4 +89,50 @@ test("si el agente no contesta al filtrar, lo dice y no muestra lo que no corres
   await page.getByRole("button", { name: "El server" }).click();
   await expect(page.getByRole("status").filter({ hasText: "agente" }).first()).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
+});
+
+test("lo nuevo aparece solo, sin mover lo que se está leyendo ni salirse de los filtros", async ({ page, server }) => {
+  await page.goto("/servers/1/bitacora");
+  await expect(rows(page).first()).toContainText("ElZorro entró");
+  server.join("Cactus_7");
+  await expect(rows(page).first()).toContainText("Cactus_7 entró");
+
+  await older(page).scrollIntoViewIfNeeded();
+  const reading = rows(page).nth(40);
+  const { id, y } = { id: await reading.getAttribute("data-id"), y: (await reading.boundingBox())!.y };
+  const before = await rows(page).count();
+  for (let i = 0; i < 10; i++) {
+    await server.kick("Cactus_7");
+    server.join("Cactus_7");
+  }
+  await expect(rows(page)).toHaveCount(before + 20);
+  expect((await page.locator(`[data-id="${id}"]`).boundingBox())!.y).toBeCloseTo(y, 0);
+  // Lo que se sumó arriba no corre las páginas de abajo.
+  const all = await everything(server);
+  await older(page).click();
+  await expect.poll(() => idsShown(page)).toEqual(all.slice(0, before + 70).map((entry) => entry.id));
+
+  await page.getByRole("button", { name: "El server" }).click();
+  await expect(rows(page).filter({ hasText: "entró" })).toHaveCount(0);
+  await server.kick("Cactus_7");
+  server.crash();
+  await expect(rows(page).first()).toContainText("El server se cayó");
+  wait(server, 6);
+  await expect(rows(page).first()).toContainText("El server se cayó y volvió solo");
+  await expect(rows(page).filter({ hasText: "salió" })).toHaveCount(0);
+});
+
+test("después de un corte largo la bitácora no queda salteada", async ({ page, panel, server }) => {
+  await page.goto("/servers/1/bitacora");
+  await expect(rows(page).first()).toContainText("ElZorro entró");
+  await panel.stopAgent();
+  await expect(page.getByText(/El agente no responde/).first()).toBeVisible();
+  for (let i = 0; i < 40; i++) {
+    server.join("Cactus_7");
+    await server.kick("Cactus_7");
+  }
+  await panel.startAgent();
+  await expect.poll(() => idsShown(page).then((ids) => ids[0])).toBe((await everything(server))[0]!.id);
+  const shown = await idsShown(page);
+  shown.forEach((id, i) => expect(id).toBe(shown[0]! - i));
 });
