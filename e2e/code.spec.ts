@@ -13,6 +13,7 @@ test("activar el código, y entrar con él", async ({ page }) => {
   };
   await logIn();
   await page.getByRole("link", { name: "Mi cuenta" }).click();
+  await page.getByLabel("Tu contraseña, para activarlo").fill("demo");
   await page.getByRole("button", { name: "Activar" }).click();
   await expect(page.getByRole("img", { name: "QR para la app de códigos" })).toBeVisible();
   await page.getByLabel("Código", { exact: true }).fill("000000");

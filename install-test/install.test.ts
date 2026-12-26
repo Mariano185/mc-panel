@@ -99,7 +99,7 @@ async function createAdmin(output: string) {
   const created = await submit(link);
   assert.equal(created.status, 303);
   session = created.headers.get("set-cookie")!.split(";")[0]!;
-  await turnOnCode(`http://127.0.0.1:${panelPort}`, session);
+  await turnOnCode(`http://127.0.0.1:${panelPort}`, session, PASSWORD);
 }
 
 /** La cookie para mirar el panel. La versión de antes de las cuentas pide solo la contraseña. */
