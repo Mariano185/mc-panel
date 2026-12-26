@@ -136,3 +136,28 @@ test("después de un corte largo la bitácora no queda salteada", async ({ page,
   const shown = await idsShown(page);
   shown.forEach((id, i) => expect(id).toBe(shown[0]! - i));
 });
+
+test("si se cambia de filtro mientras carga más atrás, no queda nada salteado", async ({ page, server }) => {
+  const all = (await everything(server)).map(({ id }) => id);
+  await page.goto("/servers/1/bitacora");
+  await older(page).click();
+  // Dos páginas son 100 cosas, y una caída con su arranque es un solo renglón.
+  await expect.poll(() => idsShown(page)).toEqual(all.slice(0, 99));
+  // La página que sigue tarda en llegar.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const answered = page.waitForResponse((response) => response.request().postData()?.includes("before") ?? false);
+  await page.route("**/action", async (route) => {
+    if (route.request().postData()?.includes("before")) await held;
+    await route.continue();
+  });
+  await older(page).click();
+  await page.getByRole("button", { name: "El server" }).click();
+  await expect(rows(page).filter({ hasText: "entró" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Todo", exact: true }).click();
+  await expect.poll(() => idsShown(page)).toEqual(all.slice(0, 49));
+  release();
+  await answered;
+  await older(page).click();
+  await expect.poll(() => idsShown(page)).toEqual(all.slice(0, 99));
+});
