@@ -33,7 +33,7 @@ const work = mkdtempSync(join(tmpdir(), "mc-panel-install-"));
 let releases = "";
 let panelPort = 0;
 let gamePort = "";
-let untouched = "";
+let untouched: string[] = [];
 const cleanups: (() => void)[] = [() => rmSync(work, { recursive: true, force: true })];
 
 const output = (program: string, ...args: string[]) => execFileSync(program, args, { encoding: "utf8" }).trim();
@@ -55,12 +55,18 @@ const installWith = (script: string, options: Record<string, string> = {}, ...mo
 };
 
 /** Lo que una instalación podría dejar: archivos, usuarios y servicios. */
-function machine(): string {
+function machine(): string[] {
   const files = output("find", "/etc", "/usr/local", "/run/systemd/system", "-maxdepth", "4", "-not", "-name", "*-", "-not", "-name", "ld.so.cache", "-printf", "%p %M %u:%g %l\n");
   const data = readdirSync("/var/lib").sort().join("\n");
   const users = ["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"].map((path) => readFileSync(path, "utf8"));
   const units = output("systemctl", "list-unit-files", "--no-legend", "--no-pager");
-  return [...files.split("\n").sort(), data, ...users, units, output("systemctl", "is-active", SERVER)].join("\n");
+  return [...files.split("\n").sort(), data, ...users, units, output("systemctl", "is-active", SERVER)].flatMap((text) => text.split("\n"));
+}
+
+/** Falla mostrando solo lo que cambió: la lista entera no entra en el registro. */
+function assertUntouched(when: string) {
+  const now = machine();
+  assert.deepEqual({ quedó: now.filter((line) => !untouched.includes(line)), falta: untouched.filter((line) => !now.includes(line)) }, { quedó: [], falta: [] }, when);
 }
 
 function publish(version: string, change: (dir: string) => void = () => {}, spoil = false) {
@@ -202,7 +208,7 @@ test("con algo mal no se instala, y no queda nada a medias", async () => {
     const result = await install(options, ...version);
     assert.equal(result.code, 1, result.output);
     assert.match(result.output, message);
-    assert.equal(machine(), untouched, `quedó algo después de ${JSON.stringify(options)} ${version}`);
+    assertUntouched(`después de ${JSON.stringify(options)} ${version}`);
   }
 });
 
@@ -325,6 +331,6 @@ test("desinstalar deja la máquina como estaba", async () => {
   assert.match(refused.output, /--yes/);
   const result = await mcPanel("uninstall", "--yes");
   assert.equal(result.code, 0, result.output);
-  assert.equal(machine(), untouched);
+  assertUntouched("después de desinstalar");
   assert.equal(existsSync("/run/mc-panel"), false);
 });
