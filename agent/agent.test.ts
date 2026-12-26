@@ -1091,7 +1091,7 @@ test("la bitácora simulada tiene 30 días que cierran con lo demás", async (t)
   }
 });
 
-test("lleva la actividad, sin el chat", async (t) => {
+test("lleva la bitácora, sin el chat", async (t) => {
   const { server, socketPath } = await agentWith(t);
   const list = async () => (await ask(socketPath, "activity.list")).data as { id: number; at: number; kind: string; player?: string }[];
   const before = await list();

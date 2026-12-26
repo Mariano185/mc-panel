@@ -219,7 +219,7 @@ test("el propio agente gasta menos de 1% de un procesador, mientras mide de verd
   assert.equal(samples.at(-1).tps, 20);
 });
 
-test("la actividad sigue ahí después de reiniciar el agente", async (t) => {
+test("la bitácora sigue ahí después de reiniciar el agente", async (t) => {
   const { env, says } = fakeSystemctl(t);
   const game = await startFakeGame(t, answerWell({ online: 0 }));
   const first = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });

@@ -55,7 +55,7 @@ interface Sources {
   usage?: (controlGroup: string) => Promise<Usage>;
   /** Cuántos procesadores tiene la máquina: el uso se muestra sobre el total. */
   cpus?: number;
-  /** Dónde se guarda el historial de uso y la actividad. Sin él, solo queda lo de la última hora mientras corre. */
+  /** Dónde se guarda el historial de uso y la bitácora. Sin él, solo queda lo de la última hora mientras corre. */
   history?: History | null;
   /** Para avisar lo que sale mal sin dejar de andar, como una base del historial que no se puede usar. */
   warn?: (message: string) => void;
@@ -113,7 +113,7 @@ export class RealServer implements ReadOnlyServer {
   #samples: MetricsSample[] = [];
   /** Lo peor del minuto que está corriendo, que se guarda cuando termina. */
   #minute: MetricsSample | null = null;
-  /** Dónde se guardan el historial de uso y la actividad, si se pudo abrir. */
+  /** Dónde se guardan el historial de uso y la bitácora, si se pudo abrir. */
   #history: History | null;
   /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
@@ -129,8 +129,8 @@ export class RealServer implements ReadOnlyServer {
     this.#now = sources.now ?? Date.now;
     this.#startedAt = this.#now();
     this.#history = sources.history ?? null;
-    // La actividad del Inicio sigue ahí después de reiniciar el agente. Si no se puede leer, no se usa la base:
-    // los números de la actividad nueva empezarían de cero y pisarían los guardados.
+    // La bitácora del Inicio sigue ahí después de reiniciar el agente. Si no se puede leer, no se usa la base:
+    // los números de la bitácora nueva empezarían de cero y pisarían los guardados.
     const stored = this.#withHistory((history) => [...history.activity().take(ACTIVITY_ITEMS)].reverse());
     if (!stored) this.#history = null;
     this.#activity = stored ?? [];

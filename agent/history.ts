@@ -15,7 +15,7 @@ const readError = (error: unknown) => new HistoryError(`No se puede leer el hist
 export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso ni la bitácora.";
 
 /**
- * El historial de uso y la actividad, en el SQLite que trae Node. Una muestra por minuto, con los peores valores
+ * El historial de uso y la bitácora, en el SQLite que trae Node. Una muestra por minuto, con los peores valores
  * del minuto. Lo que tiene más de 30 días se borra solo. El chat no se guarda.
  */
 export class History {
