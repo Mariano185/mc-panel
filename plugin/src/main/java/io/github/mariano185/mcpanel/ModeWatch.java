@@ -2,6 +2,7 @@ package io.github.mariano185.mcpanel;
 
 import com.google.gson.JsonObject;
 import java.util.Locale;
+import java.util.function.Consumer;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
@@ -21,9 +22,12 @@ final class ModeWatch implements Listener {
   private static final NamespacedKey SINCE = new NamespacedKey("mc_panel", "cheat_mode_since");
 
   private final CheatLog log;
+  private final Consumer<Player> beforeLeaving;
 
-  ModeWatch(CheatLog log) {
+  /** {@code beforeLeaving} anota lo que haya hecho en ese modo, para que quede antes que la vuelta. */
+  ModeWatch(CheatLog log, Consumer<Player> beforeLeaving) {
     this.log = log;
+    this.beforeLeaving = beforeLeaving;
   }
 
   /** Va último y solo si nadie lo canceló: lo que se anota es lo que pasó. */
@@ -57,6 +61,7 @@ final class ModeWatch implements Listener {
     var detail = new JsonObject();
     detail.addProperty("mode", nameOf(to));
     if (isCheat(from)) {
+      beforeLeaving.accept(player);
       detail.addProperty("from", nameOf(from));
       detail.addProperty("seconds", secondsSince(player));
     }

@@ -86,10 +86,11 @@ test("copia lo que anota el plugin", async (t) => {
   const { all, warnings } = await startAgent(t, { plugin, database });
   assert.deepEqual(await all(), [
     { id: 1, at: 1797994257408, player: "Cactus_7", kind: "mode", mode: "creative" },
-    { id: 2, at: 1797994297408, player: "Cactus_7", kind: "mode", mode: "survival", from: "creative", seconds: 40 },
-    { id: 3, at: 1798304297408, player: "Lunita22", kind: "mode", mode: "spectator", joined: true },
-    { id: 4, at: 1798304309408, player: "Lunita22", kind: "mode", mode: "survival", from: "spectator", seconds: 12 },
-    { id: 5, at: 1798304909408, player: "ElZorro", kind: "mode", mode: "creative" },
+    { id: 2, at: 1797994277408, player: "Cactus_7", kind: "take", items: { gunpowder: 64, totem_of_undying: 1 } },
+    { id: 3, at: 1797994297408, player: "Cactus_7", kind: "mode", mode: "survival", from: "creative", seconds: 40 },
+    { id: 4, at: 1798304297408, player: "Lunita22", kind: "mode", mode: "spectator", joined: true },
+    { id: 5, at: 1798304309408, player: "Lunita22", kind: "mode", mode: "survival", from: "spectator", seconds: 12 },
+    { id: 6, at: 1798304909408, player: "ElZorro", kind: "mode", mode: "creative" },
   ]);
   assert.deepEqual(warnings, []);
 });
