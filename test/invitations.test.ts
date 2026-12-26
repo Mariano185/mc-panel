@@ -7,6 +7,7 @@ import { send, submit } from "./browser.ts";
 import { everythingIn, startPanel } from "./panel.ts";
 
 const LU = { name: "Lunita22", password: "una clave bien larga" };
+const DAY = 24 * 60 * 60 * 1000;
 
 async function panelWith(t: TestContext) {
   const panel = await startPanel();
@@ -70,4 +71,44 @@ test("quien no es admin no puede ver ni usar Cuentas", async (t) => {
   }
   assert.doesNotMatch((await send(url, { headers })).body, /cuentas/);
   assert.match(await accountsPage(), /No hay ninguna\./);
+});
+
+test("con la invitación se crea la cuenta y se entra directo, sin ningún server", async (t) => {
+  const { url, invitation } = await panelWith(t);
+  const link = invitation();
+  for (let i = 0; i < 3; i++) assert.match((await send(link)).body, /vence en 7 días/);
+  const created = await submit(link, LU);
+  assert.deepEqual([created.status, created.headers.location], [303, "/"]);
+  const headers = { cookie: created.cookie! };
+  assert.match((await send(url, { headers })).body, /Todavía no estás en ningún server/);
+  assert.equal((await send(`${url}/servers/1`, { headers })).status, 404);
+
+  const again = await submit(link, { ...LU, name: "Otra" });
+  assert.deepEqual([again.status, again.cookie, /Este enlace ya se usó/.test(again.body)], [410, undefined, true]);
+});
+
+test("si dos usan la invitación a la vez, entra uno solo", async (t) => {
+  const { invitation } = await panelWith(t);
+  const link = invitation();
+  const replies = await Promise.all(["Ana", "Beto", "Caro"].map((name) => submit(link, { ...LU, name })));
+  assert.deepEqual(replies.map(({ status }) => status).sort(), [303, 410, 410]);
+});
+
+test("un nombre ocupado no gasta la invitación, y no distingue mayúsculas", async (t) => {
+  const { invitation } = await panelWith(t);
+  const link = invitation();
+  const taken = await submit(link, { ...LU, name: "mateamargo" });
+  assert.equal(taken.status, 400);
+  assert.match(taken.body, /Ese nombre ya está usado/);
+  assert.equal((await submit(link, LU)).status, 303);
+});
+
+test("la invitación vence a los 7 días", async (t) => {
+  const { invitation, accountsPage } = await panelWith(t);
+  const late = await submit(invitation(Date.now() - 7 * DAY), LU);
+  assert.deepEqual([late.status, /Este enlace venció/.test(late.body)], [410, true]);
+  assert.match(await accountsPage(), /No hay ninguna\./);
+  const inTime = invitation(Date.now() - 7 * DAY + 60_000);
+  assert.match(await accountsPage(), /Vence en 1 hora/);
+  assert.equal((await submit(inTime, LU)).status, 303);
 });
