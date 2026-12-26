@@ -264,7 +264,7 @@ test("cuando se cierra una sesión se cortan sus eventos en el momento, y los de
   const { id } = db.prepare("SELECT id FROM accounts").get() as { id: number };
   assert.equal((await submit(panel.url + createPasswordLink(db, id), { password: "una clave bien larga" })).status, 303);
   await eventually(() => stayed.ended, "el corte al cambiar la contraseña");
-  assert.equal(server.listeners, 0);
+  await eventually(() => server.listeners === 0, "el agente las suelta");
 });
 
 test("manda un latido cada 20 segundos", async (t) => {
