@@ -82,6 +82,12 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   await expect(page.getByRole("button", { name: "Entradas y salidas" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("la bitácora manda al historial de tramposos, que va aparte", async ({ page }) => {
+  await page.goto("/servers/1/bitacora");
+  await page.getByRole("link", { name: "historial de tramposos" }).click();
+  await expect(page).toHaveURL("/servers/1/tramposos");
+});
+
 test("si el agente no contesta al filtrar, lo dice y no muestra lo que no corresponde", async ({ page, panel }) => {
   await page.goto("/servers/1/bitacora");
   await expect(rows(page).first()).toBeVisible();
