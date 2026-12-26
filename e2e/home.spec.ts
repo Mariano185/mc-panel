@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures.ts";
 const LABELS = ["TPS", "Memoria", "Procesador", "Jugadores"];
 const indicator = (page: Page, label: string) => page.getByRole("group", { name: label });
 const playing = (page: Page) => page.getByRole("region", { name: "Jugando ahora" });
-const activity = (page: Page) => page.getByRole("region", { name: "Lo último que pasó" });
+const activity = (page: Page) => page.getByRole("region", { name: "Bitácora" });
 
 const ZONE = "Asia/Tokyo";
 test.use({ timezoneId: ZONE });
@@ -57,30 +57,30 @@ test("dice quién juega y desde cuándo, y avisa si no juega nadie", async ({ pa
   await expect(playing(page)).toContainText("No hay nadie conectado.");
 });
 
-test("la actividad se va sumando arriba y no se pierde al recargar", async ({ page, server }) => {
+test("la bitácora se va sumando arriba y no se pierde al recargar", async ({ page, server }) => {
   await page.goto("/servers/1");
   const items = activity(page).getByRole("listitem");
-  await expect(items.first()).toContainText("Entró ElZorro");
+  await expect(items.first()).toContainText("ElZorro entró");
   server.join("Cactus_7");
-  server.chat("Cactus_7", "esto no es actividad");
-  await expect(items.first()).toContainText("Entró Cactus_7");
+  server.chat("Cactus_7", "esto no va en la bitácora");
+  await expect(items.first()).toContainText("Cactus_7 entró");
   server.crash();
-  await expect(items.first()).toContainText("Se cayó");
+  await expect(items.first()).toContainText("El server se cayó");
   wait(server, 6);
-  await expect(activity(page)).toContainText("Se cayó y volvió a prender");
-  await expect(activity(page)).not.toContainText("esto no es actividad");
+  await expect(activity(page)).toContainText("El server se cayó y volvió solo");
+  await expect(activity(page)).not.toContainText("esto no va en la bitácora");
 
   const before = await items.allInnerTexts();
   await page.reload();
   await expect(items).toHaveText(before.map((text) => text.replace(/\s+/g, " ")));
   const { at } = (await server.activity()).findLast(({ kind }) => kind === "crashed")!;
-  await expect(items.first()).toContainText(new Date(at).toLocaleTimeString("es-AR", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+  await expect(items.first()).toContainText(new Date(at).toLocaleTimeString("es-AR", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }));
 });
 
 for (const width of [1360, 360]) test(`lo nuevo no mueve el resto de golpe a ${width} px`, async ({ page, server }) => {
   await page.setViewportSize({ width, height: 800 });
   await page.goto("/servers/1");
-  const item = activity(page).getByRole("listitem").filter({ hasText: "Entró ElZorro" });
+  const item = activity(page).getByRole("listitem").filter({ hasText: "ElZorro entró" });
   await expect(item).toBeVisible();
   // Lo más rápido que se movió ese renglón, en píxeles por milisegundo.
   await item.evaluate((element) => {

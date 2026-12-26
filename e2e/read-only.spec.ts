@@ -98,7 +98,7 @@ test("el panel sigue lo que se le hace al server por fuera", async ({ page, pane
   await change({ service: systemctlShow("esperando para volver", { startedAt: start + SECOND, activeAt: start, endedAt: start }), game: null });
   await expect(title(page)).toHaveText("Prendiendo…");
   await expect(landscape(page)).toContainText("Se cayó y está volviendo a prender.");
-  await expect(page.getByRole("region", { name: "Lo último que pasó" }).getByRole("listitem").first()).toContainText("Se cayó");
+  await expect(page.getByRole("region", { name: "Bitácora" }).getByRole("listitem").first()).toContainText("El server se cayó");
 
   await change({ service: systemctlShow("cortado a la fuerza", { offAt: start }) });
   await expect(title(page)).toHaveText("Con problemas");
