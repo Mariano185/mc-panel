@@ -62,7 +62,7 @@ curl -fLO https://github.com/Mariano185/mc-panel/releases/latest/download/mc-pan
 node mc-panel.ts install
 ```
 
-Pregunta la carpeta del server, su servicio, el puerto del juego y dónde abrir el panel. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
+Pregunta la carpeta del server, su servicio, el puerto del juego, dónde abrir el panel y, si hay un proxy, la dirección de afuera. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
 
 | Comando | Qué hace |
 |---|---|
@@ -83,15 +83,17 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 
 ### Atrás de un proxy con HTTPS
 
+Vale desde la v0.2.0. **Todavía no lo abras a internet:** falta la revisión de seguridad.
+
 El panel habla HTTP. Para abrirlo con HTTPS se pone adelante un proxy en la misma máquina, que recibe a los visitantes y le pasa los pedidos al panel. Si es la única entrada, elegí `127.0.0.1` como dirección de esta máquina.
 
 La dirección con la que se abre se dice al instalar (`--url https://panel.example.com`). Si ya está instalado, sumá `PANEL_URL=https://panel.example.com` en `/etc/mc-panel/panel.env` y corré `systemctl restart mc-panel`. Con eso:
 
 - Los enlaces de invitación y de contraseña se arman con esa dirección.
 - Se entra solo por ahí. El panel rechaza los formularios y las acciones que vengan de otro lado, también de la red de casa, y las cookies viajan solo por HTTPS.
-- Los intentos fallidos se cuentan por visitante. Su dirección es la última de `X-Forwarded-For`, que es la que agrega el proxy, y solo se le cree a uno que esté en la misma máquina.
+- Los intentos fallidos se cuentan por visitante. Su IP es la última de `X-Forwarded-For`, que es la que agrega el proxy, y solo se le cree a uno que esté en la misma máquina. En IPv6 se cuenta la red entera de cada uno.
 
-El proxy tiene que agregar la dirección de quien se conecta al final de `X-Forwarded-For`, o ponerla en lugar de lo que mandó el visitante. Si deja pasar ese encabezado sin sumar nada, un visitante puede inventarse una dirección; si no lo manda, todos comparten el límite de intentos. Tampoco tiene que cortar lo que pasa 20 segundos sin mandar nada.
+El proxy tiene que agregar la IP de quien se conecta al final de `X-Forwarded-For`, o ponerla en lugar de lo que mandó el visitante. Si deja pasar ese encabezado sin sumar nada, un visitante puede inventarse una IP; si no lo manda, todos comparten el límite de intentos. También tiene que aguantar conexiones que pasan calladas más de 20 segundos: con un minuto alcanza.
 
 Sin `PANEL_URL`, ese encabezado no se mira y el panel anda directo, por la red de casa.
 

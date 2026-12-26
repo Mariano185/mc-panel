@@ -156,6 +156,10 @@ _Evitar_: métricas
 Los nombres que pueden entrar cuando está prendida. Es opcional.
 _Evitar_: whitelist
 
+**Dirección de afuera**:
+La dirección web con la que se abre el panel cuando se entra por un proxy con HTTPS. Es `PANEL_URL`. Si no hay, se entra directo.
+_Evitar_: dominio, URL pública
+
 **Paisaje**:
 El dibujo de bloques del Inicio, que muestra si el server está prendido y quién juega. El login lo usa de fondo, siempre de noche. El detalle de un jugador tiene un pedazo, siempre de día.
 _Evitar_: fondo, escena
