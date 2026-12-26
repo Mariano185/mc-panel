@@ -8,6 +8,8 @@ import { addDemoAccounts, DEMO_OWNER } from "../src/lib/demo.ts";
 import { startAgent, type Agent } from "../agent/agent.ts";
 import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
+import { codeAt, stepAt } from "../src/lib/totp.ts";
+import { send, submit } from "./browser.ts";
 import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
 
 /** Deja pasar segundos en el server simulado. */
@@ -111,6 +113,16 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
 }
 
 const accountId = (db: DatabaseSync, name: string) => (db.prepare("SELECT id FROM accounts WHERE name = ?").get(name) as { id: number }).id;
+
+/** Activa el código de esa sesión desde Mi cuenta, como con una app, y devuelve su clave. */
+export async function turnOnCode(url: string, cookie: string): Promise<string> {
+  const headers = { cookie };
+  const { headers: { location } } = await submit(`${url}/cuenta`, { accion: "empezar-codigo" }, { headers });
+  const key = /<code[^>]*>([A-Z2-7 ]+)</.exec((await send(url + location, { headers })).body)![1]!.replaceAll(" ", "");
+  const { status } = await submit(`${url}/cuenta`, { accion: "activar-codigo", code: codeAt(key, stepAt(Date.now())) }, { headers });
+  if (status !== 303) throw new Error(`No se activó el código: ${status}`);
+  return key;
+}
 
 /** Todo lo que hay guardado en una base de cuentas. */
 export function everythingIn(path: string): string {
