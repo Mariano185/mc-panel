@@ -1,4 +1,4 @@
-import type { ActivityItem, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
+import type { ActivityItem, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
 import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
 import { HIDDEN_ADDRESS } from "./server-log.ts";
 
@@ -46,6 +46,31 @@ export function inventedActivity(startedAt: number, players: Player[], seed: num
     }
   }
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
+}
+
+/**
+ * Las trampas de antes: algunos ratos en creativo o espectador, mientras cada uno jugaba según la bitácora, y unos más viejos
+ * que ella. El último que entró se acaba de pasar a creativo.
+ */
+export function inventedCheats(now: number, activity: ActivityItem[], seed: number): Cheat[] {
+  const random = seededRandom(seed);
+  const cheats: ({ at: number; player: string } & CheatDetail)[] = [];
+  const spell = (player: string, from: number, length: number) => {
+    const start = from + Math.floor(length * (0.1 + random() * 0.3));
+    const seconds = Math.floor(20 + random() * Math.min(900, (length * 0.4) / SECOND));
+    const mode = random() < 0.8 ? "creative" : "spectator";
+    cheats.push({ at: start, player, kind: "mode", mode }, { at: start + seconds * SECOND, player, kind: "mode", mode: "survival", from: mode, seconds });
+  };
+  for (const { at, kind, player } of activity) {
+    if (kind !== "join" || !player) continue;
+    const left = activity.find((other) => other.kind === "leave" && other.player === player && other.at > at);
+    if (left && random() < 0.5) spell(player, at, left.at - at);
+  }
+  const oldest = activity[0]!.at;
+  for (let day = 2; day <= 60; day += 5) spell(random() < 0.5 ? "Cactus_7" : "MateAmargo", oldest - day * DAY, HOUR);
+  const newcomer = activity.findLast(({ kind }) => kind === "join")!;
+  cheats.push({ at: Math.floor((newcomer.at + now) / 2), player: newcomer.player!, kind: "mode", mode: "creative" });
+  return cheats.sort((a, b) => a.at - b.at).map((cheat, i) => ({ id: i + 1, ...cheat }));
 }
 
 /** Los ratos en que el server simulado estuvo apagado, del más viejo al más nuevo, para que el historial tenga huecos. */
