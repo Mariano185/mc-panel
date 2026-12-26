@@ -13,7 +13,7 @@ npm ci
 npm run demo
 ```
 
-Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`, y después escribí el código que muestra la pantalla.
+Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`, y después escribí el código que muestra la pantalla. Para ver lo que ve un miembro, entrá como `ElZorro`, con la misma contraseña.
 
 Para ver qué muestra el panel cuando algo sale mal, escribí en la Consola del panel, o en la terminal de la demo, `simular caida`, `simular arranque fallido` o `simular apagado trabado`. El server simulado contesta como Minecraft a los comandos comunes (`list`, `say`, `time set`, `kick`…), y `help` dice cuáles entiende.
 
@@ -86,6 +86,8 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas y apaga el código.
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
+
+El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio lo ven siempre. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. Lo que cambia algo en el server lo puede hacer solo el dueño. El admin ve todos los servers, pero no lee la consola de uno ajeno, salvo que el dueño se la marque.
 
 En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
