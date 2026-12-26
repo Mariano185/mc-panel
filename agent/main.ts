@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { startAgent } from "./agent.ts";
+import { CheatFiles } from "./cheat-files.ts";
 import { type Config, readConfig } from "./config.ts";
 import { askGame } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
@@ -16,6 +17,7 @@ import { readUsage } from "./usage.ts";
 
 const LOOK_EVERY_MS = 2000;
 const READ_LOG_EVERY_MS = 250;
+const READ_CHEATS_EVERY_MS = 1000;
 /** El TPS se pregunta por RCON, y cada consulta deja líneas en el registro: alcanza con una por minuto. */
 const MEASURE_TPS_EVERY_MS = 60_000;
 /** Donde el sistema muestra los grupos de control (cgroup v2), con lo que gasta cada servicio. */
@@ -47,6 +49,7 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
     askGame: () => askGame(port),
     log: new LogFile(log),
     playerFiles: new PlayerFiles(dir, { warn: console.error }),
+    cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error }),
     rconSettings: () => readRconSettings(dir),
     usage: (controlGroup) => readUsage(join(CGROUPS, controlGroup)),
     cpus: cpus().length,
@@ -59,6 +62,8 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
   await server.readLog().catch((error: Error) => console.error(`${cannotRead} ${error.message}`));
   const cannotReadPlayers = "No se pueden leer los archivos de los jugadores.";
   await server.readPlayers().catch((error: Error) => console.error(`${cannotReadPlayers} ${error.message}`));
+  const cannotReadCheats = "No se puede leer o guardar lo que anota el plugin.";
+  await server.readCheats().catch((error: Error) => console.error(`${cannotReadCheats} ${error.message}`));
   // El primer TPS se pide enseguida, sin esperarlo: si RCON no contesta, el resto arranca igual.
   const cannotMeasure = "No se puede medir el TPS.";
   void server.measureTps().catch((error: Error) => console.error(`${cannotMeasure} ${error.message}`));
@@ -69,6 +74,7 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
     repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
     // Casi siempre alcanza con ver que ningún archivo cambió.
     repeat(LOOK_EVERY_MS, () => server.readPlayers(), cannotReadPlayers),
+    repeat(READ_CHEATS_EVERY_MS, () => server.readCheats(), cannotReadCheats),
     repeat(MEASURE_TPS_EVERY_MS, () => server.measureTps(), cannotMeasure),
   ];
   return {

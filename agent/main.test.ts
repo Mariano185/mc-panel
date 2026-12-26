@@ -234,6 +234,23 @@ test("la bitácora sigue ahí después de reiniciar el agente", async (t) => {
   assert.deepEqual((await ask(env.AGENT_SOCKET, "activity.list")).data, seen);
 });
 
+test("copia lo que anota el plugin en la carpeta del server, también lo que va llegando", async (t) => {
+  const { env, says } = fakeSystemctl(t);
+  const game = await startFakeGame(t, answerWell({ online: 0 }));
+  says(systemctlShow("prendido"));
+  const folder = join(env.MINECRAFT_DIR, "plugins", "McPanel");
+  const note = (id: number, player: string) =>
+    `${JSON.stringify({ id: `00000000-0000-4000-8000-00000000000${id}`, at: 1_798_000_000_000 + id, type: "mode", player, detail: { mode: "creative" } })}\n`;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "cheats-2026-12.jsonl"), note(1, "ElZorro"));
+  await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  const players = async () => (await ask(env.AGENT_SOCKET, "cheats.page")).data.items.map(({ player }: { player: string }) => player);
+  assert.deepEqual(await players(), ["ElZorro"]);
+  appendFileSync(join(folder, "cheats-2026-12.jsonl"), note(2, "Lunita22"));
+  for (let i = 0; i < 50 && (await players()).length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(await players(), ["ElZorro", "Lunita22"]);
+});
+
 test("el primer pedido de 30 días, recién arrancado, también tarda menos de 100 ms", async (t) => {
   const { env } = fakeSystemctl(t);
   const minute = 60_000;

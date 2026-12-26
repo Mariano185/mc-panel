@@ -1,7 +1,7 @@
 import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type CheatPage, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
   type MinecraftServer, type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
@@ -314,6 +314,10 @@ export class SimulatedServer implements MinecraftServer {
 
   async activityPlayers() {
     return playersIn(this.#activity.toReversed());
+  }
+
+  async cheatPage(): Promise<CheatPage> {
+    return { items: [], more: false, newest: 0 };
   }
 
   async recentMetrics() {

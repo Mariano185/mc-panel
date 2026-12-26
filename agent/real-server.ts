@@ -1,14 +1,15 @@
 import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
+import type { CheatFiles } from "./cheat-files.ts";
 import type { GameStatus } from "./game-status.ts";
-import { type History, WITHOUT_HISTORY } from "./history.ts";
+import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
-import { playersIn } from "./pages.ts";
+import { playersIn, takePage } from "./pages.ts";
 import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
@@ -49,6 +50,8 @@ interface Sources {
   log?: { read: () => Promise<LogRead> };
   /** Lo que los archivos del server dicen de los jugadores. Sin esto, solo se conoce a los que aparecen en el registro. */
   playerFiles?: { read: (now: number) => Promise<PlayerRecords> };
+  /** Lo que anota el plugin. */
+  cheatFiles?: Pick<CheatFiles, "read">;
   /** Cómo hablarle por RCON, o null si no se puede. Sin esto, el TPS queda sin datos. */
   rconSettings?: () => Promise<RconSettings | null>;
   rconTimeoutMs?: number;
@@ -116,6 +119,8 @@ export class RealServer implements ReadOnlyServer {
   #minute: MetricsSample | null = null;
   /** Dónde se guardan el historial de uso y la bitácora, si se pudo abrir. */
   #history: History | null;
+  /** Dónde se copian las trampas. Si no se pudo abrir la base, en memoria: se leen de nuevo del archivo del plugin. */
+  readonly #cheats: History;
   /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
   /** Los que nombró el juego desde que está prendido, y cuándo los vio el agente. Solo valen los que el registro no nombra. */
@@ -134,6 +139,7 @@ export class RealServer implements ReadOnlyServer {
     // los números de la bitácora nueva empezarían de cero y pisarían los guardados.
     const stored = this.#withHistory((history) => [...history.activity().take(ACTIVITY_ITEMS)].reverse());
     if (!stored) this.#history = null;
+    this.#cheats = this.#history ?? History.open(":memory:", this.#now);
     this.#activity = stored ?? [];
     this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
   }
@@ -160,6 +166,11 @@ export class RealServer implements ReadOnlyServer {
     this.#updatePlayers(() => (this.#records = records));
     const { whitelist } = records;
     if (whitelist && JSON.stringify(whitelist) !== before) this.#emit({ type: "whitelist", whitelist });
+  }
+
+  /** Copia lo nuevo que anotó el plugin. */
+  async readCheats() {
+    await this.#sources.cheatFiles?.read((notes) => void this.#cheats.addCheats(notes));
   }
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
@@ -218,6 +229,10 @@ export class RealServer implements ReadOnlyServer {
 
   async activityPlayers(): Promise<string[]> {
     return this.#withHistory((history) => playersIn(history.activity())) ?? playersIn(this.#activity.toReversed());
+  }
+
+  async cheatPage({ before }: CheatQuery): Promise<CheatPage> {
+    return takePage(this.#cheats.cheats(), { before, matches: () => true });
   }
 
   async consoleHistory(): Promise<ConsoleLine[]> {
