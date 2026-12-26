@@ -65,5 +65,10 @@ export function closeOther(db: DatabaseSync, { hash, account }: Session, id: num
   accessChanged();
 }
 
+/** Cierra todas las de una cuenta, salvo esa si se la pasa. */
+export function closeAll(db: DatabaseSync, accountId: number, except?: Session) {
+  db.prepare("DELETE FROM sessions WHERE account_id = ? AND hash IS NOT ?").run(accountId, except?.hash ?? null);
+}
+
 /** Si nadie la cerró desde que se la buscó. */
 export const isOpen = (db: DatabaseSync, { hash }: Session) => db.prepare("SELECT 1 FROM sessions WHERE hash = ?").get(hash) !== undefined;

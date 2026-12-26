@@ -5,6 +5,7 @@ import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { registerFirstServer } from "./servers.ts";
+import { closeAll, isOpen, type Session } from "./session.ts";
 
 export interface Account {
   id: number;
@@ -75,10 +76,26 @@ export async function resetPassword(db: DatabaseSync, secret: string, password: 
     const link = findLink(db, secret, "password");
     if (typeof link === "string") return { link };
     db.prepare("UPDATE accounts SET password_hash = ? WHERE id = ?").run(passwordHash, link.accountId);
-    db.prepare("DELETE FROM sessions WHERE account_id = ?").run(link.accountId);
+    closeAll(db, link.accountId!);
     spendLink(db, link);
     return null;
   });
   accessChanged();
   return failure;
+}
+
+/** Cambia la contraseña de quien ya entró y cierra sus demás sesiones. Devuelve qué está mal, o null si la cambió. */
+export async function changePassword(db: DatabaseSync, session: Session, current: string, next: string): Promise<string | null> {
+  const account = await findByPassword(db, session.account.name, current);
+  if (!account) return "La contraseña de ahora no es esa.";
+  const passwordHash = await hashPassword(next);
+  const changed = transaction(db, () => {
+    // Si otro cambió la contraseña mientras tanto, cerró esta sesión: vale la suya.
+    if (!isOpen(db, session)) return false;
+    db.prepare("UPDATE accounts SET password_hash = ? WHERE id = ?").run(passwordHash, account.id);
+    closeAll(db, account.id, session);
+    return true;
+  });
+  accessChanged();
+  return changed ? null : "Esta sesión se cerró mientras tanto. Volvé a entrar.";
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { openAccounts } from "../src/lib/accounts-db.ts";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { createPasswordLink } from "../src/lib/links.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 
@@ -56,4 +58,61 @@ test("nadie puede cerrar las sesiones de otra cuenta", async (t) => {
   await press(await logIn(CHROME), { accion: "cerrar", id });
   assert.equal((await myAccount(owner)).match(/Un navegador/g)!.length, before);
   assert.equal((await send(url, { headers: { cookie: owner } })).status, 200);
+});
+
+const NEXT = "una clave bien larga";
+
+test("cambiar la contraseña cierra las demás sesiones y conserva la de ahora", async (t) => {
+  const { logIn, press, url } = await panelWith(t);
+  const [here, other] = [await logIn(CHROME), await logIn(CHROME)];
+  const changed = await press(here, { accion: "contraseña", current: "demo", password: NEXT });
+  assert.equal(changed.status, 303);
+  const page = await send(url + changed.headers.location, { headers: { cookie: here } });
+  assert.match(page.body, /Listo, la contraseña cambió/);
+  assert.equal((await send(url, { headers: { cookie: other } })).status, 303);
+  assert.equal(await logIn(CHROME), undefined);
+  assert.ok(await logIn(CHROME, { password: NEXT }));
+});
+
+test("si mientras se la cambia otro la cambia y cierra la sesión, vale la del otro", async (t) => {
+  const { accounts, logIn, press, url } = await panelWith(t);
+  const db = openAccounts(accounts);
+  t.after(() => db.close());
+  const cookie = await logIn(CHROME);
+  const { id } = db.prepare("SELECT id FROM accounts WHERE name = ?").get(DEMO_NEWCOMER) as { id: number };
+  const intruder = press(cookie, { accion: "contraseña", current: "demo", password: "la clave del intruso" });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal((await submit(url + createPasswordLink(db, id), { password: NEXT })).status, 303);
+  await intruder;
+  assert.equal(await logIn(CHROME, { password: "la clave del intruso" }), undefined);
+  assert.ok(await logIn(CHROME, { password: NEXT }));
+});
+
+test("no se cambia sin la contraseña de ahora, ni por una corta", async (t) => {
+  const { logIn, press } = await panelWith(t);
+  const cookie = await logIn(CHROME);
+  const wrong = await press(cookie, { accion: "contraseña", current: "otra", password: NEXT });
+  assert.deepEqual([wrong.status, /La contraseña de ahora no es esa/.test(wrong.body)], [400, true]);
+  // Una nueva que no sirve no es un intento: si contara, a la sexta quedaría bloqueado.
+  for (let i = 0; i < 6; i++) {
+    const short = await press(cookie, { accion: "contraseña", current: "demo", password: "corta" });
+    assert.deepEqual([short.status, /Faltan 7 letras/.test(short.body)], [400, true]);
+  }
+  assert.ok(await logIn(CHROME));
+});
+
+test("equivocarse con la contraseña de ahora cuenta para los mismos límites que el login", async (t) => {
+  const { logIn, press, myAccount } = await panelWith(t);
+  const cookie = await logIn(CHROME);
+  const attempt = (from: string, current = "otra") => press(cookie, { accion: "contraseña", current, password: NEXT }, { from });
+  for (let i = 0; i < 5; i++) assert.equal((await attempt("127.0.0.5")).status, 400);
+  const blocked = await attempt("127.0.0.5", "demo");
+  assert.deepEqual([blocked.status, /Probá de nuevo en 15 minutos/.test(blocked.body)], [429, true]);
+  assert.ok(Number(blocked.headers["retry-after"]) > 890);
+
+  // También para el de la cuenta: con 15 más desde otras direcciones, el login se bloquea.
+  const replies = await Promise.all(Array.from({ length: 15 }, (_, i) => attempt(`127.0.4.${i + 1}`)));
+  assert.deepEqual([...new Set(replies.map(({ status }) => status))], [400]);
+  assert.equal(await logIn(CHROME), undefined);
+  assert.match(await myAccount(cookie), /Entraste como TintaRoja/);
 });
