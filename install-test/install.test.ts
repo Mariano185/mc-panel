@@ -184,6 +184,8 @@ test("se instala, y muestra el server en solo lectura", async () => {
   // Son los que se prenden con la máquina.
   for (const service of ["mc-panel", "mc-panel-agent"]) assert.equal(output("systemctl", "is-enabled", service), "enabled");
   assert.match((await install()).output, /Ya está instalada/);
+  // La instalación ya ofrece el enlace del admin, y el comando da otro.
+  for (const { output } of [result, await mcPanel("admin")]) assert.match(output, new RegExp(`http://127\\.0\\.0\\.1:${panelPort}/invitacion/[\\w-]{43}`));
 });
 
 test("ninguno de los dos corre como root, y el panel no ve el server ni maneja servicios", () => {
