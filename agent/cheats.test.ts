@@ -153,6 +153,21 @@ test("una línea dañada, enorme o de un tipo desconocido se saltea con un aviso
   assert.equal(warnings.length, 1);
 });
 
+test("copia lo que alguien sacó del creativo", async (t) => {
+  const { write, ...where } = files(t);
+  const items = { diamond_block: 10, elytra: 1 };
+  write({ type: "take", detail: { items, extra: 1 } });
+  write({ player: "Lunita22" });
+  for (const bad of [undefined, {}, [], "nada", { diamond: 0 }, { diamond: -1 }, { diamond: 1.5 }, { diamond: "1" }, { "<b>": 1 }]) write({ type: "take", detail: { items: bad } });
+  const { all, page, warnings } = await startAgent(t, where);
+  assert.deepEqual(await all(), [
+    { id: 1, at: T0 + 1, player: "ElZorro", kind: "take", items },
+    { id: 2, at: T0 + 2, player: "Lunita22", kind: "mode", mode: "creative" },
+  ]);
+  assert.deepEqual((await page({ kind: "take" })).items.map(({ id }) => id), [1]);
+  assert.deepEqual(warnings, ["En cheats-2026-12.jsonl hay 9 líneas que no se entienden: se saltean."]);
+});
+
 test("las trampas no se borran nunca, aunque la bitácora guarde 30 días", async (t) => {
   const { write, ...where } = files(t);
   write({ at: T0 - 400 * 24 * HOUR });

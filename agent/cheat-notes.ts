@@ -1,4 +1,4 @@
-import type { CheatDetail } from "./minecraft-server.ts";
+import type { Amounts, CheatDetail } from "./minecraft-server.ts";
 import { isSeenName } from "./params.ts";
 
 /** Lo que anota el plugin en una línea: una trampa, que todavía no tiene número, o que arrancó. */
@@ -11,6 +11,14 @@ const LAST_TIME = 8.64e15;
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= LAST_TIME;
 const oneOf = <T extends string>(options: readonly T[], value: unknown) => options.find((option) => option === value);
 
+/** Cuántos de cada cosa, o null si algo está mal. */
+function amounts(value: unknown): Amounts | null {
+  if (!isObject(value)) return null;
+  const entries = Object.entries(value);
+  return entries.every(([name, amount]) => /^[a-z0-9_]{1,64}$/.test(name) && Number.isSafeInteger(amount) && (amount as number) > 0) ? (value as Amounts) : null;
+}
+const isEmpty = (value: Amounts) => Object.keys(value).length === 0;
+
 /** Lo que dice cada tipo de línea, o null si está mal. Queda solo lo que el panel conoce. */
 const DETAILS: Record<string, (detail: Record<string, unknown>) => CheatDetail | null> = {
   mode: ({ mode: to, from: before, seconds, joined }) => {
@@ -18,6 +26,10 @@ const DETAILS: Record<string, (detail: Record<string, unknown>) => CheatDetail |
     if (!mode) return null;
     if (before === undefined) return { kind: "mode", mode, ...(joined === true && { joined }) };
     return from && isTime(seconds) ? { kind: "mode", mode, from, seconds } : null;
+  },
+  take: ({ items: taken }) => {
+    const items = amounts(taken);
+    return items && !isEmpty(items) ? { kind: "take", items } : null;
   },
 };
 

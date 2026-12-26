@@ -15,6 +15,8 @@ export interface LogEntry {
   /** Quién lo hizo. Si falta, es algo del server. */
   player?: string;
   text: string;
+  /** Lo que no entra en el renglón. Se ve al pedirlo. */
+  detail?: string;
 }
 
 /** Algo que se lee por día y desde lo último hacia atrás, como la bitácora. */
