@@ -62,6 +62,19 @@ test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesion
   assert.ok(!everythingIn(accounts).includes(link.split("/").at(-1)!));
 });
 
+test("quien está entrando con la contraseña vieja mientras se la cambia no se queda con una sesión", async (t) => {
+  const { url, adminLink } = await panelWith(t);
+  await submit(adminLink(), ADA);
+  const passwords = [ADA.password, "la clave número uno", "la clave número dos", "la clave número tres"];
+  for (const [i, next] of passwords.slice(1).entries()) {
+    const change = submit(adminLink(), { password: next });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const { cookie } = await submit(`${url}/login`, { name: ADA.name, password: passwords[i]! });
+    assert.equal((await change).status, 303);
+    if (cookie) assert.equal((await send(url, { headers: { cookie } })).status, 303);
+  }
+});
+
 test("cada enlace sirve solo para lo suyo", async (t) => {
   const { adminLink } = await panelWith(t);
   const create = adminLink();
