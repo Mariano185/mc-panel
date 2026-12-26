@@ -83,7 +83,7 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 
 ### Atrás de un proxy con HTTPS
 
-Vale desde la v0.2.0. **Todavía no lo abras a internet:** falta la revisión de seguridad.
+Vale desde la v0.2.0: las anteriores no tienen cuentas, así que no las abras a internet.
 
 El panel habla HTTP. Para abrirlo con HTTPS se pone adelante un proxy en la misma máquina, que recibe a los visitantes y le pasa los pedidos al panel. Si es la única entrada, elegí `127.0.0.1` como dirección de esta máquina.
 
@@ -91,6 +91,8 @@ La dirección con la que se abre se dice al instalar (`--url https://panel.examp
 
 - Los enlaces de invitación y de contraseña se arman con esa dirección.
 - Se entra solo por ahí. El panel rechaza los formularios y las acciones que vengan de otro lado, también de la red de casa, y las cookies viajan solo por HTTPS.
+- El navegador recuerda por un año que a ese nombre se entra siempre por HTTPS.
+- No se puede pasar a una versión sin cuentas.
 - Los intentos fallidos se cuentan por visitante. Su IP es la última de `X-Forwarded-For`, que es la que agrega el proxy, y solo se le cree a uno que esté en la misma máquina. En IPv6 se cuenta la red entera de cada uno.
 
 El proxy tiene que agregar la IP de quien se conecta al final de `X-Forwarded-For`, o ponerla en lugar de lo que mandó el visitante. Si deja pasar ese encabezado sin sumar nada, un visitante puede inventarse una IP; si no lo manda, todos comparten el límite de intentos. También tiene que aguantar conexiones que pasan calladas más de 20 segundos: con un minuto alcanza.
@@ -117,7 +119,7 @@ Para compilarlo no hace falta Java, pero sí Docker: `npm run plugin`.
 
 ## Las cuentas
 
-Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas y apaga el código.
+Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes; con una dirección de afuera, no se puede. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas y apaga el código.
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
 
