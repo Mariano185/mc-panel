@@ -129,7 +129,7 @@ test("borrar el archivo del plugin no borra lo que ya se copió", async (t) => {
 test("una línea dañada, enorme o de un tipo desconocido se saltea con un aviso, y lo demás sigue", async (t) => {
   const { write, path, ...where } = files(t);
   const bad: (object | string)[] = [
-    "esto no es JSON", "[]", "null", '{"id":"', { id: "corto" }, { id: undefined }, { at: "hoy" }, { at: -1 }, { player: undefined }, { player: "@a" }, { player: "<b>hola</b>" },
+    "esto no es JSON", "[]", "null", '{"id":"', { id: "corto" }, { id: undefined }, { at: "hoy" }, { at: -1 }, { at: 9e15 }, { player: undefined }, { player: "@a" }, { player: "<b>hola</b>" },
     { type: "vuela" }, { type: "constructor" }, { type: 3 }, { detail: null }, { detail: {} }, { detail: { mode: "dios" } }, { detail: { mode: "survival", from: "creative" } },
     { detail: { mode: "survival", from: "creative", seconds: -3 } }, `{"id":"${"x".repeat(700_000)}"}`,
   ];
