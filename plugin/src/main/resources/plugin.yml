@@ -1,5 +1,5 @@
 name: McPanel
-version: "1"
+version: "${project.version}"
 main: io.github.mariano185.mcpanel.McPanelPlugin
 api-version: "26.4"
 description: Anota y avisa en el chat quién hace trampa.

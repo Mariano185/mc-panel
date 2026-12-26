@@ -11,7 +11,8 @@ const PAPER = {
   url: "https://fill-data.papermc.io/v1/objects/4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d/paper-26.4.1-90.jar",
   sha256: "4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d",
 };
-const JAVA = "maven:3-eclipse-temurin-25-alpine@sha256:2269dc30d42b130864c97d03a09db6afb2126440eda1338b51b064cf2a717909";
+/** La misma imagen con la que se compila. */
+const JAVA = /(?<= )maven:\S+/.exec(readFileSync("package.json", "utf8"))![0];
 const TIMEOUT_MS = 5 * 60_000;
 
 const dir = mkdtempSync(join(tmpdir(), "mc-panel-paper-"));
