@@ -15,9 +15,9 @@ export const visibleStatus = (server: Server, status: ServerStatus): ServerStatu
 /** El estado con el que se arma una página, o null si el agente no contesta. */
 export const statusFor = (server: Server) => askAgent("server.status", {}).then((status) => visibleStatus(server, status), () => null);
 
-/** Sin permiso para ver Jugadores, solo los conectados y desde cuándo: lo que hace falta para el Inicio. */
+/** Sin permiso para ver Jugadores, solo los conectados, desde cuándo y si están en creativo: lo que hace falta para el Inicio. */
 const visiblePlayers = (server: Server, players: Player[]) =>
-  server.sees.players ? players : players.filter(({ status }) => status === "online").map(({ name, status, since }) => ({ name, status, since }) as Player);
+  server.sees.players ? players : players.filter(({ status }) => status === "online").map(({ name, status, since, creative }) => ({ name, status, since, ...(creative && { creative }) }) as Player);
 
 export function visibleSnapshot(server: Server, snapshot: Snapshot): Snapshot {
   const { status, players, console: lines, whitelist } = snapshot;

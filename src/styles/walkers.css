@@ -15,12 +15,32 @@
   left: 0;
   pointer-events: none;
 }
-.walker > div {
+.walker-body {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  transition: transform 0.8s ease-in-out;
+}
+/* Vuela: sube, y se queda flotando. */
+.walker-flies {
+  transform: translateY(-56px);
+  animation: hover 1.6s 0.8s ease-in-out infinite alternate;
+
+  .limb {
+    animation: none;
+  }
+}
+.walker-creative {
+  margin-bottom: -6px;
+  padding: 0 7px;
+  background: var(--cheat);
+  color: #1e201d;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .walker-arrives {
   animation: walker-arrives 0.9s cubic-bezier(0.4, 0, 0.7, 1);
@@ -131,6 +151,9 @@
 @keyframes walker-leaves {
   30% { transform: translateY(-12px); opacity: 1; }
   to { transform: translateY(-90px); opacity: 0; }
+}
+@keyframes hover {
+  to { transform: translateY(-68px); }
 }
 @keyframes hop-odd {
   40% { transform: translateY(-38px); }

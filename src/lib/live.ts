@@ -18,7 +18,7 @@ export interface Snapshot {
   whitelist: Whitelist | null;
 }
 
-export type PlayerBasics = Pick<Player, "name" | "status" | "since">;
+export type PlayerBasics = Pick<Player, "name" | "status" | "since" | "creative">;
 
 /** Lo que puede usar el Inicio, que lo ven todos los que entran al server. */
 export type HomeSnapshot = Omit<Snapshot, "players"> & { players: PlayerBasics[] };

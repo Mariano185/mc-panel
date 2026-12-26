@@ -85,7 +85,7 @@ test("el admin no lee la consola de un server que no es suyo: le llegan solo los
   assert.equal((await owner.open("/consola")).status, 200);
 });
 
-test("sin Jugadores se ve quién está conectado y desde cuándo, sin estadísticas ni baneos", async (t) => {
+test("sin Jugadores se ve quién está conectado, desde cuándo y si está en creativo, sin estadísticas ni baneos", async (t) => {
   const { url, server, member } = await panelWith(t);
   const [without, with_] = [member(), member({ players: true }, "Tincho_8")];
   assert.equal((await without.open()).status, 200);
@@ -97,7 +97,7 @@ test("sin Jugadores se ve quién está conectado y desde cuándo, sin estadísti
   const [tab, all] = [await without.openTab(), await with_.openTab()];
   const { snapshot } = await tab.next("snapshot");
   assert.equal(snapshot.players.length, 3);
-  for (const player of snapshot.players) assert.deepEqual(Object.keys(player).sort(), ["name", "since", "status"]);
+  for (const player of snapshot.players) assert.deepEqual(Object.keys(player).sort(), [...(player.name === "ElZorro" ? ["creative"] : []), "name", "since", "status"]);
   assert.equal(snapshot.whitelist, null);
   assert.equal((await all.next("snapshot")).snapshot.players.length, 6);
   await server.kick("ElZorro");
