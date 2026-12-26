@@ -17,6 +17,9 @@ export interface ReadableServer {
   /** Lo último que pasó, de lo más viejo a lo más nuevo. */
   activity(): Promise<ActivityItem[]>;
 
+  /** Una página de la bitácora, para ir hacia atrás en lo que se guarda. */
+  activityPage(query: ActivityQuery): Promise<ActivityPage>;
+
   /** Las muestras de uso de la última hora, de la más vieja a la más nueva. */
   recentMetrics(): Promise<MetricsSample[]>;
 
@@ -151,6 +154,18 @@ export interface ActivityItem {
   kind: ActivityKind;
   /** Quién entró o salió. */
   player?: string;
+}
+
+export interface ActivityQuery {
+  /** Solo lo anterior a la que tiene este número. Si falta, lo último. */
+  before?: number;
+}
+
+export interface ActivityPage {
+  /** De lo más viejo a lo más nuevo. */
+  items: ActivityItem[];
+  /** Si antes de estas hay más. */
+  more: boolean;
 }
 
 /** Quiénes pueden entrar cuando está prendida. Es opcional: el panel nunca la prende solo. */

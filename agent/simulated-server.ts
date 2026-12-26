@@ -1,13 +1,14 @@
 import { ActionError } from "./action-error.ts";
+import { activityPage } from "./activity-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample, type MinecraftServer,
-  type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
+  type MinecraftServer, type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
 import { sameName } from "./params.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
-import { addActivity, addConsoleLine, addSample } from "./recent.ts";
+import { ACTIVITY_ITEMS, addConsoleLine, addSample } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
@@ -62,6 +63,7 @@ export class SimulatedServer implements MinecraftServer {
   #whitelist: Whitelist = { enabled: false, names: [] };
   #console: ConsoleLine[] = [];
   #nextLineId = 1;
+  /** Lo de los últimos 30 días, de lo más viejo a lo más nuevo. */
   #activity: ActivityItem[];
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
@@ -302,7 +304,11 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   async activity() {
-    return [...this.#activity];
+    return this.#activity.slice(-ACTIVITY_ITEMS);
+  }
+
+  async activityPage(query: ActivityQuery) {
+    return activityPage(this.#activity.toReversed(), query);
   }
 
   async recentMetrics() {
@@ -403,7 +409,7 @@ export class SimulatedServer implements MinecraftServer {
 
   #record(kind: ActivityKind, player?: string) {
     const latest: ActivityItem = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...(player && { player }) };
-    this.#activity = addActivity(this.#activity, latest);
+    this.#activity = [...this.#activity.filter(({ at }) => at >= this.#now - RANGE_LENGTH["30d"]), latest];
     this.#emit({ type: "activity", item: latest });
   }
 

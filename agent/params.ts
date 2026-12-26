@@ -26,6 +26,13 @@ function invalid(message: string): never {
 export const flag: Check<boolean | undefined> = (value, name) =>
   value === undefined || typeof value === "boolean" ? value : invalid(`"${name}" tiene que ser sí o no.`);
 
+/** Un dato que puede faltar. */
+export const optional = <T>(check: Check<T>): Check<T | undefined> => (value, name) => (value === undefined ? undefined : check(value, name));
+
+/** El número con el que se identifica algo, como un renglón de la bitácora. */
+export const itemId: Check<number> = (value, name) =>
+  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : invalid(`"${name}" tiene que ser un número entero.`);
+
 /** Lo más largo que puede ser un nombre de jugador en Minecraft. */
 export const PLAYER_NAME_MAX_LENGTH = 16;
 

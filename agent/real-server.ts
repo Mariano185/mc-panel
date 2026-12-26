@@ -1,11 +1,12 @@
 import { ActionError } from "./action-error.ts";
+import { activityPage } from "./activity-page.ts";
 import type { GameStatus } from "./game-status.ts";
 import { type History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem, ServerState, ServerStatus, UsageHistory,
-  Whitelist,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
+  ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
@@ -130,7 +131,7 @@ export class RealServer implements ReadOnlyServer {
     this.#history = sources.history ?? null;
     // La actividad del Inicio sigue ahí después de reiniciar el agente. Si no se puede leer, no se usa la base:
     // los números de la actividad nueva empezarían de cero y pisarían los guardados.
-    const stored = this.#withHistory((history) => history.activity(ACTIVITY_ITEMS));
+    const stored = this.#withHistory((history) => [...history.activity().take(ACTIVITY_ITEMS)].reverse());
     if (!stored) this.#history = null;
     this.#activity = stored ?? [];
     this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
@@ -207,6 +208,11 @@ export class RealServer implements ReadOnlyServer {
 
   async activity() {
     return [...this.#activity];
+  }
+
+  /** Sin la base queda lo último, que está en memoria. */
+  async activityPage(query: ActivityQuery): Promise<ActivityPage> {
+    return this.#withHistory((history) => activityPage(history.activity(), query)) ?? activityPage(this.#activity.toReversed(), query);
   }
 
   async consoleHistory(): Promise<ConsoleLine[]> {
