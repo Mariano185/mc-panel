@@ -3,6 +3,7 @@ import { accountsDb } from "./lib/accounts-db.ts";
 import { readCookie, SESSION_COOKIE } from "./lib/cookies.ts";
 import { findServer } from "./lib/servers.ts";
 import { canOpen } from "./lib/permissions.ts";
+import { Quota, TOO_MANY } from "./lib/quota.ts";
 import { publicOrigin } from "./lib/public-url.ts";
 import { findSession, markSeen } from "./lib/session.ts";
 import { visitorIp } from "./lib/visitor.ts";
@@ -33,6 +34,9 @@ const secureHeaders = defineMiddleware(async (_context, next) => {
   if (publicOrigin()) response.headers.set("Strict-Transport-Security", "max-age=31536000");
   return response;
 });
+
+/** Pedidos a la vez de cada cuenta. El agente contesta de a uno: sin un tope, una sola cuenta dejaría esperando a todas. */
+const requests = new Quota(10);
 
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 const guard = defineMiddleware(async (context, next) => {
@@ -75,10 +79,18 @@ const guard = defineMiddleware(async (context, next) => {
     return context.rewrite("/404");
   }
 
-  const response = await next();
-  // Que al salir no quede una copia de la pantalla en el navegador.
-  response.headers.set("Cache-Control", "no-store");
-  return response;
+  const release = locals.session ? requests.take(locals.session.account.id) : () => {};
+  if (!release) {
+    return url.pathname.startsWith("/api/") ? Response.json({ error: TOO_MANY }, { status: 429 }) : new Response(TOO_MANY, { status: 429 });
+  }
+  try {
+    const response = await next();
+    // Que al salir no quede una copia de la pantalla en el navegador.
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  } finally {
+    release();
+  }
 });
 
 export const onRequest = sequence(secureHeaders, guard);
