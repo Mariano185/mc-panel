@@ -39,7 +39,7 @@ if (blockedMs > 0) {
 
 <Paper title="Entrar al panel">
   <form method="post" class="flex flex-col gap-4">
-    <PasswordField name="password" label="Contraseña" autocomplete="current-password" autofocus error={error ? "error" : undefined} />
+    <PasswordField name="password" label="Contraseña" autocomplete="current-password" autofocus describedBy={error ? "error" : undefined} invalid={error !== null} />
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <BlockButton className="text-lg">Entrar</BlockButton>
     {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}

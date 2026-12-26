@@ -13,6 +13,13 @@ const STEPS = [
     id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, password_hash TEXT NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
   ) STRICT`,
+  // Un solo admin.
+  `CREATE UNIQUE INDEX admin ON accounts (is_admin) WHERE is_admin = 1`,
+  // Enlaces de un solo uso. Del valor que llevan se guarda el hash: ni leyendo la base se puede usar uno.
+  `CREATE TABLE links (
+    hash TEXT PRIMARY KEY, kind TEXT NOT NULL, for_admin INTEGER NOT NULL DEFAULT 0, account_id INTEGER REFERENCES accounts (id),
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, cancelled_at INTEGER
+  ) STRICT`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */
@@ -42,6 +49,11 @@ function upgrade(db: DatabaseSync) {
   for (const step of STEPS.slice(done)) db.exec(step);
   if (done < STEPS.length) db.exec(`PRAGMA user_version = ${STEPS.length}`);
 }
+
+let shared: DatabaseSync | undefined;
+
+/** La base que usa este panel. */
+export const accountsDb = () => (shared ??= openAccounts());
 
 /** Hace todo o nada. Nadie más escribe mientras tanto. */
 export function transaction<T>(db: DatabaseSync, change: () => T): T {

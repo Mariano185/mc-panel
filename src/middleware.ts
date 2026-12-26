@@ -2,7 +2,10 @@ import { defineMiddleware } from "astro:middleware";
 import { configuredPasswordHash } from "./lib/password.ts";
 import { SESSION_COOKIE, sessionExpiry } from "./lib/session.ts";
 
-/** Todo pide sesión, salvo el login. Los archivos estáticos se sirven antes de llegar acá. */
+/** Lo que se puede abrir sin haber entrado. */
+const PUBLIC = ["/login", "/invitacion/[secret]"];
+
+/** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, locals, routePattern, url } = context;
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOrigin(request)) {
@@ -10,7 +13,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   locals.sessionExpiresAt = sessionExpiry(cookies.get(SESSION_COOKIE)?.value, configuredPasswordHash(), Date.now());
-  if (locals.sessionExpiresAt === null && routePattern !== "/login") {
+  if (locals.sessionExpiresAt === null && !PUBLIC.includes(routePattern)) {
     if (url.pathname.startsWith("/api/")) {
       return Response.json({ error: "Tenés que entrar con la contraseña." }, { status: 401 });
     }

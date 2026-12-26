@@ -67,16 +67,19 @@ export async function runPanel(env: Record<string, string | undefined>, args = [
 export async function startPanel(options: { server?: AnyServer; env?: Record<string, string>; startTimeoutMs?: number } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
   const socketPath = join(dir, "agent.sock");
+  const accounts = join(dir, "accounts.sqlite");
   const server = options.server ?? new SimulatedServer({ seed: 1 });
   let agent: Agent | null = await startAgent({ server, socketPath });
   const stopAgent = async () => {
     await agent?.close();
     agent = null;
   };
-  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: join(dir, "accounts.sqlite"), PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env }, undefined, options.startTimeoutMs);
+  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env }, undefined, options.startTimeoutMs);
   if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
   return {
     url: panel.url,
+    /** Dónde está la base de cuentas de este panel. */
+    accounts,
     /** La cookie de quien entró en ese momento, sin pasar por la pantalla de login. */
     cookie: (now = Date.now()) => `${SESSION_COOKIE}=${createSession(DEMO_PASSWORD_HASH, now)}`,
     stopAgent,
