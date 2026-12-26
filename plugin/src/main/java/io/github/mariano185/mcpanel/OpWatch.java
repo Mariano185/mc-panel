@@ -78,7 +78,10 @@ final class OpWatch implements Listener {
   }
 
   private void remember(TypedCommand typed, String by) {
-    if (typed.name().equals("op") || typed.name().equals("deop")) orders.add(new Order(typed.name().equals("op"), typed.args(), by, seconds + MEMORY_SECONDS));
+    if (!typed.name().equals("op") && !typed.name().equals("deop")) return;
+    // Lo que ya cambió fue por un comando de antes, no por este.
+    look();
+    orders.add(new Order(typed.name().equals("op"), typed.args(), by, seconds + MEMORY_SECONDS));
   }
 
   /** Hay que llamarlo una vez por segundo. */
