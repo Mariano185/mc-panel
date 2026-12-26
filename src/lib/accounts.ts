@@ -30,6 +30,11 @@ export async function findByPassword(db: DatabaseSync, name: string, password: s
 /** El número de la cuenta de admin, si ya se creó. */
 export const findAdmin = (db: DatabaseSync) => (db.prepare("SELECT id FROM accounts WHERE is_admin = 1").get() as { id: number } | undefined)?.id;
 
+/** Todas las cuentas, en el orden en que se crearon. */
+export const listAccounts = (db: DatabaseSync): Account[] =>
+  (db.prepare("SELECT id, name, is_admin FROM accounts ORDER BY id").all() as { id: number; name: string; is_admin: number }[])
+    .map(({ id, name, is_admin }) => ({ id, name, isAdmin: is_admin === 1 }));
+
 /** El nombre de una cuenta que existe. */
 export const accountName = (db: DatabaseSync, id: number) => (db.prepare("SELECT name FROM accounts WHERE id = ?").get(id) as { name: string }).name;
 
