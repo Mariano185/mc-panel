@@ -1,7 +1,6 @@
 import type { ActivityItem } from "../../agent/minecraft-server.ts";
 import { useGlide, useGlidingList } from "@/hooks/use-glide";
 import { describeActivity } from "@/lib/activity";
-import { formatExactMoment } from "@/lib/format";
 import { LogRow } from "./log-row";
 
 const SHOWN = 10;
@@ -23,7 +22,7 @@ export function RecentActivity({ activity, players, now, path }: { activity: Act
       {entries.length === 0 && <p className="text-muted-foreground">Todavía no pasó nada.</p>}
       <div className="overflow-hidden">
         <ol ref={list} className="relative">
-          {entries.map((entry) => <LogRow key={entry.id} entry={entry} format={(at) => formatExactMoment(at, now)} />)}
+          {entries.map((entry) => <LogRow key={entry.id} entry={entry} now={now} />)}
         </ol>
       </div>
     </section>
