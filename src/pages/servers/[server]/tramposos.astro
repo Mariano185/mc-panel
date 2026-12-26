@@ -1,0 +1,20 @@
+---
+import { CheatLog } from "../../../components/cheat-log";
+import Panel from "../../../layouts/panel.astro";
+import { askAgent } from "../../../lib/agent";
+import { CHEAT_LOG } from "../../../lib/cheats";
+import { readFilters } from "../../../lib/logs";
+import { statusFor } from "../../../lib/visible";
+
+const { search } = Astro.url;
+// Si falta algo, la pantalla lo vuelve a pedir y dice por qué no está.
+const [status, page, players] = await Promise.all([
+  statusFor(Astro.locals.server!),
+  askAgent("cheats.page", readFilters(CHEAT_LOG, search)).catch(() => null),
+  askAgent("cheats.players", {}).catch(() => null),
+]);
+---
+
+<Panel title="Historial de tramposos">
+  <CheatLog client:load initial={{ status, page, players }} search={search} />
+</Panel>

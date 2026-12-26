@@ -22,6 +22,7 @@ export interface InitialLog<Item> {
 interface Props<Item, K extends string> {
   log: Log<Item, K>;
   title: string;
+  titleColor?: string;
   /** Qué es lo que se está viendo. */
   intro: ReactNode;
   status: ServerStatus | null;
@@ -35,13 +36,13 @@ interface Props<Item, K extends string> {
  * La pantalla de la bitácora, o de algo parecido: por día y con lo más nuevo arriba. Los filtros van en la dirección de la
  * página: `search` es la que se usó para armarla.
  */
-export function LogScreen<Item extends { id: number; player?: string }, K extends string>({ log, title, intro, status, recent, initial, search }: Props<Item, K>) {
+export function LogScreen<Item extends { id: number; player?: string }, K extends string>({ log, title, titleColor, intro, status, recent, initial, search }: Props<Item, K>) {
   const filters = readFilters(log, useAddressSearch(search));
   const players = useLogPlayers(log, initial.players, status, recent);
   return (
     <div className="flex max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
       <header className="flex flex-col gap-2">
-        <h1 className="font-display text-4xl leading-none font-semibold lg:text-5xl">{title}</h1>
+        <h1 className={cn("font-display text-4xl leading-none font-semibold lg:text-5xl", titleColor)}>{title}</h1>
         <p className="text-muted-foreground max-w-prose">{intro}</p>
       </header>
       <Filters log={log} filters={filters} players={players} />
