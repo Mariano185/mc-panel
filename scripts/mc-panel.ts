@@ -15,6 +15,7 @@ const HELP = `Uso, como root:
   mc-panel install [versión]     Instala el panel. Pregunta lo que no se le diga con las opciones.
   mc-panel update [versión]      Pasa a otra versión: si no se dice cuál, a la última.
   mc-panel rollback              Vuelve a la versión anterior.
+  mc-panel admin                 Da un enlace para crear la cuenta de admin.
   mc-panel uninstall             Saca todo, con la configuración, las cuentas y el historial.
 
 Opciones de install:
@@ -143,9 +144,15 @@ function activate(version: string) {
   systemctl("restart", AGENT, PANEL);
 }
 
+/** Dónde se abre el panel, según su configuración. */
+function panelAddress(): { HOST: string; PORT: string } {
+  const { HOST, PORT } = Object.fromEntries(readFileSync(join(CONFIG, "panel.env"), "utf8").split("\n").map((line) => line.split("=", 2))) as Record<string, string>;
+  return { HOST: HOST!, PORT: PORT! };
+}
+
 /** Espera a que contesten los dos. Al agente le habla con el usuario del panel, para comprobar también sus permisos. */
 async function waitUntilRunning() {
-  const { HOST, PORT } = Object.fromEntries(readFileSync(join(CONFIG, "panel.env"), "utf8").split("\n").map((line) => line.split("=", 2))) as Record<string, string>;
+  const { HOST, PORT } = panelAddress();
   const agentAnswers = () => works("runuser", "-u", PANEL, "--", "env", "AGENT_SOCKET=/run/mc-panel/agent.sock", nodePath(), join(CURRENT, "scripts/check-agent.ts"));
   const panelAnswers = () => fetch(`http://${HOST}:${PORT}/login`, { signal: AbortSignal.timeout(5000) }).then((response) => response.ok, () => false);
   const missing = async () => (!agentAnswers() ? AGENT : !(await panelAnswers()) ? PANEL : null);
@@ -285,6 +292,7 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
     console.log("Aviso: en esta máquina systemd no puede limitar con qué direcciones habla cada servicio. Pasa en los contenedores sin privilegios. El resto de las restricciones no depende de eso. No abras el puerto del panel en el router.");
   }
   console.log(`Listo, quedó instalada la ${version}: ${url}`);
+  admin("--if-missing");
 }
 
 /** Si systemd no puede filtrar, no dice nada: hay que probar si un servicio sin permiso para usar la red llega igual. */
@@ -343,6 +351,7 @@ async function update(asked: string | undefined) {
     for (const name of readdirSync(VERSIONS)) if (!kept.includes(name)) rmSync(join(VERSIONS, name), { recursive: true });
   }
   console.log(`Listo, de la ${from} a la ${version}. Para volver: mc-panel rollback`);
+  if (existsSync(join(CURRENT, "scripts/admin-link.ts"))) admin("--if-missing");
 }
 
 async function rollback() {
@@ -350,6 +359,14 @@ async function rollback() {
   const version = versionAt(PREVIOUS) ?? fail("No hay una versión anterior guardada.");
   await switchTo(version, from);
   console.log(`Listo, de la ${from} a la ${version}. El historial y la configuración siguen igual.`);
+}
+
+/** Da el enlace con el usuario del panel, que es el único que entra en la base de cuentas. */
+function admin(...options: string[]) {
+  const { HOST, PORT } = panelAddress();
+  const script = join(CURRENT, "scripts/admin-link.ts");
+  if (!existsSync(script)) fail(`La ${installedVersion()} no tiene cuentas.`);
+  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, nodePath(), script, ...options], { stdio: ["ignore", "inherit", "inherit"] });
 }
 
 async function uninstall(yes: boolean) {
@@ -389,14 +406,17 @@ async function main() {
   const takesVersion = command === "install" || command === "update";
   if (values.help || command === undefined || extra.length > 0 || (version !== undefined && !takesVersion)) return console.log(HELP);
   const { yes, help, ...answers } = values;
-  if (!["install", "update", "rollback", "uninstall"].includes(command)) fail(`No existe "${command}".\n\n${HELP}`);
+  if (!["install", "update", "rollback", "admin", "uninstall"].includes(command)) fail(`No existe "${command}".\n\n${HELP}`);
   if (process.getuid?.() !== 0) fail("Hay que correrlo como root.");
   // Lo que se instala lo tienen que poder leer los dos usuarios, tenga root la máscara que tenga.
   process.umask(0o022);
   if (command === "install") await install(version, answers);
   else if (command === "update") await update(version);
   else if (command === "rollback") await rollback();
-  else await uninstall(yes);
+  else if (command === "admin") {
+    installedVersion();
+    admin();
+  } else await uninstall(yes);
 }
 
 try {

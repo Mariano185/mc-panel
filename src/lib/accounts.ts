@@ -4,6 +4,8 @@ import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
 import { hashPassword } from "./password.ts";
 
+export const hasAdmin = (db: DatabaseSync) => db.prepare("SELECT 1 FROM accounts WHERE is_admin = 1").get() !== undefined;
+
 export type NewAccount = { name: string; password: string };
 
 /** Crea una cuenta con un enlace, que queda gastado. Si algo no sirve no se gasta, y devuelve qué es. */
