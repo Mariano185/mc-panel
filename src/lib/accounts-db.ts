@@ -30,6 +30,10 @@ const STEPS = [
   // Con qué navegador se abrió cada sesión, y cuándo se usó por última vez.
   `ALTER TABLE sessions ADD COLUMN browser TEXT NOT NULL DEFAULT 'Un navegador'`,
   `ALTER TABLE sessions ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0; UPDATE sessions SET seen_at = created_at`,
+  // El código del celular. La clave se guarda tal cual, porque hace falta para calcularlo. `code_step` es el último que se usó.
+  `ALTER TABLE accounts ADD COLUMN code_key TEXT`,
+  `ALTER TABLE accounts ADD COLUMN code_on INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE accounts ADD COLUMN code_step INTEGER NOT NULL DEFAULT 0`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */
