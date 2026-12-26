@@ -1,4 +1,5 @@
 ---
+import { publicOrigin } from "../lib/public-url";
 import { BlockButton } from "./ui/block-button";
 
 interface Props {
@@ -12,8 +13,8 @@ interface Props {
 }
 
 const { title, path, lasts, back } = Astro.props;
-// El nombre con el que se abrió el panel: es el que le sirve a quien está mirando.
-const link = `${Astro.url.protocol}//${Astro.request.headers.get("host")}${path}`;
+// Si no hay una dirección de afuera, va el nombre con el que se abrió el panel: es el que le sirve a quien está mirando.
+const link = `${publicOrigin() ?? `${Astro.url.protocol}//${Astro.request.headers.get("host")}`}${path}`;
 ---
 
 {/* Un enlace recién hecho. Se muestra una sola vez: el panel guarda nada más que su hash. */}
