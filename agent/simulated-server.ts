@@ -2,7 +2,7 @@ import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
   type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
@@ -15,7 +15,7 @@ import { addConsoleLine, addSample, LATEST_ITEMS } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
-  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedMinutes, inventedPlayers, inventedSample, LAG_WARNING,
+  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, LAG_WARNING,
   RCON_EVERY_SECONDS, RCON_QUERY, seededRandom,
 } from "./simulated-world.ts";
 import { addToMinute, summarizeUsage } from "./usage-history.ts";
@@ -123,7 +123,7 @@ export class SimulatedServer implements MinecraftServer {
     for (const player of this.#players) if (player.status === "online" || (player.status === "offline" && player.since > this.#since)) this.#learnAddress(player);
     this.#activity = inventedActivity(this.#since, this.#players, this.#seed);
     this.#cheats = inventedCheats(this.#now, this.#activity, this.#seed);
-    const last = this.#cheats.at(-1)!;
+    const last = this.#cheats.findLast(({ kind }) => kind === "mode")!;
     this.#cheating.set(last.player, { mode: "creative", playedMs: 0, since: last.at });
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
     for (const sample of this.#samples) this.#addToMinutes(sample);
@@ -211,6 +211,11 @@ export class SimulatedServer implements MinecraftServer {
     this.#noteCheat(player.name, { kind: "mode", mode, ...back });
     this.#print("info", `${player.name} ${isCheatMode(mode) ? "se pasó" : "volvió"} a ${MODE_NAMES[mode]}`);
     this.#emitPlayers();
+  }
+
+  /** Uno que está en creativo saca algo de ahí. */
+  take(name: string, items: Amounts) {
+    if (this.#cheating.get(name)?.mode === "creative") this.#noteCheat(name, { kind: "take", items });
   }
 
   /** Deja de anotar las trampas. Si el plugin falta, es que nunca estuvo: tampoco hay nada de antes. */
@@ -418,6 +423,7 @@ export class SimulatedServer implements MinecraftServer {
     for (const { name } of this.#online()) {
       const cheating = this.#cheating.has(name);
       if (this.#cheatRandom() < (cheating ? 1 / 240 : 1 / 900)) this.setMode(name, cheating ? "survival" : "creative");
+      if (cheating && this.#cheatRandom() < 1 / 60) this.take(name, inventedLoot(this.#cheatRandom));
     }
     if (this.#now % METRICS_EVERY < SECOND) {
       const sample = inventedSample(this.#now, this.#online().length, this.#random);

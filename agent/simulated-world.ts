@@ -1,4 +1,4 @@
-import type { ActivityItem, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
+import type { ActivityItem, Amounts, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
 import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
 import { HIDDEN_ADDRESS } from "./server-log.ts";
 
@@ -48,9 +48,25 @@ export function inventedActivity(startedAt: number, players: Player[], seed: num
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
 }
 
+/** Lo que sacan del creativo, y cuánto como mucho. */
+const LOOT: [string, number][] = [
+  ["diamond_block", 32], ["gunpowder", 64], ["elytra", 1], ["totem_of_undying", 2], ["golden_apple", 8], ["ender_pearl", 16], ["experience_bottle", 64], ["shulker_box", 3], ["oak_log", 64],
+];
+
+/** Entre una y cinco cosas. */
+export function inventedLoot(random: () => number): Amounts {
+  const left = [...LOOT];
+  const items: Amounts = {};
+  for (let i = Math.floor(random() * 5); i >= 0; i--) {
+    const [item, most] = left.splice(Math.floor(random() * left.length), 1)[0]!;
+    items[item] = 1 + Math.floor(random() * most);
+  }
+  return items;
+}
+
 /**
  * Las trampas de antes: algunos ratos en creativo o espectador, mientras cada uno jugaba según la bitácora, y unos más viejos
- * que ella. El último que entró se acaba de pasar a creativo.
+ * que ella. El último que entró se acaba de pasar a creativo, y ya sacó algo.
  */
 export function inventedCheats(now: number, activity: ActivityItem[], seed: number): Cheat[] {
   const random = seededRandom(seed);
@@ -59,6 +75,7 @@ export function inventedCheats(now: number, activity: ActivityItem[], seed: numb
     const start = from + Math.floor(length * (0.1 + random() * 0.3));
     const seconds = Math.floor(20 + random() * Math.min(900, (length * 0.4) / SECOND));
     const mode = random() < 0.8 ? "creative" : "spectator";
+    if (mode === "creative") cheats.push({ at: start + Math.floor(seconds / 3) * SECOND, player, kind: "take", items: inventedLoot(random) });
     cheats.push({ at: start, player, kind: "mode", mode }, { at: start + seconds * SECOND, player, kind: "mode", mode: "survival", from: mode, seconds });
   };
   for (const { at, kind, player } of activity) {
@@ -69,7 +86,8 @@ export function inventedCheats(now: number, activity: ActivityItem[], seed: numb
   const oldest = activity[0]!.at;
   for (let day = 2; day <= 60; day += 5) spell(random() < 0.5 ? "Cactus_7" : "MateAmargo", oldest - day * DAY, HOUR);
   const newcomer = activity.findLast(({ kind }) => kind === "join")!;
-  cheats.push({ at: Math.floor((newcomer.at + now) / 2), player: newcomer.player!, kind: "mode", mode: "creative" });
+  const at = Math.floor((newcomer.at + now) / 2);
+  cheats.push({ at, player: newcomer.player!, kind: "mode", mode: "creative" }, { at: at + 14 * SECOND, player: newcomer.player!, kind: "take", items: { diamond_block: 10 } });
   return cheats.sort((a, b) => a.at - b.at).map((cheat, i) => ({ id: i + 1, ...cheat }));
 }
 

@@ -1115,8 +1115,9 @@ test("el server simulado inventa trampas que cierran con la bitácora", async (t
     assert.equal(activity.findLast((item) => item.player === player && item.at <= at)?.kind, "join", `${player} estaba jugando`);
   }
   // Termina con alguien en creativo.
-  const last = cheats.at(-1)!;
+  const last = cheats.findLast(({ kind }) => kind === "mode")!;
   assert.ok(last.kind === "mode" && last.mode === "creative");
+  assert.ok(cheats.some(({ kind }) => kind === "take"));
   const { data: players } = await ask(socketPath, "players.list");
   assert.deepEqual(players.filter(({ creative }: any) => creative).map(({ name }: any) => name), [last.player]);
 });
