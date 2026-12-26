@@ -1,0 +1,14 @@
+---
+import { accountsDb } from "../lib/accounts-db";
+import { demoCode, isDemo } from "../lib/demo";
+
+interface Props {
+  accountId: number;
+}
+
+const code = isDemo() ? demoCode(accountsDb(), Astro.props.accountId) : undefined;
+---
+
+{/* En la demo no hay celular: dice qué código escribir. */}
+{code && <p>Es la demo, así que no hace falta un celular: el código ahora es <strong>{code}</strong>.</p>}
+{code === null && <p>Es la demo, y ya usaste los códigos de este momento: recargá en unos segundos.</p>}
