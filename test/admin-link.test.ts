@@ -39,6 +39,21 @@ test("con el enlace del admin se crea su cuenta, una sola vez", async (t) => {
   assert.ok(!saved.includes(ADA.password) && !saved.includes(link.split("/").at(-1)!));
 });
 
+test("hasta activar el código, el admin no puede usar nada más que Mi cuenta", async (t) => {
+  const { url, adminLink } = await panelWith(t);
+  const headers = { cookie: (await submit(adminLink(), ADA)).cookie! };
+  for (const path of ["/", "/cuentas", "/servers/1", "/no-existe"]) {
+    const reply = await send(url + path, { headers });
+    assert.deepEqual([reply.status, reply.headers.location], [303, "/cuenta"], path);
+  }
+  for (const options of [{ method: "HEAD" }, { method: "GET" }]) assert.equal((await send(`${url}/api/servers/1/events`, { headers, ...options })).status, 403);
+  assert.equal((await submit(`${url}/cuentas`, { accion: "invitar", para: "Colado" }, { headers })).status, 303);
+
+  await turnOnCode(url, headers.cookie);
+  for (const path of ["/", "/cuentas", "/servers/1"]) assert.equal((await send(url + path, { headers })).status, 200, path);
+  assert.match((await send(`${url}/cuentas`, { headers })).body, /No hay ninguna\./);
+});
+
 test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesiones, una sola vez", async (t) => {
   const { url, adminLink, accounts } = await panelWith(t);
   const enter = (password: string) => submit(`${url}/login`, { name: ADA.name, password });
@@ -58,8 +73,10 @@ test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesion
   assert.deepEqual([changed.status, changed.headers.location], [303, "/login"]);
   assert.equal((await send(`${url}/servers/1`, { headers: { cookie: cookie! } })).status, 303);
   assert.equal((await enter(ADA.password)).status, 401);
-  // El enlace apagó el código: entra sin él.
-  assert.equal((await enter("otra clave bien larga")).headers.location, "/");
+  // El enlace apagó el código: entra sin él, y lo tiene que activar de nuevo.
+  const entered = await enter("otra clave bien larga");
+  assert.equal(entered.headers.location, "/");
+  assert.equal((await send(url, { headers: { cookie: entered.cookie! } })).headers.location, "/cuenta");
 
   const again = await submit(link, { password: "y otra clave más larga" });
   assert.deepEqual([again.status, /Este enlace ya se usó/.test(again.body)], [410, true]);

@@ -89,6 +89,7 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
       ) : (
         <form method="post" class="flex max-w-prose flex-col items-start gap-4">
           <p>Además de la contraseña, te pide un código de tu celular. Así, si alguien te la adivina, igual no entra.</p>
+          {account.isAdmin && <p><strong>Sos el admin, así que es obligatorio:</strong> activalo para poder usar el panel.</p>}
           <BlockButton name="accion" value="empezar-codigo">Activar</BlockButton>
         </form>
       )}

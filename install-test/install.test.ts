@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
+import { turnOnCode } from "../test/panel.ts";
 
 const SERVER = "mc-panel-test-server.service";
 /** Privada y en la casa de root, como la de un server que corre con ese usuario. */
@@ -88,13 +89,21 @@ function submit(url: string) {
   return fetch(url, { method: "POST", redirect: "manual", headers: { origin: new URL(url).origin }, body: new URLSearchParams({ name: NAME, password: PASSWORD }) });
 }
 
-/** Crea la cuenta de admin con el enlace que mostró un comando. */
+/** La sesión del admin. Se guarda porque cada código sirve una sola vez, y acá se entra más seguido de lo que cambian. */
+let session: string | undefined;
+
+/** Crea la cuenta de admin con el enlace que mostró un comando, y le activa el código. */
 async function createAdmin(output: string) {
   const link = new RegExp(`http://127\\.0\\.0\\.1:${panelPort}/invitacion/[\\w-]{43}`).exec(output)?.[0] ?? assert.fail(output);
-  assert.equal((await submit(link)).status, 303);
+  const created = await submit(link);
+  assert.equal(created.status, 303);
+  session = created.headers.get("set-cookie")!.split(";")[0]!;
+  await turnOnCode(`http://127.0.0.1:${panelPort}`, session);
 }
 
+/** La cookie para mirar el panel. La versión de antes de las cuentas pide solo la contraseña. */
 async function login() {
+  if (`v${versionInUse()}` !== BEFORE_ACCOUNTS) return session ?? assert.fail("falta crear la cuenta");
   const response = await submit(`http://127.0.0.1:${panelPort}/login`);
   return response.headers.get("set-cookie")?.split(";")[0] ?? assert.fail(`No dejó entrar: ${response.status}`);
 }
@@ -269,7 +278,7 @@ test("si se cae el agente, el panel lo dice y vuelve solo; si se cae el panel, e
     output("kill", "-9", pid);
     await waitFor(`${service} vuelve solo`, () => !["0", pid].includes(mainPid(service)));
   }
-  await waitFor("el panel contesta", () => login().then(() => true, () => false));
+  await waitFor("el panel contesta", () => fetch(`http://127.0.0.1:${panelPort}/login`).then(({ ok }) => ok, () => false));
   await nextEvent("snapshot");
   assert.equal(mainPid(SERVER), server);
 });

@@ -9,6 +9,9 @@ const PUBLIC = ["/login", "/login/codigo", "/invitacion/[secret]", "/clave/[secr
 /** Lo que es solo del admin. */
 const ADMIN_ONLY = ["/cuentas"];
 
+/** Lo que el admin puede abrir antes de activar el código. */
+const WITHOUT_CODE = [...PUBLIC, "/cuenta", "/logout"];
+
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, locals, params, routePattern, url } = context;
@@ -25,6 +28,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   if (locals.session) markSeen(accountsDb(), locals.session);
+
+  // El admin puede tocar todo: sin el código activado, lo único que puede hacer es activarlo.
+  if (locals.session?.account.isAdmin && !locals.session.account.hasCode && !WITHOUT_CODE.includes(routePattern)) {
+    if (url.pathname.startsWith("/api/")) return Response.json({ error: "Primero activá el código en Mi cuenta." }, { status: 403 });
+    return context.redirect("/cuenta", 303);
+  }
 
   // A quien no puede entrar a algo se le contesta lo mismo que si no existiera.
   locals.server = locals.session && params.server ? findServer(accountsDb(), locals.session.account, params.server) : null;
