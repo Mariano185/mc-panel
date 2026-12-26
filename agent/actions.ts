@@ -61,6 +61,7 @@ export const actions = {
   "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), about: optional(oneOf(ACTIVITY_ABOUT)) }), (server, query) => server.activityPage(query)),
   "activity.players": reads(params({}), (server) => server.activityPlayers()),
 
+  "cheats.list": reads(params({}), (server) => server.cheats()),
   "cheats.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(CHEAT_KINDS)) }), (server, query) =>
     server.cheatPage(query)),
   "cheats.players": reads(params({}), (server) => server.cheatPlayers()),

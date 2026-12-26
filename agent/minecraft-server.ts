@@ -25,6 +25,9 @@ export interface ReadableServer {
   /** Los que aparecen en la bitácora, por orden alfabético. */
   activityPlayers(): Promise<string[]>;
 
+  /** Las últimas trampas, de la más vieja a la más nueva. */
+  cheats(): Promise<Cheat[]>;
+
   /** Una página del historial de tramposos, que no se borra nunca. */
   cheatPage(query: CheatQuery): Promise<CheatPage>;
 
@@ -265,5 +268,6 @@ export type ServerEvent =
   | { type: "console"; line: ConsoleLine }
   | { type: "players"; players: Player[] }
   | { type: "activity"; item: ActivityItem }
+  | { type: "cheat"; item: Cheat }
   | { type: "metrics"; sample: MetricsSample }
   | { type: "whitelist"; whitelist: Whitelist };

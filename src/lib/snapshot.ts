@@ -10,6 +10,7 @@ export const SNAPSHOT_REQUESTS: { [K in keyof Snapshot]: { action: ActionName; p
   players: { action: "players.list" },
   console: { action: "console.history" },
   activity: { action: "activity.list" },
+  cheats: { action: "cheats.list" },
   metrics: { action: "metrics.recent" },
   whitelist: { action: "whitelist.get" },
 };
