@@ -8,7 +8,7 @@ import { accountsDb } from "../lib/accounts-db";
 import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../lib/demo";
 import { enter } from "../lib/enter";
 import { readForm } from "../lib/form";
-import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
+import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES, refuse } from "../lib/login-attempts";
 
 if (Astro.locals.session) return Astro.redirect("/", 303);
 
@@ -33,10 +33,7 @@ if (Astro.request.method === "POST") {
 }
 
 if (blockedMs > 0) {
-  const minutes = Math.ceil(blockedMs / 60_000);
-  error = `Demasiados intentos. Probá de nuevo en ${minutes === 1 ? "1 minuto" : `${minutes} minutos`}.`;
-  Astro.response.status = 429;
-  Astro.response.headers.set("Retry-After", String(Math.ceil(blockedMs / 1000)));
+  error = refuse(Astro.response, blockedMs);
 }
 ---
 

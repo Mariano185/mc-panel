@@ -1,19 +1,41 @@
 ---
+import NewPasswordField from "../components/new-password-field.astro";
+import PasswordField from "../components/password-field.astro";
+import { BlockButton } from "../components/ui/block-button";
 import Panel from "../layouts/panel.astro";
+import { passwordProblem } from "../lib/account-rules";
+import { changePassword } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
 import { readForm } from "../lib/form";
 import { formatDuration } from "../lib/format";
+import { loginAttempts, refuse } from "../lib/login-attempts";
 import { closeOther, openSessions } from "../lib/session";
 
 const db = accountsDb();
 const session = Astro.locals.session!;
 const now = Date.now();
+let error: string | null = null;
 
 if (Astro.request.method === "POST") {
-  const { accion, id } = await readForm(Astro.request);
+  const { accion, id, current = "", password = "" } = await readForm(Astro.request);
   if (accion === "cerrar") {
     closeOther(db, session, Number(id));
     return Astro.redirect("/cuenta", 303);
+  }
+  if (accion === "contraseña") {
+    const { name } = session.account;
+    Astro.response.status = 400;
+    const missing = passwordProblem(password);
+    const blockedMs = missing ? 0 : loginAttempts.count(Astro.clientAddress, name, Date.now());
+    if (missing) error = `La contraseña nueva es corta. ${missing}`;
+    else if (blockedMs > 0) error = refuse(Astro.response, blockedMs);
+    else {
+      error = await changePassword(db, session, current, password);
+      if (!error) {
+        loginAttempts.succeed(name);
+        return Astro.redirect("/cuenta?listo", 303);
+      }
+    }
   }
 }
 ---
@@ -40,6 +62,18 @@ if (Astro.request.method === "POST") {
           </li>
         ))}
       </ul>
+    </section>
+    <section>
+      <h2 class="mb-3.5 text-xl font-semibold">Cambiar la contraseña</h2>
+      {Astro.url.searchParams.has("listo") && <p role="status" class="mb-3.5">Listo, la contraseña cambió. En los demás lados hay que volver a entrar.</p>}
+      <form method="post" action="/cuenta" class="bg-paper text-paper-foreground flex flex-col items-start gap-4 rounded-md p-6">
+        <div class="grid w-full gap-4 *:min-w-0 lg:grid-cols-2">
+          <PasswordField name="current" label="La de ahora" autocomplete="current-password" describedBy={error ? "error" : undefined} invalid={error !== null} />
+          <NewPasswordField name="password" label="La nueva" />
+        </div>
+        {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
+        <BlockButton name="accion" value="contraseña">Cambiar</BlockButton>
+      </form>
     </section>
   </div>
 </Panel>

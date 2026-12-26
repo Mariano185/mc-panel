@@ -46,6 +46,14 @@ export class LoginAttempts {
   }
 }
 
+/** Le contesta a quien tiene que esperar, y devuelve qué decirle en la pantalla. */
+export function refuse(response: { status?: number; headers: Headers }, blockedMs: number): string {
+  response.status = 429;
+  response.headers.set("Retry-After", String(Math.ceil(blockedMs / 1000)));
+  const minutes = Math.ceil(blockedMs / 60_000);
+  return `Demasiados intentos. Probá de nuevo en ${minutes === 1 ? "1 minuto" : `${minutes} minutos`}.`;
+}
+
 /** Mayúsculas y minúsculas son lo mismo. Se corta porque es texto de cualquiera, y ningún nombre es tan largo. */
 const accountKey = (name: string) => name.slice(0, 20).toLowerCase();
 
