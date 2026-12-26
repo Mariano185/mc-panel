@@ -121,6 +121,8 @@ test("ninguna línea muestra una IP", async (t) => {
     "[21:00:19] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started",
     "[21:00:20] [Async Chat Thread - #0/INFO]: <MateAmargo> entren a 192.0.2.44 que está mejor",
     "[21:00:20] [Server thread/INFO]: /[::ffff:203.0.113.9]:50977 lost connection: Disconnected",
+    // Pegada a un punto o a dos puntos.
+    "[21:00:20] [Async Chat Thread - #0/INFO]: <MateAmargo> es 192.0.2.45. IP:192.0.2.46, o IP:2001:db8:0:0:0:0:0:9, o IP:2001:db8::a.",
     "[21:00:21] [Server thread/INFO]: Starting minecraft server version 1.2.3",
     "",
   ].join("\n"));
@@ -129,6 +131,7 @@ test("ninguna línea muestra una IP", async (t) => {
   assert.equal(lines[2]!.text, "ElZorro logged in with entity id 392 at ([world]0.5, 70.0, 0.5)");
   assert.equal(lines.at(-1)!.text, "Starting minecraft server version 1.2.3");
   assert.match(lines[5]!.text, /^entren a .+ que está mejor$/);
+  assert.equal(lines[7]!.text, "es (IP oculta). IP:(IP oculta), o IP:(IP oculta), o IP:(IP oculta).");
 });
 
 test("ninguna línea que pueda traer una contraseña sale del agente, ni siquiera oculta", async (t) => {
