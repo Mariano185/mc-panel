@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { ask, serve } from "../test/agent.ts";
 import { systemctlShow } from "../test/systemctl.ts";
+import { actions } from "./actions.ts";
 import { CheatFiles } from "./cheat-files.ts";
 import { History } from "./history.ts";
 import type { Cheat, CheatPage } from "./minecraft-server.ts";
@@ -133,4 +135,30 @@ test("una línea dañada, enorme o de un tipo desconocido se saltea con un aviso
   await server.readCheats();
   assert.deepEqual(who(await all()), ["ElZorro", "Lunita22", "PampaDev"]);
   assert.equal(warnings.length, 1);
+});
+
+test("las trampas no se borran nunca, aunque la bitácora guarde 30 días", async (t) => {
+  const { write, ...where } = files(t);
+  write({ at: T0 - 400 * 24 * HOUR });
+  const { all } = await startAgent(t, where);
+  const history = History.open(where.database, () => T0);
+  history.addMinute({ at: T0, tps: 20, memoryMb: 1, cpuPercent: 1, players: 0 });
+  history.close();
+  assert.equal((await all()).length, 1);
+  // En la lista cerrada no hay nada que las cambie.
+  for (const [name, { changes }] of Object.entries(actions)) if (name.startsWith("cheats.")) assert.equal(changes, false, name);
+});
+
+test("si no se pueden guardar no se pierden: se vuelve a probar", async (t) => {
+  const { write, ...where } = files(t);
+  const { server, all } = await startAgent(t, where);
+  // Otro programa tiene la base tomada.
+  const other = new DatabaseSync(where.database);
+  other.exec("BEGIN IMMEDIATE");
+  write({ player: "ElZorro" });
+  await assert.rejects(server.readCheats());
+  other.exec("COMMIT");
+  other.close();
+  await server.readCheats();
+  assert.deepEqual(who(await all()), ["ElZorro"]);
 });
