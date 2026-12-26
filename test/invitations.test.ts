@@ -4,6 +4,8 @@ import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { send, submit } from "./browser.ts";
 import { everythingIn, startPanel } from "./panel.ts";
 
+const LU = { name: "Lunita22", password: "una clave bien larga" };
+
 async function panelWith(t: TestContext) {
   const panel = await startPanel();
   t.after(panel.close);
@@ -28,6 +30,24 @@ test("el admin invita a alguien y el enlace se muestra una única vez", async (t
   const secret = link.split("/").at(-1)!;
   assert.ok(!page.includes(secret) && !everythingIn(accounts).includes(secret));
   assert.match((await press({ accion: "invitar", para: "" })).body, /Mandale este enlace a alguien</);
+});
+
+/** Anula las invitaciones apretando el botón que muestra la pantalla. */
+const cancelFields = (page: string, who: string) => {
+  const id = new RegExp(`Para ${who}</[^]*?name="id" value="(\\d+)"`).exec(page)?.[1] ?? assert.fail(`No está la de ${who}`);
+  return { accion: "anular", id };
+};
+
+test("una invitación anulada desaparece de la lista y no deja crear la cuenta", async (t) => {
+  const { url, press, accountsPage } = await panelWith(t);
+  const link = new RegExp(`${url}/invitacion/[\\w-]+`).exec((await press({ accion: "invitar", para: "Tincho" })).body)![0];
+  await press({ accion: "invitar", para: "Otro" });
+  const page = (await press(cancelFields(await accountsPage(), "Tincho"))).body;
+  assert.doesNotMatch(page, /Tincho/);
+  assert.match(page, /Para Otro/);
+  const reply = await submit(link, LU);
+  assert.equal(reply.status, 410);
+  assert.match(reply.body, /Este enlace se anuló/);
 });
 
 test("quien no es admin no puede ver ni usar Cuentas", async (t) => {

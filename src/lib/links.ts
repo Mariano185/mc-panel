@@ -77,14 +77,20 @@ export const createInvitation = (db: DatabaseSync, note: string, now = Date.now(
   `/invitacion/${createLink(db, { kind: "account", note, lifeMs: INVITATION_DAYS * 24 * HOUR, now })}`;
 
 export interface Invitation {
+  /** Para poder anularla. Con esto no se la puede usar. */
+  id: number;
   note: string;
   expiresAt: number;
 }
 
 /** Las invitaciones que todavía se pueden usar, de la más nueva a la más vieja. */
 export const openInvitations = (db: DatabaseSync, now = Date.now()) =>
-  db.prepare(`SELECT note, expires_at AS expiresAt FROM links
+  db.prepare(`SELECT rowid AS id, note, expires_at AS expiresAt FROM links
     WHERE kind = 'account' AND for_admin = 0 AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ? ORDER BY rowid DESC`).all(now) as unknown as Invitation[];
+
+export function cancelInvitation(db: DatabaseSync, id: number, now = Date.now()) {
+  db.prepare("UPDATE links SET cancelled_at = ? WHERE rowid = ? AND kind = 'account' AND for_admin = 0 AND used_at IS NULL AND cancelled_at IS NULL").run(now, id);
+}
 
 /** El enlace, o por qué no sirve. Mirarlo no lo gasta. */
 export function findLink(db: DatabaseSync, secret: string, kind: LinkKind, now = Date.now()): Link | LinkProblem {
