@@ -1,5 +1,5 @@
 import { ACTIVITY_ABOUT, type ActivityItem, type ActivityKind, type ActivityPage, type ActivityQuery } from "../../agent/minecraft-server.ts";
-import { isPlayerName } from "../../agent/params.ts";
+import { isSeenName } from "../../agent/params.ts";
 import { isAboutServer, matchesActivity } from "../../agent/activity-page.ts";
 
 /** Lo que se dice de cada cosa. En las de un jugador, va después de su nombre. */
@@ -54,7 +54,7 @@ export function readFilters(search: string): ActivityFilters {
   const params = new URLSearchParams(search);
   const player = params.get("jugador");
   const about = ACTIVITY_ABOUT.find((key) => ABOUT_WORDS[key] === params.get("ver"));
-  return { ...(isPlayerName(player) && { player }), ...(about && { about }) };
+  return { ...(isSeenName(player) && { player }), ...(about && { about }) };
 }
 
 /** Lo que va después de la dirección de la bitácora. */

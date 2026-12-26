@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActivityItem, ActivityKind } from "../agent/minecraft-server.ts";
-import { describeActivity } from "../src/lib/activity.ts";
+import { describeActivity, filtersSearch, readFilters } from "../src/lib/activity.ts";
 
 const activity = (...kinds: [ActivityKind, string?][]): ActivityItem[] => kinds.map(([kind, player], i) => ({ id: i + 1, at: i * 1000, kind, ...(player && { player }) }));
 const texts = (list: ActivityItem[]) => describeActivity(list).map(({ player, text }) => (player ? `${player} ${text}` : text));
@@ -31,4 +31,9 @@ test("mientras no volvió, una caída no dice que volvió", () => {
 test("lo que sale mal también se cuenta", () => {
   assert.deepEqual(texts(activity(["stop_stuck"], ["stopped"])), ["El server se apagó", "El server no terminó de apagarse"]);
   assert.deepEqual(texts(activity(["not_responding"], ["stop_forced"])), ["El server se cortó a la fuerza", "El server dejó de contestar"]);
+});
+
+test("los filtros van y vuelven de la dirección, y lo que no se entiende no filtra", () => {
+  for (const filters of [{}, { player: "ElZorro" }, { player: ".Pepe", about: "server" }, { about: "players" }] as const) assert.deepEqual(readFilters(filtersSearch(filters)), filters);
+  assert.deepEqual(readFilters("?jugador=%40a&ver=cualquiera"), {});
 });

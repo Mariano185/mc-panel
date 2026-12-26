@@ -1,6 +1,5 @@
 import { connect } from "node:net";
-import { nameKey } from "./params.ts";
-import { isSeenName } from "./server-log.ts";
+import { isSeenName, nameKey } from "./params.ts";
 
 /** Lo que cuenta el juego a cualquiera que tenga el server en su lista. */
 export interface GameStatus {

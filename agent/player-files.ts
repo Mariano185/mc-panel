@@ -2,8 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { canonicalAddress } from "./ip-bans.ts";
 import type { Player, Whitelist } from "./minecraft-server.ts";
-import { nameKey } from "./params.ts";
-import { isSeenName } from "./server-log.ts";
+import { isSeenName, nameKey } from "./params.ts";
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings, type PlayerSettings } from "./server-properties.ts";
 import { WatchedFile, type WatchOptions } from "./watched-file.ts";
 
