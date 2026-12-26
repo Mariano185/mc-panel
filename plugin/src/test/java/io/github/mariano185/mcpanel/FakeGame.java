@@ -2,21 +2,35 @@ package io.github.mariano185.mcpanel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.papermc.paper.event.player.PlayerPickBlockEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryCreativeEvent;
+import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.mockito.Mockito;
 
@@ -27,6 +41,7 @@ final class FakeGame {
   private final List<String> chat = new ArrayList<>();
   private final List<String> notes = new ArrayList<>();
   private final CheatLog log;
+  private TakeWatch takes;
   private ModeWatch modes;
 
   FakeGame() {
@@ -52,7 +67,32 @@ final class FakeGame {
 
   /** Como al reiniciar el server: el plugin arranca de cero. */
   void restart() {
-    modes = new ModeWatch(log);
+    takes = new TakeWatch(log);
+    modes = new ModeWatch(log, takes::finish);
+  }
+
+  void after(int seconds) {
+    for (var i = 0; i < seconds; i++) takes.everySecond();
+  }
+
+  /** Se apaga con los jugadores adentro. */
+  void stop() {
+    takes.finishAll();
+  }
+
+  private static ItemStack stack(Material type, int amount) {
+    var stack = mock(ItemStack.class);
+    when(stack.getType()).thenReturn(type);
+    when(stack.getAmount()).thenReturn(amount);
+    when(stack.getMaxStackSize()).thenReturn(64);
+    when(stack.clone()).thenReturn(stack);
+    return stack;
+  }
+
+  /** Lo que venga después es lo que importa. */
+  void forget() {
+    chat.clear();
+    notes.clear();
   }
 
   void expectChat(String... expected) {
@@ -67,11 +107,17 @@ final class FakeGame {
     private final Player player = mock(Player.class);
     private GameMode mode;
     private int ticksPlayed = 1234;
+    /** Lo que tiene en cada lugar del inventario. */
+    private final Map<Integer, ItemStack> slots = new HashMap<>();
+    private final InventoryView view = mock(InventoryView.class);
 
     private FakePlayer(String name, GameMode mode) {
       this.mode = mode;
       var data = savedData();
       when(player.getName()).thenReturn(name);
+      when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+      when(view.getPlayer()).thenReturn(player);
+      when(view.getItem(anyInt())).thenAnswer(call -> slots.get(call.<Integer>getArgument(0)));
       when(player.getGameMode()).thenAnswer(_ -> this.mode);
       when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenAnswer(_ -> ticksPlayed);
       when(player.getPersistentDataContainer()).thenReturn(data);
@@ -92,6 +138,41 @@ final class FakeGame {
     void changeMode(GameMode next) {
       modes.onChange(new PlayerGameModeChangeEvent(player, next, PlayerGameModeChangeEvent.Cause.COMMAND, null));
       mode = next;
+    }
+
+    /** Deja algo en un lugar del inventario con la pantalla del creativo abierta: es lo único que cuenta el juego del jugador. */
+    void put(int slot, Material type, int amount) {
+      var next = stack(type, amount);
+      takes.onClick(new InventoryCreativeEvent(view, SlotType.CONTAINER, slot, next));
+      slots.put(slot, next);
+    }
+
+    void empty(int slot) {
+      put(slot, Material.AIR, 0);
+    }
+
+    /** Tira algo que llevaba con el mouse afuera de la pantalla. */
+    void throwAway(Material type, int amount) {
+      takes.onClick(new InventoryCreativeEvent(view, SlotType.OUTSIDE, InventoryView.OUTSIDE, stack(type, amount)));
+    }
+
+    /** Copia con el clic del medio lo que hay en un lugar de un cofre. */
+    void copyFromChest(int slot, Material type) {
+      slots.put(slot, stack(type, 1));
+      takes.onClick(new InventoryClickEvent(view, SlotType.CONTAINER, slot, ClickType.MIDDLE, InventoryAction.CLONE_STACK));
+    }
+
+    /** Copia con el clic del medio el bloque que mira. {@code from} es dónde ya lo tenía, o -1. */
+    void pick(Material type, int from) {
+      takes.onPick(new PlayerPickBlockEvent(player, mock(Block.class), stack(type, 1), false, 0, from));
+    }
+
+    void closeInventory() {
+      takes.onClose(new InventoryCloseEvent(view));
+    }
+
+    void quit() {
+      takes.onQuit(new PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
     }
 
     void play(int seconds) {

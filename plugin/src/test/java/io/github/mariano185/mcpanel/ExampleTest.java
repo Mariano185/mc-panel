@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.logging.Logger;
 import org.bukkit.GameMode;
+import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -33,8 +34,12 @@ class ExampleTest {
       var cactus = game.join("Cactus_7", GameMode.SURVIVAL);
       after(20_924);
       cactus.changeMode(GameMode.CREATIVE);
+      after(20);
+      cactus.put(36, Material.TOTEM_OF_UNDYING, 1);
+      cactus.put(37, Material.GUNPOWDER, 64);
+      game.after(3);
       cactus.play(40);
-      after(40);
+      after(20);
       cactus.changeMode(GameMode.SURVIVAL);
 
       after(310_000);
