@@ -16,7 +16,7 @@
     "start": "node --env-file-if-exists=.env scripts/start.ts",
     "admin": "node --env-file-if-exists=.env scripts/admin-link.ts",
     "plugin": "docker run --rm -v ./plugin:/plugin -v mc-panel-maven:/m2 -w /plugin maven:3-eclipse-temurin-25-alpine@sha256:2269dc30d42b130864c97d03a09db6afb2126440eda1338b51b064cf2a717909 mvn -B -ntp -Dmaven.repo.local=/m2 clean verify",
-    "package": "npm run build && node scripts/package.ts",
+    "package": "npm run build && npm run plugin && node scripts/package.ts",
     "test": "npm run build && node --test \"{agent,test}/**/*.test.ts\"",
     "e2e": "npm run build && playwright test",
     "test:install": "node --test install-test/install.test.ts",
