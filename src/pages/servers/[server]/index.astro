@@ -3,7 +3,7 @@ import { Home } from "../../../components/home";
 import Panel from "../../../layouts/panel.astro";
 import { takeSnapshot } from "../../../lib/snapshot";
 
-const snapshot = await takeSnapshot();
+const snapshot = await takeSnapshot(Astro.locals.server!);
 ---
 
 <Panel title="Inicio">

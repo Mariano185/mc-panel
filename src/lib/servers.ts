@@ -7,7 +7,8 @@ export interface Server {
   name: string;
   /** Dónde empiezan las direcciones de sus pantallas. */
   path: string;
-  isOwner: boolean;
+  /** Por qué puede entrar esta cuenta. */
+  role: "owner" | "admin";
 }
 
 interface ServerRow {
@@ -38,5 +39,5 @@ export const listServers = (db: DatabaseSync, account: Account) =>
 const who = ({ id, isAdmin }: Account) => ({ account: id, admin: isAdmin ? 1 : 0 });
 
 const toServer = (row: ServerRow, account: Account): Server => ({
-  id: row.id, name: `El server de ${row.owner_name}`, path: `/servers/${row.id}`, isOwner: row.owner_id === account.id,
+  id: row.id, name: `El server de ${row.owner_name}`, path: `/servers/${row.id}`, role: row.owner_id === account.id ? "owner" : "admin",
 });

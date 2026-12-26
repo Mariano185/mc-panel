@@ -3,11 +3,13 @@ import { Charts } from "../../../components/charts";
 import Panel from "../../../layouts/panel.astro";
 import { askAgent } from "../../../lib/agent";
 import { readRange } from "../../../lib/usage-history";
+import { visibleStatus } from "../../../lib/visible";
 
 const { search } = Astro.url;
+const server = Astro.locals.server!;
 // Si falta algo, la pantalla lo vuelve a pedir y dice por qué no está.
 const [status, history] = await Promise.all([
-  askAgent("server.status", {}).catch(() => null),
+  askAgent("server.status", {}).then((status) => visibleStatus(server, status)).catch(() => null),
   askAgent("metrics.history", { range: readRange(search) }).catch(() => null),
 ]);
 ---

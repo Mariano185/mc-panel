@@ -6,6 +6,7 @@ import { askAgent } from "../lib/agent";
 import { summary } from "../lib/server-state";
 import { listServers } from "../lib/servers";
 
+const ROLES = { owner: "Sos el dueño", admin: "Lo ves por ser el admin" };
 const servers = listServers(accountsDb(), Astro.locals.session!.account);
 // Por ahora hay un solo agente, que mira un solo server.
 const status = servers.length > 0 ? await askAgent("server.status", {}).catch(() => null) : null;
@@ -23,14 +24,14 @@ const status = servers.length > 0 ? await askAgent("server.status", {}).catch(()
     {
       servers.length > 0 ? (
         <ul class="grid gap-6 sm:grid-cols-[repeat(auto-fit,minmax(18rem,26rem))]">
-          {servers.map(({ name, path, isOwner }) => (
+          {servers.map(({ name, path, role }) => (
             <li>
               <a href={path} class="bg-card hover:bg-muted flex flex-col transition-colors motion-reduce:transition-none">
                 <ServerDrawing />
                 <span class="flex flex-col gap-1.5 px-5 pt-4.5 pb-5">
                   <strong class="text-xl leading-tight font-bold">{name}</strong>
                   <span>{summary(status)}</span>
-                  <span class="text-muted-foreground">{isOwner ? "Sos el dueño" : "Sos miembro"}</span>
+                  <span class="text-muted-foreground">{ROLES[role]}</span>
                 </span>
               </a>
             </li>
