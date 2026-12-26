@@ -17,11 +17,13 @@ const NOBODY = "scrypt:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 /** La cuenta de quien entra, o null si algo está mal: no dice qué, para no contar quiénes tienen cuenta. */
 export async function findByPassword(db: DatabaseSync, name: string, password: string): Promise<Account | null> {
-  const row = db.prepare("SELECT id, name, is_admin, password_hash FROM accounts WHERE name = ?").get(name) as
+  const find = () => db.prepare("SELECT id, name, is_admin, password_hash FROM accounts WHERE name = ?").get(name) as
     | { id: number; name: string; is_admin: number; password_hash: string }
     | undefined;
+  const row = find();
   const right = await verifyPassword(password, row?.password_hash ?? NOBODY);
-  return row && right ? { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } : null;
+  // Mientras se la revisaba, la contraseña pudo cambiar: la vieja ya no sirve.
+  return row && right && find()?.password_hash === row.password_hash ? { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } : null;
 }
 
 /** El número de la cuenta de admin, si ya se creó. */
