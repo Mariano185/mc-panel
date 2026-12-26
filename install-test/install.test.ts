@@ -269,6 +269,13 @@ test("el agente no puede escribir en la carpeta del server, ni ver las cuentas o
   assert.equal(inAgent("ls", "-A", "/root").stdout.trim(), "mc-panel-test-server");
 });
 
+test("ninguno de los dos puede dejar sin memoria a la máquina", () => {
+  for (const service of ["mc-panel", "mc-panel-agent"]) {
+    assert.equal(property(service, "MemoryMax"), String(512 * 1024 ** 2));
+    assert.ok(Number(property(service, "MemoryCurrent")) < 256 * 1024 ** 2, property(service, "MemoryCurrent"));
+  }
+});
+
 test("si se cae el agente, el panel lo dice y vuelve solo; si se cae el panel, el server no se entera", async () => {
   const server = mainPid(SERVER);
   output("systemctl", "stop", "mc-panel-agent");
