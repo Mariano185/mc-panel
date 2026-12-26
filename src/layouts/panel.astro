@@ -1,8 +1,7 @@
 ---
 import { LiveNotice } from "../components/live-notice";
-import { askAgent } from "../lib/agent";
 import { accessTo, screensOf } from "../lib/permissions";
-import { visibleStatus } from "../lib/visible";
+import { statusFor } from "../lib/visible";
 import Document from "./document.astro";
 
 interface Props {
@@ -17,7 +16,7 @@ const SECTIONS = [
   session?.account.isAdmin ? [{ href: "/cuentas", label: "Cuentas" }] : [],
 ].filter((links) => links.length > 0);
 
-const status = server && (await askAgent("server.status", {}).then((status) => visibleStatus(server, status)).catch(() => null));
+const status = server && (await statusFor(server));
 const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors hover:bg-muted motion-reduce:transition-none";
 ---
 

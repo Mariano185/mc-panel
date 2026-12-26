@@ -1,4 +1,5 @@
 import type { Player, ServerStatus } from "../../agent/minecraft-server.ts";
+import { askAgent } from "./agent.ts";
 import { inBubble } from "./bubbles.ts";
 import type { LiveEvent, Snapshot } from "./live.ts";
 import type { Server } from "./servers.ts";
@@ -10,6 +11,9 @@ import type { Server } from "./servers.ts";
 
 /** Para quien no es el dueño, el server es de solo lectura. */
 export const visibleStatus = (server: Server, status: ServerStatus): ServerStatus => ({ ...status, readOnly: status.readOnly || server.role !== "owner" });
+
+/** El estado con el que se arma una página, o null si el agente no contesta. */
+export const statusFor = (server: Server) => askAgent("server.status", {}).then((status) => visibleStatus(server, status), () => null);
 
 /** Sin permiso para ver Jugadores, solo los conectados y desde cuándo: lo que hace falta para el Inicio. */
 const visiblePlayers = (server: Server, players: Player[]) =>
