@@ -97,7 +97,7 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
     /** Dónde está la base de cuentas de este panel. */
     accounts,
     /** La cookie de quien entró en ese momento, sin pasar por la pantalla de login. */
-    cookie: (now = Date.now()) => `${SESSION_COOKIE}=${createSession(db, accountId(db, DEMO_OWNER), now)}`,
+    cookie: (now = Date.now(), name = DEMO_OWNER) => `${SESSION_COOKIE}=${createSession(db, accountId(db, name), now)}`,
     stopAgent,
     /** Vuelve a levantar el agente, con el mismo server o con otro. */
     startAgent: async (next: AnyServer = server) => void (agent = await startAgent({ server: next, socketPath })),
