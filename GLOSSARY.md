@@ -40,6 +40,14 @@ _Evitar_: usuario, perfil
 Lo que el admin le da a alguien para que se cree una cuenta. Sirve una sola vez y vence.
 _Evitar_: token, código
 
+**Código**:
+Los 6 números que muestra la app del celular y que se piden al entrar, después de la contraseña. Cambian cada 30 segundos.
+_Evitar_: PIN, token, segundo factor
+
+**Clave del código**:
+Lo que comparten el panel y la app del celular para calcular el código. Se pasa una sola vez, con el QR o escrita.
+_Evitar_: contraseña, secreto
+
 **Admin**:
 La cuenta a cargo de la instalación. Crea las invitaciones y puede ver, apagar o borrar cualquier server. La consola de uno la ve solo si es su dueño o si el dueño se la marcó.
 _Evitar_: superusuario, root
