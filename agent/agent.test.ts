@@ -339,7 +339,11 @@ test("el server simulado contesta como Minecraft a los comandos comunes", async 
     ],
     "give ElZorro minecraft:diamond_sword": ["Gave 1 [Diamond Sword] to ElZorro"],
     "give ElZorro oak_log 32": ["Gave 32 [Oak Log] to ElZorro"],
-    "help": ["Este server es simulado. Entiende: list, tps, say, save-all, time, weather, gamemode, give, kick, ban, ban-ip, pardon, pardon-ip, whitelist, help y simular."],
+    "op Cactus_7": ["Made Cactus_7 a server operator", "Cactus_7 recibió op desde la consola"],
+    "op cactus_7": ["Nothing changed. The player already is an operator"],
+    "deop cactus_7": ["Made Cactus_7 no longer a server operator", "Cactus_7 perdió el op desde la consola"],
+    "deop Cactus_7": ["Nothing changed. The player is not an operator"],
+    "help": ["Este server es simulado. Entiende: list, tps, say, save-all, time, weather, gamemode, give, op, deop, kick, ban, ban-ip, pardon, pardon-ip, whitelist, help y simular."],
   };
   for (const [command, answer] of Object.entries(answers)) {
     const [sent, ...replies] = await exchange(socketPath, command);
@@ -1139,6 +1143,19 @@ test("en el server simulado, cambiar de modo es una trampa, y se acuerda si sale
   assert.ok(back.mode === "survival" && back.from === "creative" && back.seconds === 7);
   await ask(socketPath, "console.send", { command: "gamemode adventure MateAmargo" });
   assert.equal((await news()).at(-1).mode, "survival", "de supervivencia a aventura no es trampa");
+});
+
+test("en el server simulado, dar o sacar op queda anotado con quién fue", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const ops = async () => (await ask(socketPath, "cheats.page", { kind: "commands" })).data.items.filter(({ kind }: any) => kind === "op").map(({ id, at, kind, ...cheat }: any) => cheat);
+  assert.deepEqual(await ops(), [{ player: "MateAmargo", given: true, console: true }, { player: "MateAmargo", given: true, to: "Lunita22" }]);
+  await ask(socketPath, "console.send", { command: "deop Lunita22" });
+  server.setOp("ElZorro", true, "MateAmargo");
+  server.setOp("ElZorro", true, "MateAmargo");
+  assert.deepEqual((await ops()).slice(2), [{ player: "Lunita22", given: false, console: true }, { player: "MateAmargo", given: true, to: "ElZorro" }]);
+  server.losePlugin("not_loaded");
+  server.setOp("ElZorro", false, "MateAmargo");
+  assert.equal((await ops()).length, 4);
 });
 
 test("lleva la bitácora, sin el chat", async (t) => {

@@ -61,6 +61,15 @@ const isAddress = (text: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(text);
 const named = (players: Player[], name = "") => players.find((player) => sameName(player.name, name));
 const online = async (server: SimulatedServer) => (await server.players()).filter((player) => player.status === "online");
 
+async function changeOp({ server, reply }: CommandContext, given: boolean, target: string | undefined) {
+  if (!target) return false;
+  const player = named(await server.players(), target);
+  if (!player) return reply("That player does not exist");
+  if (server.ops.has(player.name) === given) return reply(`Nothing changed. The player ${given ? "already is" : "is not"} an operator`);
+  reply(`Made ${player.name} ${given ? "a server operator" : "no longer a server operator"}`);
+  server.setOp(player.name, given);
+}
+
 /** Los comandos que entiende el server simulado, con las mismas palabras que usa Minecraft para contestar. */
 const ANSWERS: Record<string, Answer> = {
   list: async (_, { server, reply }) => {
@@ -105,6 +114,8 @@ const ANSWERS: Record<string, Answer> = {
     const player = named(await online(server), target);
     reply(player ? `Gave ${count} [${itemName(item)}] to ${player.name}` : "No player was found");
   },
+  op: ({ words: [target] }, context) => changeOp(context, true, target),
+  deop: ({ words: [target] }, context) => changeOp(context, false, target),
   kick: async ({ words, from }, { server, reply, game }) => {
     if (words.length === 0) return false;
     const player = named(await online(server), words[0]);

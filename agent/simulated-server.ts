@@ -13,9 +13,10 @@ import { sameName } from "./params.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
 import { addConsoleLine, addSample, LATEST_ITEMS } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
+import { describeOp } from "./op-text.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
-  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, inventedWork, LAG_WARNING,
+  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, inventedWork, INVENTED_OPS, LAG_WARNING,
   RCON_EVERY_SECONDS, RCON_QUERY, seededRandom,
 } from "./simulated-world.ts";
 import { addToMinute, summarizeUsage } from "./usage-history.ts";
@@ -82,6 +83,7 @@ export class SimulatedServer implements MinecraftServer {
   readonly #cheating = new Map<string, { mode: GameMode; playedMs: number; since: number }>();
   /** Los bloques que lleva puestos y rotos cada uno en creativo: se anotan todos juntos, cuando lo deja. */
   readonly #work = new Map<string, BlockWork>();
+  readonly #ops = new Set(INVENTED_OPS);
   /** Aparte del otro, para que inventar una trampa no cambie lo demás. */
   readonly #cheatRandom: () => number;
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
@@ -232,6 +234,22 @@ export class SimulatedServer implements MinecraftServer {
     if (this.#cheating.get(name)?.mode !== "creative") return;
     const before = this.#work.get(name);
     this.#work.set(name, { placed: addAmounts(placed, before?.placed), broken: addAmounts(broken, before?.broken) });
+  }
+
+  /** Los que tienen op. */
+  get ops(): ReadonlySet<string> {
+    return this.#ops;
+  }
+
+  /** Le da o le saca op a alguien. Si no lo hizo otro jugador, es desde la consola. */
+  setOp(name: string, given: boolean, by?: string) {
+    if (this.#ops.has(name) === given) return;
+    if (given) this.#ops.add(name);
+    else this.#ops.delete(name);
+    if (this.#plugin !== "recording") return;
+    const [player, op] = by ? [by, { kind: "op", given, to: name } as const] : [name, { kind: "op", given, console: true } as const];
+    this.#noteCheat(player, op);
+    this.#print("info", `${player} ${describeOp(player, op)}`);
   }
 
   #noteWork(name: string) {
@@ -450,6 +468,11 @@ export class SimulatedServer implements MinecraftServer {
       if (this.#cheatRandom() < (cheating ? 1 / 240 : 1 / 900)) this.setMode(name, cheating ? "survival" : "creative");
       if (cheating && this.#cheatRandom() < 1 / 60) this.take(name, inventedLoot(this.#cheatRandom));
       if (cheating && this.#cheatRandom() < 1 / 60) this.build(name, inventedWork(this.#cheatRandom));
+    }
+    if (this.#cheatRandom() < 1 / 1800) {
+      const giver = this.#online().find(({ name }) => this.#ops.has(name))?.name;
+      const other = this.#online().findLast(({ name }) => name !== giver)?.name;
+      if (giver && other) this.setOp(other, !this.#ops.has(other), giver);
     }
     if (this.#now % METRICS_EVERY < SECOND) {
       const sample = inventedSample(this.#now, this.#online().length, this.#random);
