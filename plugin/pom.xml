@@ -4,10 +4,12 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.mariano185</groupId>
   <artifactId>mc-panel-plugin</artifactId>
-  <version>1</version>
+  <version>${revision}</version>
   <packaging>jar</packaging>
 
   <properties>
+    <!-- La del panel: la pasa "npm run plugin". -->
+    <revision>0</revision>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- Que compilar dos veces lo mismo dé el mismo archivo. -->
@@ -26,6 +28,7 @@
     <dependency>
       <groupId>io.papermc.paper</groupId>
       <artifactId>paper-api</artifactId>
+      <!-- La misma que en scripts/try-plugin.ts. -->
       <version>26.4.1.build.90-beta</version>
       <scope>provided</scope>
     </dependency>
@@ -45,6 +48,12 @@
 
   <build>
     <finalName>mc-panel-plugin</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <artifactId>maven-resources-plugin</artifactId>
