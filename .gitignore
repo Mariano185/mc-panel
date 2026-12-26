@@ -27,3 +27,4 @@ release/
 .astro/
 coverage/
 test-results/
+plugin/target/
