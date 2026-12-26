@@ -198,6 +198,11 @@ export type GameMode = "creative" | "spectator" | "survival" | "adventure";
 /** Cuánto hay de cada ítem o bloque, por su nombre en el juego. */
 export type Amounts = Record<string, number>;
 
+export interface BlockWork {
+  placed: Amounts;
+  broken: Amounts;
+}
+
 /** Qué hizo. */
 export type CheatDetail =
   /** Se pasó a creativo o espectador, o entró al server estando ya así. */
@@ -207,7 +212,7 @@ export type CheatDetail =
   /** Sacó algo del menú del creativo. */
   | { kind: "take"; items: Amounts }
   /** Los bloques que puso y rompió en un rato en creativo, sin decir dónde. */
-  | { kind: "blocks"; placed: Amounts; broken: Amounts };
+  | ({ kind: "blocks" } & BlockWork);
 
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;

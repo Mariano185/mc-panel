@@ -1,4 +1,4 @@
-import type { ActivityItem, Amounts, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
+import type { ActivityItem, Amounts, BlockWork, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
 import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
 import { HIDDEN_ADDRESS } from "./server-log.ts";
 
@@ -56,7 +56,7 @@ const LOOT: [string, number][] = [
 const BLOCKS = ["glass", "stone", "dirt", "oak_planks", "stone_bricks", "torch", "grass_block"];
 
 /** Los bloques que alguien pone y rompe en un rato en creativo. */
-export function inventedWork(random: () => number): { placed: Amounts; broken: Amounts } {
+export function inventedWork(random: () => number): BlockWork {
   const some = () => Object.fromEntries(BLOCKS.filter(() => random() < 0.4).map((block) => [block, 1 + Math.floor(random() * 40)]));
   return { placed: { ...some(), cobblestone: 1 + Math.floor(random() * 20) }, broken: some() };
 }
