@@ -4,7 +4,7 @@ import { BlockButton } from "../components/ui/block-button";
 import Panel from "../layouts/panel.astro";
 import { accountsDb } from "../lib/accounts-db";
 import { readForm } from "../lib/form";
-import { createInvitation, INVITATION_DAYS, openInvitations, timeLeft } from "../lib/links";
+import { cancelInvitation, createInvitation, INVITATION_DAYS, openInvitations, timeLeft } from "../lib/links";
 
 const NOTE_MAX = 40;
 const db = accountsDb();
@@ -15,7 +15,7 @@ if (Astro.request.method === "POST") {
   if (accion === "invitar") {
     const who = form.para?.trim().slice(0, NOTE_MAX) || "alguien";
     made = { who, path: createInvitation(db, who) };
-  }
+  } else if (accion === "anular") cancelInvitation(db, Number(form.id));
 }
 
 const asking = !made && Astro.url.searchParams.has("invitar");
@@ -49,10 +49,14 @@ const invitations = openInvitations(db);
       <h2 class="mb-1.5 text-xl font-semibold">Invitaciones sin usar</h2>
       {invitations.length === 0 && <p class="text-muted-foreground">No hay ninguna.</p>}
       <ul>
-        {invitations.map(({ note, expiresAt }) => (
+        {invitations.map(({ id, note, expiresAt }) => (
           <li class="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-1 border-b">
             <span class="flex-[1_1_10rem] font-semibold break-words">Para {note}</span>
             <span class="text-muted-foreground flex-[1_1_10rem]">Vence en {timeLeft(expiresAt)}</span>
+            <form method="post">
+              <input type="hidden" name="id" value={id} />
+              <button name="accion" value="anular" aria-label={`Anular la invitación para ${note}`} class="border-input hover:bg-muted min-h-11 rounded-md border px-3.5 font-medium">Anular</button>
+            </form>
           </li>
         ))}
       </ul>
