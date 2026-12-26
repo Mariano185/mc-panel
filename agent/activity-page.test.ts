@@ -90,3 +90,15 @@ test("dice quiénes aparecen en la bitácora, en orden y sin repetir", async (t)
   const { players } = await agentWith(t, [["started"], ["join", "elzorro"], ["join", "Lunita22"], ["join", "Cactus_7"], ["join", "ElZorro"], ["leave", "Lunita22"]]);
   assert.deepEqual(await players(), ["Cactus_7", "ElZorro", "Lunita22"]);
 });
+
+test("una caída y el arranque que le sigue vienen en la misma página", async (t) => {
+  const people = (count: number) => Array.from({ length: count }, (): [ActivityKind, string] => ["join", "Cactus_7"]);
+  // El arranque es lo más viejo que entra en la página, y la salida de alguien se anotó después de la caída.
+  const { page } = await agentWith(t, [...people(9), ["crashed"], ["leave", "Cactus_7"], ["started"], ...people(49)]);
+  const first = await page();
+  assert.deepEqual(first.items.slice(0, 3).map(({ kind }) => kind), ["crashed", "leave", "started"]);
+  assert.deepEqual(ids((await page({ before: first.items[0]!.id })).items), upTo(9));
+
+  const other = await agentWith(t, [...people(9), ["stopped"], ["started"], ...people(49)]);
+  assert.equal((await other.page()).items[0]!.kind, "started", "un apagado no se junta con nada");
+});
