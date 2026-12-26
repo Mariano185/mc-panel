@@ -23,7 +23,6 @@ export interface Link {
   /** La cuenta a la que le cambia la contraseña. */
   accountId: number | null;
   forAdmin: boolean;
-  expiresAt: number;
 }
 
 interface LinkRow {
@@ -60,7 +59,7 @@ export function findLink(db: DatabaseSync, secret: string, kind: LinkKind, now =
   if (row.used_at !== null) return "used";
   if (row.cancelled_at !== null) return "cancelled";
   if (row.expires_at <= now) return "expired";
-  return { hash: row.hash, accountId: row.account_id, forAdmin: row.for_admin === 1, expiresAt: row.expires_at };
+  return { hash: row.hash, accountId: row.account_id, forAdmin: row.for_admin === 1 };
 }
 
 /** Lo da por usado. Va en la misma transacción que lo que se hace con él, después de volver a buscarlo. */
