@@ -20,6 +20,10 @@ const STEPS = [
     hash TEXT PRIMARY KEY, kind TEXT NOT NULL, for_admin INTEGER NOT NULL DEFAULT 0, account_id INTEGER REFERENCES accounts (id),
     created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, cancelled_at INTEGER
   ) STRICT`,
+  // De la cookie también se guarda solo el hash.
+  `CREATE TABLE sessions (
+    hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts (id), created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+  ) STRICT`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */

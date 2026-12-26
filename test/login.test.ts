@@ -6,22 +6,24 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { LoginAttempts } from "../src/lib/login-attempts.ts";
 import { DEMO_OWNER } from "../src/lib/demo.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
-import { createSession } from "../src/lib/session.ts";
+import { SESSION_COOKIE } from "../src/lib/session.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
-import { runPanel, startPanel } from "./panel.ts";
+import { everythingIn, runPanel, startPanel } from "./panel.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 async function panelWith(t: TestContext, env: Record<string, string> = {}) {
   const panel = await startPanel({ env });
   t.after(panel.close);
-  const { url } = panel;
-  const post = (path: string, { headers, ...options }: RequestOptions = {}) =>
-    send(url + path, { method: "POST", headers: { origin: url, ...headers }, ...options });
-  const logIn = (password: string, { name = DEMO_OWNER, ...options }: RequestOptions & { name?: string } = {}) => submit(`${url}/login`, { name, password }, options);
-  const get = (path: string, cookie?: string) => send(url + path, { headers: cookie ? { cookie } : {} });
-  return { url, get, post, logIn };
+  return {
+    ...panel,
+    get url() {
+      return panel.url;
+    },
+    post: (path: string, { headers, ...options }: RequestOptions = {}) => send(panel.url + path, { method: "POST", headers: { origin: panel.url, ...headers }, ...options }),
+    logIn: (password: string, { name = DEMO_OWNER, ...options }: RequestOptions & { name?: string } = {}) => submit(`${panel.url}/login`, { name, password }, options),
+    get: (path: string, cookie?: string) => send(panel.url + path, { headers: cookie ? { cookie } : {} }),
+  };
 }
 
 /** Todas las rutas que existen, sacadas de los archivos: una pantalla nueva queda probada sola. */
@@ -106,24 +108,39 @@ test("entra con la contraseña y sale", async (t) => {
   assert.match(out.headers["set-cookie"]![0]!, /^mc-panel-session=(deleted)?;/);
 });
 
-test("una cookie vencida, modificada o firmada con otra contraseña no sirve", async (t) => {
-  const { get } = await panelWith(t);
-  const cookie = (value: string) => get("/", `mc-panel-session=${value}`);
-  const valid = createSession(DEMO_PASSWORD_HASH, Date.now());
-  assert.equal((await cookie(valid)).status, 200);
-
-  const [expiry, signature] = valid.split(".") as [string, string];
-  const other = DEMO_PASSWORD_HASH.replace(/.$/, (last) => (last === "A" ? "B" : "A"));
+test("una cookie vencida, modificada o inventada no sirve", async (t) => {
+  const { get, cookie } = await panelWith(t);
+  const valid = cookie();
+  assert.equal((await get("/", valid)).status, 200);
+  assert.equal((await get("/", cookie(Date.now() - 30 * DAY + 60_000))).status, 200);
   const invalid = {
-    vencida: createSession(DEMO_PASSWORD_HASH, Date.now() - 31 * DAY),
-    "con el vencimiento cambiado": `${Number(expiry) + DAY}.${signature}`,
-    "con la firma cambiada": `${expiry}.${signature.replace(/^./, (first) => (first === "A" ? "B" : "A"))}`,
-    "sin firma": expiry,
-    "firmada con otra contraseña": createSession(other, Date.now()),
-    vacía: "",
-    basura: "hola.chau",
+    vencida: cookie(Date.now() - 30 * DAY),
+    "con una letra cambiada": valid.replace(/.$/, (last) => (last === "A" ? "B" : "A")),
+    vacía: `${SESSION_COOKIE}=`,
+    basura: `${SESSION_COOKIE}=hola.chau`,
   };
-  for (const [name, value] of Object.entries(invalid)) assert.equal((await cookie(value)).status, 303, name);
+  for (const [name, value] of Object.entries(invalid)) assert.equal((await get("/", value)).status, 303, name);
+});
+
+test("la sesión sigue después de reiniciar el panel, y al salir deja de servir", async (t) => {
+  const panel = await panelWith(t);
+  const { cookie } = await panel.logIn("demo");
+  await panel.restart();
+  assert.equal((await panel.get("/", cookie)).status, 200);
+  const other = (await panel.logIn("demo")).cookie!;
+  await panel.post("/logout", { headers: { cookie: cookie! } });
+  assert.equal((await panel.get("/", cookie)).status, 303);
+  assert.equal((await panel.get("/", other)).status, 200);
+});
+
+test("con lo que hay en la base no se puede entrar", async (t) => {
+  const { accounts, get, logIn } = await panelWith(t);
+  const { cookie } = await logIn("demo");
+  const saved = everythingIn(accounts);
+  assert.match(saved, /MateAmargo/);
+  assert.ok(!saved.includes(cookie!.split("=")[1]!));
+  const hash = /"hash":"([^"]+)"/.exec(saved)![1];
+  assert.equal((await get("/", `${SESSION_COOKIE}=${hash}`)).status, 303);
 });
 
 test("después de 5 fallos bloquea esa IP, aunque la contraseña esté bien", async (t) => {

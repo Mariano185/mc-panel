@@ -1,22 +1,35 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import type { Account } from "./accounts.ts";
+import { newSecret, secretHash } from "./secret.ts";
 
 /** Lleva el nombre del panel porque los puertos de una misma máquina comparten las cookies. */
 export const SESSION_COOKIE = "mc-panel-session";
 export const SESSION_SECONDS = 30 * 24 * 60 * 60;
 
-/** La firma depende del hash: al cambiar la contraseña se cierran todas las sesiones. */
-const sign = (expiresAt: string, passwordHash: string) => createHmac("sha256", passwordHash).update(expiresAt).digest();
-
-/** El valor de la cookie: cuándo vence y la firma. */
-export function createSession(passwordHash: string, now: number): string {
-  const expiresAt = String(now + SESSION_SECONDS * 1000);
-  return `${expiresAt}.${sign(expiresAt, passwordHash).toString("base64url")}`;
+export interface Session {
+  /** La identifica en la base. Con esto no se puede entrar. */
+  hash: string;
+  account: Account;
+  expiresAt: number;
 }
 
-/** Cuándo vence la sesión, o null si la cookie no sirve. */
-export function sessionExpiry(cookie: string | undefined, passwordHash: string, now: number): number | null {
-  const [, expiresAt, signature] = /^(\d{1,16})\.([\w-]{43})$/.exec(cookie ?? "") ?? [];
-  if (!expiresAt || !signature) return null;
-  if (!timingSafeEqual(Buffer.from(signature, "base64url"), sign(expiresAt, passwordHash))) return null;
-  return Number(expiresAt) > now ? Number(expiresAt) : null;
+/** Abre una sesión y devuelve el valor de su cookie. */
+export function createSession(db: DatabaseSync, accountId: number, now = Date.now()): string {
+  const secret = newSecret();
+  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
+  db.prepare("INSERT INTO sessions (hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)").run(secretHash(secret), accountId, now, now + SESSION_SECONDS * 1000);
+  return secret;
+}
+
+/** La sesión de esa cookie, o null si no hay ninguna que sirva. */
+export function findSession(db: DatabaseSync, cookie: string | undefined, now = Date.now()): Session | null {
+  if (!cookie) return null;
+  const row = db
+    .prepare("SELECT hash, expires_at, account_id, name, is_admin FROM sessions JOIN accounts ON accounts.id = account_id WHERE hash = ? AND expires_at > ?")
+    .get(secretHash(cookie), now) as { hash: string; expires_at: number; account_id: number; name: string; is_admin: number } | undefined;
+  return row ? { hash: row.hash, expiresAt: row.expires_at, account: { id: row.account_id, name: row.name, isAdmin: row.is_admin === 1 } } : null;
+}
+
+export function closeSession(db: DatabaseSync, { hash }: Session) {
+  db.prepare("DELETE FROM sessions WHERE hash = ?").run(hash);
 }

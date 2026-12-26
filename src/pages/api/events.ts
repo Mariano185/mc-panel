@@ -23,7 +23,7 @@ export const GET: APIRoute = ({ locals, request }) => {
       const expiry = setTimeout(() => {
         release();
         controller.close();
-      }, Math.min(locals.sessionExpiresAt! - Date.now(), MAX_TIMEOUT_MS));
+      }, Math.min(locals.session!.expiresAt - Date.now(), MAX_TIMEOUT_MS));
       release = () => {
         unfollow();
         clearInterval(heartbeat);

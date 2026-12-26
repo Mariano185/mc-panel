@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { createAdminLink } from "../src/lib/links.ts";
 import { send, submit } from "./browser.ts";
-import { startPanel } from "./panel.ts";
+import { everythingIn, startPanel } from "./panel.ts";
 
 const ADA = { name: "Ada_1", password: "una clave bien larga" };
 
@@ -19,15 +18,6 @@ async function panelWith(t: TestContext) {
     return /^http\S+$/m.exec(stdout)?.[0] ?? assert.fail(stderr);
   };
   return { ...panel, adminLink };
-}
-
-/** Todo lo que hay guardado en la base de cuentas. */
-function everythingIn(path: string): string {
-  const db = new DatabaseSync(path, { readOnly: true });
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
-  const rows = tables.map(({ name }) => db.prepare(`SELECT * FROM ${name}`).all());
-  db.close();
-  return JSON.stringify(rows);
 }
 
 test("con el enlace del admin se crea su cuenta, una sola vez", async (t) => {

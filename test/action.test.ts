@@ -31,7 +31,7 @@ test("sin sesión o desde otro sitio no pasa nada", async (t) => {
   const { server, post } = await panelWith(t);
   const noSession = await post({ action: "server.stop" }, { cookie: "" });
   assert.equal(noSession.status, 401);
-  assert.match(noSession.body.error, /contraseña/);
+  assert.match(noSession.body.error, /entrar con tu cuenta/);
   assert.equal((await post({ action: "server.stop" }, { origin: "https://ejemplo.com" })).status, 403);
   assert.equal((await post({ action: "server.stop" }, { origin: "null" })).status, 403);
   assert.equal((await server.status()).shutdown, null);
