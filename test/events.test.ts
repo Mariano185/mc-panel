@@ -4,7 +4,10 @@ import { test, type TestContext } from "node:test";
 import { ActionError } from "../agent/action-error.ts";
 import type { ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
+import { openAccounts } from "../src/lib/accounts-db.ts";
+import { createPasswordLink } from "../src/lib/links.ts";
 import { SESSION_SECONDS } from "../src/lib/session.ts";
+import { send, submit } from "./browser.ts";
 import { startPanel, stopServer, wait } from "./panel.ts";
 
 /** Cuenta cuántos lo están escuchando. */
@@ -246,6 +249,22 @@ test("cuando vence la sesión se cortan los eventos", async (t) => {
   assert.equal((await openTab(t, panel, almostExpired)).status, 401);
   assert.equal(fresh.ended, false);
   assert.equal(server.listeners, 1);
+});
+
+test("cuando se cierra una sesión se cortan sus eventos en el momento, y los de las demás no", async (t) => {
+  const { server, ...panel } = await panelWith(t, new CountingServer({ seed: 1 }));
+  const db = openAccounts(panel.accounts);
+  t.after(() => db.close());
+  const [leaving, staying] = [panel.cookie(), panel.cookie()];
+  const [left, stayed] = [await openTab(t, panel, leaving), await openTab(t, panel, staying)];
+  await send(`${panel.url}/logout`, { method: "POST", headers: { cookie: leaving, origin: panel.url } });
+  await eventually(() => left.ended, "el corte al salir");
+  assert.equal(stayed.ended, false);
+
+  const { id } = db.prepare("SELECT id FROM accounts").get() as { id: number };
+  assert.equal((await submit(panel.url + createPasswordLink(db, id), { password: "una clave bien larga" })).status, 303);
+  await eventually(() => stayed.ended, "el corte al cambiar la contraseña");
+  assert.equal(server.listeners, 0);
 });
 
 test("manda un latido cada 20 segundos", async (t) => {

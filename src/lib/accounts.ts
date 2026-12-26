@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { accessChanged } from "./access.ts";
 import { transaction } from "./accounts-db.ts";
 import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
@@ -60,7 +61,7 @@ export async function resetPassword(db: DatabaseSync, secret: string, password: 
   const before = findLink(db, secret, "password");
   if (typeof before === "string") return { link: before };
   const passwordHash = await hashPassword(password);
-  return transaction(db, () => {
+  const failure = transaction(db, () => {
     const link = findLink(db, secret, "password");
     if (typeof link === "string") return { link };
     db.prepare("UPDATE accounts SET password_hash = ? WHERE id = ?").run(passwordHash, link.accountId);
@@ -68,4 +69,6 @@ export async function resetPassword(db: DatabaseSync, secret: string, password: 
     spendLink(db, link);
     return null;
   });
+  accessChanged();
+  return failure;
 }

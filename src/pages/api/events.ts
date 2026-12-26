@@ -1,6 +1,9 @@
 import type { APIRoute } from "astro";
+import { onAccessChange } from "../../lib/access.ts";
+import { accountsDb } from "../../lib/accounts-db.ts";
 import { followAgent } from "../../lib/follow-agent.ts";
 import type { LiveEvent } from "../../lib/live.ts";
+import { isOpen } from "../../lib/session.ts";
 
 const HEARTBEAT_MS = 20_000;
 /** Lo que el navegador espera antes de volver a conectarse. */
@@ -19,15 +22,21 @@ export const GET: APIRoute = ({ locals, request }) => {
       controller.enqueue(encoder.encode(`retry: ${RECONNECT_MS}\n\n`));
       const unfollow = followAgent(send);
       const heartbeat = setInterval(() => send({ type: "ping" }), HEARTBEAT_MS);
-      // Al cortarse, el navegador vuelve a pedir los eventos: si la sesión venció, recibe un 401.
-      const expiry = setTimeout(() => {
+      // Al cortarse, el navegador vuelve a pedir los eventos: si la sesión ya no sirve, recibe un 401.
+      const cut = () => {
         release();
         controller.close();
-      }, Math.min(locals.session!.expiresAt - Date.now(), MAX_TIMEOUT_MS));
+      };
+      const session = locals.session!;
+      const expiry = setTimeout(cut, Math.min(session.expiresAt - Date.now(), MAX_TIMEOUT_MS));
+      const forget = onAccessChange(() => {
+        if (!isOpen(accountsDb(), session)) cut();
+      });
       release = () => {
         unfollow();
         clearInterval(heartbeat);
         clearTimeout(expiry);
+        forget();
       };
     },
     cancel: () => release(),

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { accessChanged } from "./access.ts";
 import type { Account } from "./accounts.ts";
 import { newSecret, secretHash } from "./secret.ts";
 
@@ -32,4 +33,8 @@ export function findSession(db: DatabaseSync, cookie: string | undefined, now = 
 
 export function closeSession(db: DatabaseSync, { hash }: Session) {
   db.prepare("DELETE FROM sessions WHERE hash = ?").run(hash);
+  accessChanged();
 }
+
+/** Si nadie la cerró desde que se la buscó. */
+export const isOpen = (db: DatabaseSync, { hash }: Session) => db.prepare("SELECT 1 FROM sessions WHERE hash = ?").get(hash) !== undefined;
