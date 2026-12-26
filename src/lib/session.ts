@@ -59,5 +59,11 @@ export function closeSession(db: DatabaseSync, { hash }: Session) {
   accessChanged();
 }
 
+/** Cierra otra sesión de esta misma cuenta. */
+export function closeOther(db: DatabaseSync, { hash, account }: Session, id: number) {
+  db.prepare("DELETE FROM sessions WHERE rowid = ? AND account_id = ? AND hash != ?").run(id, account.id, hash);
+  accessChanged();
+}
+
 /** Si nadie la cerró desde que se la buscó. */
 export const isOpen = (db: DatabaseSync, { hash }: Session) => db.prepare("SELECT 1 FROM sessions WHERE hash = ?").get(hash) !== undefined;
