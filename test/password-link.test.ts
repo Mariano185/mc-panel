@@ -80,6 +80,15 @@ test("un enlace usado, vencido o anulado lo explica y no cambia la contraseña",
   assert.equal((await enter(NEXT)).status, 303);
 });
 
+test("si cambia la contraseña por su cuenta, el enlace que tenía pendiente ya no sirve", async (t) => {
+  const { url, cookie, newLink, enter } = await panelWith(t);
+  const link = await newLink();
+  const headers = { cookie: cookie(undefined, DEMO_NEWCOMER) };
+  assert.equal((await submit(`${url}/cuenta`, { accion: "contraseña", current: DEMO_PASSWORD, password: NEXT }, { headers })).status, 303);
+  assert.match((await submit(link, { password: "una tercera bien larga" })).body, /Este enlace se anuló/);
+  assert.equal((await enter(NEXT)).status, 303);
+});
+
 test("el login dice a quién pedírselo", async (t) => {
   const { url, cookie } = await panelWith(t);
   assert.match((await send(`${url}/login`)).body, /¿Te olvidaste la contraseña\? Pedile al admin un enlace para cambiarla\./);

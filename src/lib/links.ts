@@ -69,9 +69,14 @@ export function createAdminLink(db: DatabaseSync, now = Date.now()): string {
   return `/invitacion/${createLink(db, { kind: "account", forAdmin: true, lifeMs: LINK_HOURS * HOUR, now })}`;
 }
 
+/** Anula el enlace que esa cuenta tenga pendiente para ponerse otra contraseña. */
+export function cancelPasswordLink(db: DatabaseSync, accountId: number, now = Date.now()) {
+  db.prepare(`UPDATE links SET cancelled_at = ? WHERE kind = 'password' AND account_id = ? AND ${UNSPENT}`).run(now, accountId);
+}
+
 /** El enlace con el que esa cuenta se pone otra contraseña. Anula el que se le haya dado antes. */
 export function createPasswordLink(db: DatabaseSync, accountId: number, now = Date.now()): string {
-  db.prepare(`UPDATE links SET cancelled_at = ? WHERE kind = 'password' AND account_id = ? AND ${UNSPENT}`).run(now, accountId);
+  cancelPasswordLink(db, accountId, now);
   return `/clave/${createLink(db, { kind: "password", accountId, lifeMs: LINK_HOURS * HOUR, now })}`;
 }
 

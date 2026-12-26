@@ -4,7 +4,7 @@ import { type Account, ACCOUNT_COLUMNS, type AccountRow, toAccount } from "./acc
 import { transaction } from "./accounts-db.ts";
 import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { turnOffCode } from "./code.ts";
-import { findLink, type LinkProblem, spendLink } from "./links.ts";
+import { cancelPasswordLink, findLink, type LinkProblem, spendLink } from "./links.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { registerFirstServer } from "./servers.ts";
 import { closeAll, isOpen, type Session } from "./session.ts";
@@ -94,6 +94,8 @@ export async function changePassword(db: DatabaseSync, session: Session, current
     if (!isOpen(db, session)) return false;
     db.prepare("UPDATE accounts SET password_hash = ? WHERE id = ?").run(passwordHash, account.id);
     closeAll(db, account.id, session);
+    // Quien la cambia porque se la robaron no puede dejar abierta otra puerta.
+    cancelPasswordLink(db, account.id);
     return true;
   });
   accessChanged();
