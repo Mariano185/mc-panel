@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { accessChanged } from "./access.ts";
-import type { Account } from "./accounts.ts";
+import { type Account, ACCOUNT_COLUMNS, type AccountRow, toAccount } from "./account.ts";
 import { newSecret, secretHash } from "./secret.ts";
 
 /** Lleva el nombre del panel porque los puertos de una misma máquina comparten las cookies. */
@@ -27,9 +27,9 @@ export function createSession(db: DatabaseSync, accountId: number, browser: stri
 export function findSession(db: DatabaseSync, cookie: string | undefined, now = Date.now()): Session | null {
   if (!cookie) return null;
   const row = db
-    .prepare("SELECT hash, expires_at, account_id, name, is_admin FROM sessions JOIN accounts ON accounts.id = account_id WHERE hash = ? AND expires_at > ?")
-    .get(secretHash(cookie), now) as { hash: string; expires_at: number; account_id: number; name: string; is_admin: number } | undefined;
-  return row ? { hash: row.hash, expiresAt: row.expires_at, account: { id: row.account_id, name: row.name, isAdmin: row.is_admin === 1 } } : null;
+    .prepare(`SELECT hash, expires_at, ${ACCOUNT_COLUMNS} FROM sessions JOIN accounts ON accounts.id = account_id WHERE hash = ? AND expires_at > ?`)
+    .get(secretHash(cookie), now) as (AccountRow & { hash: string; expires_at: number }) | undefined;
+  return row ? { hash: row.hash, expiresAt: row.expires_at, account: toAccount(row) } : null;
 }
 
 const SEEN_EVERY_MS = 60_000;

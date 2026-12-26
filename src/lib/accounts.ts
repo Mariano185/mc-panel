@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { accessChanged } from "./access.ts";
+import { type Account, ACCOUNT_COLUMNS, type AccountRow, toAccount } from "./account.ts";
 import { transaction } from "./accounts-db.ts";
 import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
@@ -7,25 +8,18 @@ import { hashPassword, verifyPassword } from "./password.ts";
 import { registerFirstServer } from "./servers.ts";
 import { closeAll, isOpen, type Session } from "./session.ts";
 
-export interface Account {
-  id: number;
-  /** Como lo escribió al crearla. */
-  name: string;
-  isAdmin: boolean;
-}
-
 /** El hash de una contraseña que nadie conoce, para tardar lo mismo cuando el nombre no existe. */
 const NOBODY = "scrypt:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 /** La cuenta de quien entra, o null si algo está mal: no dice qué, para no contar quiénes tienen cuenta. */
 export async function findByPassword(db: DatabaseSync, name: string, password: string): Promise<Account | null> {
-  const find = () => db.prepare("SELECT id, name, is_admin, password_hash FROM accounts WHERE name = ?").get(name) as
-    | { id: number; name: string; is_admin: number; password_hash: string }
+  const find = () => db.prepare(`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM accounts WHERE name = ?`).get(name) as
+    | (AccountRow & { password_hash: string })
     | undefined;
   const row = find();
   const right = await verifyPassword(password, row?.password_hash ?? NOBODY);
   // Mientras se la revisaba, la contraseña pudo cambiar: la vieja ya no sirve.
-  return row && right && find()?.password_hash === row.password_hash ? { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } : null;
+  return row && right && find()?.password_hash === row.password_hash ? toAccount(row) : null;
 }
 
 /** El número de la cuenta de admin, si ya se creó. */
@@ -33,8 +27,7 @@ export const findAdmin = (db: DatabaseSync) => (db.prepare("SELECT id FROM accou
 
 /** Todas las cuentas, en el orden en que se crearon. */
 export const listAccounts = (db: DatabaseSync): Account[] =>
-  (db.prepare("SELECT id, name, is_admin FROM accounts ORDER BY id").all() as { id: number; name: string; is_admin: number }[])
-    .map(({ id, name, is_admin }) => ({ id, name, isAdmin: is_admin === 1 }));
+  (db.prepare(`SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY id`).all() as unknown as AccountRow[]).map(toAccount);
 
 /** El nombre de una cuenta que existe. */
 export const accountName = (db: DatabaseSync, id: number) => (db.prepare("SELECT name FROM accounts WHERE id = ?").get(id) as { name: string }).name;
