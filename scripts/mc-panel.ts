@@ -15,7 +15,7 @@ const HELP = `Uso, como root:
   mc-panel install [versión]     Instala el panel. Pregunta lo que no se le diga con las opciones.
   mc-panel update [versión]      Pasa a otra versión: si no se dice cuál, a la última.
   mc-panel rollback              Vuelve a la versión anterior.
-  mc-panel admin                 Da un enlace para crear la cuenta de admin.
+  mc-panel admin                 Da un enlace para crear la cuenta de admin o, si ya está, cambiarle la contraseña.
   mc-panel uninstall             Saca todo, con la configuración, las cuentas y el historial.
 
 Opciones de install:

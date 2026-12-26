@@ -68,7 +68,7 @@ Pregunta la carpeta del server, su servicio, el puerto del juego, y dónde abrir
 |---|---|
 | `mc-panel update` | Pasa a la última versión. También acepta una en particular: `mc-panel update v0.1.0`. Si la nueva no anda, vuelve sola a la que estaba |
 | `mc-panel rollback` | Vuelve a la versión anterior |
-| `mc-panel admin` | Da un enlace para crear la cuenta de admin. Sirve una sola vez y vence en 24 horas |
+| `mc-panel admin` | Da un enlace para crear la cuenta de admin o, si ya está, cambiarle la contraseña. Sirve una sola vez y vence en 24 horas |
 | `mc-panel uninstall` | Saca todo, con la configuración, las cuentas y el historial |
 
 Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft. Antes de usar un archivo se compara con la suma de verificación publicada, y si no coincide no se instala.
@@ -83,7 +83,7 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 
 ## Las cuentas
 
-Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano).
+Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas.
 
 De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 
@@ -94,7 +94,7 @@ De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesi
 | `npm run demo` | Compila el panel y lo levanta con el server simulado |
 | `npm run dev` | Lo mismo sin compilar: se recarga al cambiar el código |
 | `npm test` | Compila y corre los tests, que hablan con el agente por su socket y con el panel por HTTP, y revisan los cálculos difíciles |
-| `npm run admin` | Da un enlace para crear la cuenta de admin |
+| `npm run admin` | Da un enlace para crear la cuenta de admin o, si ya está, cambiarle la contraseña |
 | `npm run e2e` | Compila y prueba las pantallas en un navegador. La primera vez necesita `npx playwright install chromium` |
 | `npm run check` | Revisa los tipos |
 | `npm run build` | Compila el panel, con sus dependencias adentro |

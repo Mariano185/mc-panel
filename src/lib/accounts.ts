@@ -23,24 +23,48 @@ export async function findByPassword(db: DatabaseSync, name: string, password: s
   return row && right ? { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } : null;
 }
 
-export const hasAdmin = (db: DatabaseSync) => db.prepare("SELECT 1 FROM accounts WHERE is_admin = 1").get() !== undefined;
+/** El número de la cuenta de admin, si ya se creó. */
+export const findAdmin = (db: DatabaseSync) => (db.prepare("SELECT id FROM accounts WHERE is_admin = 1").get() as { id: number } | undefined)?.id;
+
+/** El nombre de una cuenta que existe. */
+export const accountName = (db: DatabaseSync, id: number) => (db.prepare("SELECT name FROM accounts WHERE id = ?").get(id) as { name: string }).name;
+
+/** El enlace no sirve, o lo que se escribió no sirve. */
+type Failure = { link: LinkProblem } | { error: string };
 
 export type NewAccount = { name: string; password: string };
 
 /** Crea una cuenta con un enlace, que queda gastado. Si algo no sirve no se gasta, y devuelve qué es. */
-export async function createAccount(db: DatabaseSync, secret: string, { name, password }: NewAccount): Promise<{ link: LinkProblem } | { error: string } | null> {
+export async function createAccount(db: DatabaseSync, secret: string, { name, password }: NewAccount): Promise<Failure | null> {
   if (!isAccountName(name)) return { error: `Ese nombre no sirve. ${NAME_HELP}` };
   const missing = passwordProblem(password);
   if (missing) return { error: `La contraseña es corta. ${missing}` };
-  const before = findLink(db, secret);
+  const before = findLink(db, secret, "account");
   if (typeof before === "string") return { link: before };
   const passwordHash = await hashPassword(password);
   // Mientras se calculaba el hash, otro pudo usar el mismo enlace o elegir el mismo nombre.
   return transaction(db, () => {
-    const link = findLink(db, secret);
+    const link = findLink(db, secret, "account");
     if (typeof link === "string") return { link };
     if (db.prepare("SELECT 1 FROM accounts WHERE name = ?").get(name)) return { error: "Ese nombre ya está usado. Elegí otro." };
     db.prepare("INSERT INTO accounts (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)").run(name, passwordHash, link.forAdmin ? 1 : 0, Date.now());
+    spendLink(db, link);
+    return null;
+  });
+}
+
+/** Cambia la contraseña con un enlace, que queda gastado, y cierra las sesiones de esa cuenta. */
+export async function resetPassword(db: DatabaseSync, secret: string, password: string): Promise<Failure | null> {
+  const missing = passwordProblem(password);
+  if (missing) return { error: `La contraseña es corta. ${missing}` };
+  const before = findLink(db, secret, "password");
+  if (typeof before === "string") return { link: before };
+  const passwordHash = await hashPassword(password);
+  return transaction(db, () => {
+    const link = findLink(db, secret, "password");
+    if (typeof link === "string") return { link };
+    db.prepare("UPDATE accounts SET password_hash = ? WHERE id = ?").run(passwordHash, link.accountId);
+    db.prepare("DELETE FROM sessions WHERE account_id = ?").run(link.accountId);
     spendLink(db, link);
     return null;
   });
