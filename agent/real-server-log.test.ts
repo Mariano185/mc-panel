@@ -145,6 +145,8 @@ test("ninguna línea que pueda traer una contraseña sale del agente, ni siquier
     "[21:00:21] [Server thread/INFO]: [UnPlugin] Rcon issued server command: /authme register ElZorro hunter2",
     "[21:00:21] [Server thread/INFO]: Lunita22 issued server command: //login hunter2",
     "[21:00:21] [Server thread/INFO]: Lunita22 issued server command: / login hunter2",
+    "[21:00:21] [Server thread/INFO]: Lunita22 issued server command: /.login hunter2",
+    "[21:00:21] [Server thread/INFO]: Lunita22 issued server command: /¡login hunter2",
     "[21:00:21] [Server thread/INFO]: Lunita22 issued server command: /totp code hunter2",
     "[21:00:21] [Server thread/INFO]: Lunita22 issued server command: /2fa hunter2",
     // Con un error de tipeo, el comando termina en el chat.
