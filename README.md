@@ -81,6 +81,16 @@ La configuración queda en `/etc/mc-panel`: `agent.env` para el agente y `panel.
 
 Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos `server.conf` de `/etc/systemd/system/mc-panel.service.d` y `/etc/systemd/system/mc-panel-agent.service.d`. Después corré `systemctl daemon-reload` y `systemctl restart mc-panel-agent mc-panel`.
 
+## El plugin
+
+En `plugin/` hay un plugin de Paper propio, en Java, que detecta quién hace trampa ([por qué](docs/adr/0004-un-plugin-propio-para-el-historial-de-tramposos.md)). Avisa en el chat del juego y anota cuándo alguien se pone en creativo o espectador, y cuánto estuvo cuando vuelve. No tiene comandos ni configuración, y nadie queda exceptuado.
+
+Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene con cada versión, en la carpeta `plugins` del server y reinicialo.
+
+Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera. El panel todavía no lo muestra.
+
+Para compilarlo no hace falta Java, pero sí Docker: `npm run plugin`.
+
 ## Las cuentas
 
 Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas y apaga el código.
@@ -106,6 +116,8 @@ De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesi
 | `npm run e2e` | Compila y prueba las pantallas en un navegador. La primera vez necesita `npx playwright install chromium` |
 | `npm run check` | Revisa los tipos |
 | `npm run build` | Compila el panel, con sus dependencias adentro |
+| `npm run plugin` | Compila y prueba el plugin en un contenedor. Queda en `plugin/target/` |
+| `npm run plugin:paper` | Además lo carga en un Paper descartable, sin abrir puertos. Al correrlo aceptás el [EULA de Minecraft](https://aka.ms/MinecraftEULA) para ese server |
 | `npm run package` | Compila y arma en `release/` los archivos de una versión |
 | `npm run test:install` | Instala, actualiza y desinstala de verdad los archivos de `release/`. Como root, y solo en una máquina descartable con systemd |
 | `npm run agent` y `npm start` | Corren por separado el agente y el panel compilado |
