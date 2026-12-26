@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { activityPage } from "./activity-page.ts";
+import { activityPage, activityPlayers } from "./activity-page.ts";
 import type { GameStatus } from "./game-status.ts";
 import { type History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
@@ -213,6 +213,10 @@ export class RealServer implements ReadOnlyServer {
   /** Sin la base queda lo último, que está en memoria. */
   async activityPage(query: ActivityQuery): Promise<ActivityPage> {
     return this.#withHistory((history) => activityPage(history.activity(), query)) ?? activityPage(this.#activity.toReversed(), query);
+  }
+
+  async activityPlayers(): Promise<string[]> {
+    return this.#withHistory((history) => activityPlayers(history.activity())) ?? activityPlayers(this.#activity.toReversed());
   }
 
   async consoleHistory(): Promise<ConsoleLine[]> {
