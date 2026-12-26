@@ -364,3 +364,10 @@ test("con una dirección de afuera, los enlaces son con ella", async () => {
   // El panel también la sabe: entrando directo no se puede cambiar nada.
   assert.equal(await (await submit(`http://127.0.0.1:${panelPort}/login`)).text(), "Abrí el panel desde https://panel.example.com.");
 });
+
+test("con una dirección de afuera, no se pasa a una versión sin cuentas", async () => {
+  const refused = await mcPanel("update", BEFORE_ACCOUNTS);
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /no tiene cuentas/);
+  assert.equal(`v${versionInUse()}`, REAL_VERSION);
+});

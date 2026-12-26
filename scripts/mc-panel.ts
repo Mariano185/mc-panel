@@ -346,6 +346,9 @@ function fail(message: string): never {
 
 /** Cambia de versión. Si la nueva no anda, vuelve a la que estaba. */
 async function switchTo(version: string, from: string) {
+  if (panelAddress().PANEL_URL && !hasAccounts(version)) {
+    fail(`La ${version} no tiene cuentas: a quien abra la dirección de afuera le pediría una sola contraseña, y nada más. Si igual la querés, sacá PANEL_URL de ${join(CONFIG, "panel.env")} y cerrá esa dirección.`);
+  }
   try {
     activate(version);
     await waitUntilRunning();
@@ -376,9 +379,9 @@ async function update(asked: string | undefined) {
   if (hasAccounts()) admin("--if-missing");
 }
 
-const adminScript = () => join(CURRENT, "scripts/admin-link.ts");
-/** Si la versión en uso tiene cuentas: las primeras no tenían. */
-const hasAccounts = () => existsSync(adminScript());
+const ADMIN_SCRIPT = "scripts/admin-link.ts";
+/** Si esa versión tiene cuentas: las primeras no tenían. */
+const hasAccounts = (version = installedVersion()) => existsSync(join(VERSIONS, version, ADMIN_SCRIPT));
 
 async function rollback() {
   const from = installedVersion();
@@ -393,7 +396,7 @@ async function rollback() {
 function admin(...options: string[]) {
   const { HOST, PORT, PANEL_URL } = panelAddress();
   if (!hasAccounts()) fail(`La ${installedVersion()} no tiene cuentas.`);
-  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, `PANEL_URL=${PANEL_URL}`, nodePath(), adminScript(), ...options], { stdio: ["ignore", "inherit", "inherit"] });
+  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, `PANEL_URL=${PANEL_URL}`, nodePath(), join(CURRENT, ADMIN_SCRIPT), ...options], { stdio: ["ignore", "inherit", "inherit"] });
 }
 
 async function uninstall(yes: boolean) {
