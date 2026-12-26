@@ -52,6 +52,14 @@ test("al usarlo se cierran todas las sesiones de esa cuenta y se apaga su códig
   assert.equal((await send(url, { headers: { cookie: cookie() } })).status, 200, "la del admin sigue abierta");
 });
 
+test("quien ya se bloqueó probando entra apenas cambia la contraseña", async (t) => {
+  const { newLink, enter } = await panelWith(t);
+  for (let i = 0; i < 5; i++) await enter("no me acuerdo");
+  assert.equal((await enter(DEMO_PASSWORD)).status, 429);
+  await submit(await newLink(), { password: NEXT });
+  assert.equal((await enter(NEXT)).headers.location, "/");
+});
+
 test("un enlace usado, vencido o anulado lo explica y no cambia la contraseña", async (t) => {
   const { newLink, enter, accounts } = await panelWith(t);
   const [cancelled, used] = [await newLink(), await newLink()];
