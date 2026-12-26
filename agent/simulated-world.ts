@@ -53,6 +53,14 @@ const LOOT: [string, number][] = [
   ["diamond_block", 32], ["gunpowder", 64], ["elytra", 1], ["totem_of_undying", 2], ["golden_apple", 8], ["ender_pearl", 16], ["experience_bottle", 64], ["shulker_box", 3], ["oak_log", 64],
 ];
 
+const BLOCKS = ["glass", "stone", "dirt", "oak_planks", "stone_bricks", "torch", "grass_block"];
+
+/** Los bloques que alguien pone y rompe en un rato en creativo. */
+export function inventedWork(random: () => number): { placed: Amounts; broken: Amounts } {
+  const some = () => Object.fromEntries(BLOCKS.filter(() => random() < 0.4).map((block) => [block, 1 + Math.floor(random() * 40)]));
+  return { placed: { ...some(), cobblestone: 1 + Math.floor(random() * 20) }, broken: some() };
+}
+
 /** Entre una y cinco cosas. */
 export function inventedLoot(random: () => number): Amounts {
   const left = [...LOOT];
@@ -75,7 +83,10 @@ export function inventedCheats(now: number, activity: ActivityItem[], seed: numb
     const start = from + Math.floor(length * (0.1 + random() * 0.3));
     const seconds = Math.floor(20 + random() * Math.min(900, (length * 0.4) / SECOND));
     const mode = random() < 0.8 ? "creative" : "spectator";
-    if (mode === "creative") cheats.push({ at: start + Math.floor(seconds / 3) * SECOND, player, kind: "take", items: inventedLoot(random) });
+    if (mode === "creative") {
+      cheats.push({ at: start + Math.floor(seconds / 3) * SECOND, player, kind: "take", items: inventedLoot(random) });
+      if (random() < 0.5) cheats.push({ at: start + seconds * SECOND, player, kind: "blocks", ...inventedWork(random) });
+    }
     cheats.push({ at: start, player, kind: "mode", mode }, { at: start + seconds * SECOND, player, kind: "mode", mode: "survival", from: mode, seconds });
   };
   for (const { at, kind, player } of activity) {

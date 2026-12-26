@@ -11,9 +11,21 @@ function describe(cheat: Cheat): Pick<LogEntry, "text" | "detail"> {
   switch (cheat.kind) {
     case "mode":
       return { text: describeMode(cheat) };
+    case "blocks":
+      return describeBlocks(cheat);
     case "take":
       return { text: `sacó ${listItems(cheat.items)} del creativo`, ...(!fitsInList(cheat.items) && { detail: `${listItems(cheat.items, Infinity)}.` }) };
   }
+}
+
+function describeBlocks({ placed, broken }: Extract<Cheat, { kind: "blocks" }>): Pick<LogEntry, "text" | "detail"> {
+  const done = [{ verb: "rompió", blocks: broken }, { verb: "puso", blocks: placed }].filter(({ blocks }) => Object.keys(blocks).length > 0);
+  const totals = done.map(({ verb, blocks }, i) => {
+    const total = Object.values(blocks).reduce((sum, amount) => sum + amount, 0);
+    return `${verb} ${total}${i > 0 ? "" : total === 1 ? " bloque" : " bloques"}`;
+  });
+  const detail = done.map(({ verb, blocks }) => `${verb[0]!.toUpperCase()}${verb.slice(1)} ${listItems(blocks, Infinity)}.`);
+  return { text: `${totals.join(" y ")} en creativo`, detail: detail.join(" ") };
 }
 
 function describeMode(cheat: Extract<Cheat, { kind: "mode" }>): string {
@@ -28,7 +40,7 @@ export const describeCheats = (cheats: Cheat[]): LogEntry[] => cheats.map((cheat
 
 export const CHEAT_LOG: Log<Cheat, NonNullable<CheatQuery["kind"]>> = {
   name: "el historial de tramposos",
-  kinds: { mode: { word: "modo", label: "Modo de juego" }, take: { word: "saco", label: "Lo que sacaron" } },
+  kinds: { mode: { word: "modo", label: "Modo de juego" }, take: { word: "saco", label: "Lo que sacaron" }, blocks: { word: "bloques", label: "Bloques" } },
   page: (query) => sendAction("cheats.page", query),
   players: () => sendAction("cheats.players", {}),
   matches: matchesCheat,

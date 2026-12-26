@@ -14,7 +14,8 @@ const SHOWN = 5;
  * que aparecen recién en el navegador, no empujen nada.
  */
 export function RecentCheats({ cheats, plugin, players, now, path }: { cheats: Cheat[]; plugin: PluginState; players: number; now: number; path: string }) {
-  const entries = describeCheats(cheats).slice(0, SHOWN);
+  // Los bloques van solo en la pantalla completa. Hay a lo sumo uno por cada rato en creativo, así que nunca tapan lo demás.
+  const entries = describeCheats(cheats.filter(({ kind }) => kind !== "blocks")).slice(0, SHOWN);
   const section = useGlide<HTMLElement>(players);
   const list = useGlidingList<HTMLDivElement>(entries[0]?.id);
   // El panel no sabe en qué día cae cada una para quien mira.

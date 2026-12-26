@@ -15,7 +15,7 @@ import { addConsoleLine, addSample, LATEST_ITEMS } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
-  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, LAG_WARNING,
+  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, inventedWork, LAG_WARNING,
   RCON_EVERY_SECONDS, RCON_QUERY, seededRandom,
 } from "./simulated-world.ts";
 import { addToMinute, summarizeUsage } from "./usage-history.ts";
@@ -74,6 +74,8 @@ export class SimulatedServer implements MinecraftServer {
   #plugin: PluginState = "recording";
   /** Los que están en creativo o espectador, aunque hayan salido, y cuánto llevan jugado así hasta `since`. */
   readonly #cheating = new Map<string, { mode: GameMode; playedMs: number; since: number }>();
+  /** Los bloques que lleva puestos y rotos cada uno en creativo: se anotan todos juntos, cuando lo deja. */
+  readonly #work = new Map<string, { placed: Amounts; broken: Amounts }>();
   /** Aparte del otro, para que inventar una trampa no cambie lo demás. */
   readonly #cheatRandom: () => number;
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
@@ -206,6 +208,7 @@ export class SimulatedServer implements MinecraftServer {
     const before = this.#cheating.get(player.name);
     if (before ? mode === before.mode : !isCheatMode(mode)) return;
     const back = before && { from: before.mode, seconds: Math.floor((before.playedMs + this.#now - before.since) / SECOND) };
+    this.#noteWork(player.name);
     if (isCheatMode(mode)) this.#cheating.set(player.name, { mode, playedMs: 0, since: this.#now });
     else this.#cheating.delete(player.name);
     this.#noteCheat(player.name, { kind: "mode", mode, ...back });
@@ -218,11 +221,23 @@ export class SimulatedServer implements MinecraftServer {
     if (this.#cheating.get(name)?.mode === "creative") this.#noteCheat(name, { kind: "take", items });
   }
 
+  /** Uno que está en creativo pone y rompe bloques. */
+  build(name: string, work: { placed: Amounts; broken: Amounts }) {
+    if (this.#cheating.get(name)?.mode === "creative") this.#work.set(name, work);
+  }
+
+  #noteWork(name: string) {
+    const work = this.#work.get(name);
+    if (work) this.#noteCheat(name, { kind: "blocks", ...work });
+    this.#work.delete(name);
+  }
+
   /** Deja de anotar las trampas. Si el plugin falta, es que nunca estuvo: tampoco hay nada de antes. */
   losePlugin(plugin: Exclude<PluginState, "recording">) {
     this.#plugin = plugin;
     if (plugin === "missing") this.#cheats = [];
     this.#cheating.clear();
+    this.#work.clear();
     this.#emit({ type: "status", status: this.#status() });
     this.#emitPlayers();
   }
@@ -239,6 +254,8 @@ export class SimulatedServer implements MinecraftServer {
     const staysOff = this.#pendingShutdown?.restart === false;
     this.#pendingShutdown = null;
     this.#record("crashed");
+    // Al plugin no le dio tiempo de anotarlos.
+    this.#work.clear();
     if (staysOff) this.#enter("stopped");
     else {
       this.#crashedAt = this.#now;
@@ -424,6 +441,7 @@ export class SimulatedServer implements MinecraftServer {
       const cheating = this.#cheating.has(name);
       if (this.#cheatRandom() < (cheating ? 1 / 240 : 1 / 900)) this.setMode(name, cheating ? "survival" : "creative");
       if (cheating && this.#cheatRandom() < 1 / 60) this.take(name, inventedLoot(this.#cheatRandom));
+      if (cheating && this.#cheatRandom() < 1 / 60) this.build(name, inventedWork(this.#cheatRandom));
     }
     if (this.#now % METRICS_EVERY < SECOND) {
       const sample = inventedSample(this.#now, this.#online().length, this.#random);
@@ -453,6 +471,7 @@ export class SimulatedServer implements MinecraftServer {
     this.#record("leave", player.name);
     const cheating = this.#cheating.get(player.name);
     if (cheating) cheating.playedMs += this.#now - cheating.since;
+    this.#noteWork(player.name);
   }
 
   #update(player: Player, changes: Partial<Player>) {

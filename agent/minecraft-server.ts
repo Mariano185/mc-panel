@@ -205,13 +205,15 @@ export type CheatDetail =
   /** Dejó de estarlo, después de unos segundos. */
   | { kind: "mode"; mode: GameMode; from: GameMode; seconds: number }
   /** Sacó algo del menú del creativo. */
-  | { kind: "take"; items: Amounts };
+  | { kind: "take"; items: Amounts }
+  /** Los bloques que puso y rompió en un rato en creativo, sin decir dónde. */
+  | { kind: "blocks"; placed: Amounts; broken: Amounts };
 
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;
 
 /** Los tipos de trampa, para filtrar. */
-export const CHEAT_KINDS = ["mode", "take"] as const satisfies CheatDetail["kind"][];
+export const CHEAT_KINDS = ["mode", "take", "blocks"] as const satisfies CheatDetail["kind"][];
 
 export interface CheatQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */

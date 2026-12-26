@@ -31,6 +31,10 @@ const DETAILS: Record<string, (detail: Record<string, unknown>) => CheatDetail |
     const items = amounts(taken);
     return items && !isEmpty(items) ? { kind: "take", items } : null;
   },
+  blocks: (detail) => {
+    const [placed, broken] = [amounts(detail.placed), amounts(detail.broken)];
+    return placed && broken && !(isEmpty(placed) && isEmpty(broken)) ? { kind: "blocks", placed, broken } : null;
+  },
 };
 
 /** Entiende una línea del archivo del plugin, o null si está dañada o es de un tipo que no conoce. */

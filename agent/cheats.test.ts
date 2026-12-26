@@ -169,6 +169,20 @@ test("copia lo que alguien sacó del creativo", async (t) => {
   assert.deepEqual(warnings, ["En cheats-2026-12.jsonl hay 9 líneas que no se entienden: se saltean."]);
 });
 
+test("copia los bloques que alguien puso y rompió en creativo", async (t) => {
+  const { write, ...where } = files(t);
+  const [placed, broken] = [{ glass: 12 }, { stone: 30, dirt: 4 }];
+  write({ type: "blocks", detail: { placed, broken } });
+  write({ type: "blocks", detail: { placed: {}, broken } });
+  for (const detail of [{ placed: {}, broken: {} }, { placed }, { broken }, { placed, broken: { dirt: -4 } }]) write({ type: "blocks", detail });
+  const { all, warnings } = await startAgent(t, where);
+  assert.deepEqual(await all(), [
+    { id: 1, at: T0 + 1, player: "ElZorro", kind: "blocks", placed, broken },
+    { id: 2, at: T0 + 2, player: "ElZorro", kind: "blocks", placed: {}, broken },
+  ]);
+  assert.equal(warnings.length, 1);
+});
+
 test("las trampas no se borran nunca, aunque la bitácora guarde 30 días", async (t) => {
   const { write, ...where } = files(t);
   write({ at: T0 - 400 * 24 * HOUR });
