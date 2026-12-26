@@ -6,8 +6,8 @@ import Paper from "../layouts/paper.astro";
 import { findAdmin, findByPassword } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
 import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../lib/demo";
+import { enter } from "../lib/enter";
 import { readForm } from "../lib/form";
-import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../lib/session";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
 
 if (Astro.locals.session) return Astro.redirect("/", 303);
@@ -24,10 +24,7 @@ if (Astro.request.method === "POST") {
     const account = await findByPassword(accountsDb(), name, form.password ?? "");
     if (account) {
       loginAttempts.succeed(name);
-      Astro.cookies.set(SESSION_COOKIE, createSession(accountsDb(), account.id), {
-        // "lax" reconoce a quien llega desde un enlace. Lo que cambia algo lo protege el control de origen de src/middleware.ts.
-        path: "/", httpOnly: true, sameSite: "lax", secure: Astro.url.protocol === "https:", maxAge: SESSION_SECONDS,
-      });
+      enter(Astro, account.id);
       return Astro.redirect("/", 303);
     }
     Astro.response.status = 401;

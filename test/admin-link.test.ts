@@ -26,7 +26,7 @@ test("con el enlace del admin se crea su cuenta, una sola vez", async (t) => {
   for (let i = 0; i < 3; i++) assert.match((await send(link)).body, /Creá la cuenta de admin/);
 
   const created = await submit(link, ADA);
-  assert.deepEqual([created.status, created.headers.location], [303, "/login"]);
+  assert.deepEqual([created.status, created.headers.location], [303, "/"]);
   const again = await submit(link, { ...ADA, name: "Otra" });
   assert.equal(again.status, 410);
   for (const { body } of [again, await send(link)]) {

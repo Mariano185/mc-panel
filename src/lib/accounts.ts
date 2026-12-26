@@ -43,8 +43,8 @@ type Failure = { link: LinkProblem } | { error: string };
 
 export type NewAccount = { name: string; password: string };
 
-/** Crea una cuenta con un enlace, que queda gastado. Si algo no sirve no se gasta, y devuelve qué es. */
-export async function createAccount(db: DatabaseSync, secret: string, { name, password }: NewAccount): Promise<Failure | null> {
+/** Crea una cuenta con un enlace, que queda gastado, y devuelve su número. Si algo no sirve no se gasta, y devuelve qué es. */
+export async function createAccount(db: DatabaseSync, secret: string, { name, password }: NewAccount): Promise<Failure | { accountId: number }> {
   if (!isAccountName(name)) return { error: `Ese nombre no sirve. ${NAME_HELP}` };
   const missing = passwordProblem(password);
   if (missing) return { error: `La contraseña es corta. ${missing}` };
@@ -57,9 +57,10 @@ export async function createAccount(db: DatabaseSync, secret: string, { name, pa
     if (typeof link === "string") return { link };
     if (db.prepare("SELECT 1 FROM accounts WHERE name = ?").get(name)) return { error: "Ese nombre ya está usado. Elegí otro." };
     const { lastInsertRowid } = db.prepare("INSERT INTO accounts (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)").run(name, passwordHash, link.forAdmin ? 1 : 0, Date.now());
-    if (link.forAdmin) registerFirstServer(db, Number(lastInsertRowid));
+    const accountId = Number(lastInsertRowid);
+    if (link.forAdmin) registerFirstServer(db, accountId);
     spendLink(db, link);
-    return null;
+    return { accountId };
   });
 }
 
