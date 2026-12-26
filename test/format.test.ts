@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDuration, formatExactMoment, formatMoment, formatSpan } from "../src/lib/format.ts";
+import { formatDayName, formatDuration, formatExactMoment, formatMoment, formatSpan } from "../src/lib/format.ts";
 
 test("las duraciones se leen con las dos unidades que importan", () => {
   const [S, M, H, D] = [1000, 60_000, 3_600_000, 86_400_000];
@@ -19,6 +19,15 @@ test("la hora sale en la zona horaria pedida, y con el día si no es hoy", () =>
   assert.equal(formatMoment(at - 3 * 3_600_000, now, "UTC"), "1/1 21:05");
   assert.equal(formatExactMoment(at + 7000, now, "UTC"), "00:05:07");
   assert.equal(formatExactMoment(at - 3 * 3_600_000, now, "UTC"), "1/1 21:05:00");
+});
+
+test("el día se dice con palabras, y hoy y ayer por su nombre", () => {
+  const day = (at: number, zone = "UTC") => formatDayName(at, Date.UTC(2026, 11, 26, 2), zone);
+  assert.equal(day(Date.UTC(2026, 11, 26, 0, 5)), "Hoy, 26 de diciembre");
+  assert.equal(day(Date.UTC(2026, 11, 25, 23)), "Ayer, 25 de diciembre");
+  assert.equal(day(Date.UTC(2026, 11, 24, 23)), "Jueves, 24 de diciembre");
+  // Allá todavía es 25.
+  assert.equal(day(Date.UTC(2026, 11, 26, 0, 5), "America/Argentina/Buenos_Aires"), "Hoy, 25 de diciembre");
 });
 
 test("un rato se dice con los días que hacen falta", () => {

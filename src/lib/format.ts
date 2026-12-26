@@ -20,6 +20,8 @@ export const formatNumber = (value: number) => format(value);
 
 const DATE_FORMATS = {
   day: { day: "numeric", month: "numeric" },
+  weekday: { weekday: "long" },
+  longDay: { day: "numeric", month: "long" },
   time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
   exactTime: { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
@@ -35,6 +37,13 @@ function formatDate(at: number, kind: keyof typeof DATE_FORMATS, timeZone?: stri
 
 /** El día local: "1/1". */
 export const formatDay = (at: number, timeZone?: string) => formatDate(at, "day", timeZone);
+/** El día local con palabras: "Hoy, 26 de diciembre", "Jueves, 24 de diciembre". */
+export function formatDayName(at: number, now: number, timeZone?: string): string {
+  const day = formatDay(at, timeZone);
+  const weekday = formatDate(at, "weekday", timeZone);
+  const name = day === formatDay(now, timeZone) ? "Hoy" : day === formatDay(now - DAY, timeZone) ? "Ayer" : weekday[0]!.toUpperCase() + weekday.slice(1);
+  return `${name}, ${formatDate(at, "longDay", timeZone)}`;
+}
 /** La hora local: "21:05". */
 export const formatTime = (at: number, timeZone?: string) => formatDate(at, "time", timeZone);
 
