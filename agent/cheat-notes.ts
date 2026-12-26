@@ -1,8 +1,8 @@
-import type { Cheat, CheatDetail } from "./minecraft-server.ts";
+import type { CheatDetail } from "./minecraft-server.ts";
 import { isSeenName } from "./params.ts";
 
 /** Lo que anota el plugin en una línea: una trampa, que todavía no tiene número, o que arrancó. */
-export type CheatNote = { uuid: string; at: number } & ({ cheat: Omit<Cheat, "id" | "at"> } | { cheat: null });
+export type CheatNote = { uuid: string; at: number } & { cheat: ({ player: string } & CheatDetail) | null };
 
 const MODES = ["creative", "spectator", "survival", "adventure"] as const;
 

@@ -2,7 +2,7 @@ import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type Cheat, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
   type MinecraftServer, type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
@@ -14,7 +14,7 @@ import { addConsoleLine, addSample, LATEST_ITEMS } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
-  CHAT, inventedActivity, inventedAddress, inventedConsole, inventedLastHour, inventedMinutes, inventedPlayers, inventedSample, LAG_WARNING,
+  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedMinutes, inventedPlayers, inventedSample, LAG_WARNING,
   RCON_EVERY_SECONDS, RCON_QUERY, seededRandom,
 } from "./simulated-world.ts";
 import { addToMinute, summarizeUsage } from "./usage-history.ts";
@@ -29,6 +29,9 @@ const SECONDS_TO_START = 6;
 const METRICS_EVERY = 2 * SECOND;
 /** Con menos TPS que esto, el server avisa que se está atrasando. */
 const LAG_TPS = 18;
+
+const MODE_NAMES: Record<GameMode, string> = { creative: "creativo", spectator: "espectador", survival: "supervivencia", adventure: "aventura" };
+const isCheat = (mode: GameMode) => mode === "creative" || mode === "spectator";
 
 /** Por qué no se puede prender, apagar ni mandar nada en cada estado. */
 const REASONS: Record<ServerState, string> = {
@@ -68,7 +71,11 @@ export class SimulatedServer implements MinecraftServer {
   /** Lo de los últimos 30 días, de lo más viejo a lo más nuevo. */
   #activity: ActivityItem[];
   /** De la más vieja a la más nueva. */
-  #cheats: Cheat[] = [];
+  #cheats: Cheat[];
+  /** Los que están en creativo o espectador, aunque hayan salido, y cuánto llevan jugado así hasta `since`. */
+  readonly #cheating = new Map<string, { mode: GameMode; playedMs: number; since: number }>();
+  /** Aparte del otro, para que inventar una trampa no cambie lo demás. */
+  readonly #cheatRandom: () => number;
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
   /** Los minutos medidos desde el principio de esa hora, hasta 30 días. Los de antes se inventan recién cuando se piden. */
@@ -108,12 +115,16 @@ export class SimulatedServer implements MinecraftServer {
     this.readOnly = options.readOnly ?? false;
     this.#seed = options.seed;
     this.#random = seededRandom(options.seed);
+    this.#cheatRandom = seededRandom(options.seed + 1);
     this.#now = options.now ?? Date.now();
     this.#since = this.#firstStartedAt = this.#now - 4 * HOUR - 56 * MINUTE;
     this.#players = inventedPlayers(this.#now);
     // Del registro sale la IP de los que entraron desde que arrancó.
     for (const player of this.#players) if (player.status === "online" || (player.status === "offline" && player.since > this.#since)) this.#learnAddress(player);
     this.#activity = inventedActivity(this.#since, this.#players, this.#seed);
+    this.#cheats = inventedCheats(this.#now, this.#activity, this.#seed);
+    const last = this.#cheats.at(-1)!;
+    this.#cheating.set(last.player, { mode: "creative", playedMs: 0, since: last.at });
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
     for (const sample of this.#samples) this.#addToMinutes(sample);
     this.#inventedUntil = this.#minutes[0]!.at;
@@ -187,6 +198,26 @@ export class SimulatedServer implements MinecraftServer {
     this.#print("chat", message, name);
   }
 
+  /** Le cambia el modo de juego a uno conectado, y lo anota como el plugin si es trampa. */
+  setMode(name: string, mode: GameMode) {
+    const player = this.#find(name);
+    if (player.status !== "online") throw new ActionError("invalid_state", `${player.name} no está conectado.`);
+    const before = this.#cheating.get(player.name);
+    if (before ? mode === before.mode : !isCheat(mode)) return;
+    const back = before && { from: before.mode, seconds: Math.floor((before.playedMs + this.#now - before.since) / SECOND) };
+    if (isCheat(mode)) this.#cheating.set(player.name, { mode, playedMs: 0, since: this.#now });
+    else this.#cheating.delete(player.name);
+    this.#noteCheat(player.name, { kind: "mode", mode, ...back });
+    this.#print("info", `${player.name} ${isCheat(mode) ? "se pasó" : "volvió"} a ${MODE_NAMES[mode]}`);
+    this.#emitPlayers();
+  }
+
+  #noteCheat(player: string, detail: CheatDetail) {
+    const latest: Cheat = { id: this.#cheats.at(-1)!.id + 1, at: this.#now, player, ...detail };
+    this.#cheats.push(latest);
+    this.#emit({ type: "cheat", item: latest });
+  }
+
   /** Se corta de golpe, sin guardar ni avisar. Igual que el verdadero, vuelve a prender solo, salvo que ya se hubiera pedido apagarlo. */
   crash() {
     this.#requireRunning();
@@ -229,6 +260,7 @@ export class SimulatedServer implements MinecraftServer {
       ...player,
       ipKnown: this.#addresses.has(player.name),
       ipBan: this.#ipBan(player),
+      ...(player.status === "online" && this.#cheating.get(player.name)?.mode === "creative" && { creative: true }),
     }));
   }
 
@@ -373,6 +405,10 @@ export class SimulatedServer implements MinecraftServer {
       const speaker = this.#pick(this.#online());
       if (speaker) this.chat(speaker.name, this.#pick(CHAT)!);
     }
+    for (const { name } of this.#online()) {
+      const cheating = this.#cheating.has(name);
+      if (this.#cheatRandom() < (cheating ? 1 / 240 : 1 / 900)) this.setMode(name, cheating ? "survival" : "creative");
+    }
     if (this.#now % METRICS_EVERY < SECOND) {
       const sample = inventedSample(this.#now, this.#online().length, this.#random);
       this.#samples = addSample(this.#samples, sample);
@@ -388,12 +424,19 @@ export class SimulatedServer implements MinecraftServer {
     this.#update(player, { status: "online", since: this.#now });
     this.#print("join", `${player.name} joined the game`, player.name);
     this.#record("join", player.name);
+    const cheating = this.#cheating.get(player.name);
+    if (!cheating) return;
+    cheating.since = this.#now;
+    this.#noteCheat(player.name, { kind: "mode", mode: cheating.mode, joined: true });
+    this.#print("info", `${player.name} entró en ${MODE_NAMES[cheating.mode]}`);
   }
 
   #leave(player: Player) {
     this.#update(player, { status: "offline", since: this.#now });
     this.#print("leave", `${player.name} left the game`, player.name);
     this.#record("leave", player.name);
+    const cheating = this.#cheating.get(player.name);
+    if (cheating) cheating.playedMs += this.#now - cheating.since;
   }
 
   #update(player: Player, changes: Partial<Player>) {

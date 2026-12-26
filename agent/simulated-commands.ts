@@ -1,5 +1,5 @@
 import { parseCommand } from "./console-command.ts";
-import type { Player } from "./minecraft-server.ts";
+import type { GameMode, Player } from "./minecraft-server.ts";
 import { isPlayerName, sameName } from "./params.ts";
 import type { SimulatedServer } from "./simulated-server.ts";
 
@@ -46,7 +46,7 @@ type Answer = (input: Input, context: CommandContext) => Promise<boolean | void>
 
 const TIMES: Record<string, number> = { day: 1000, noon: 6000, night: 13000, midnight: 18000 };
 const WEATHER: Record<string, string> = { clear: "clear", rain: "rain", thunder: "rain & thunder" };
-const GAME_MODES: Record<string, string> = { survival: "Survival Mode", creative: "Creative Mode", adventure: "Adventure Mode", spectator: "Spectator Mode" };
+const GAME_MODES: Record<GameMode, string> = { survival: "Survival Mode", creative: "Creative Mode", adventure: "Adventure Mode", spectator: "Spectator Mode" };
 
 /** Lo que dice una tabla para una palabra escrita. Sin lo heredado: "constructor" no es un modo de juego. */
 const lookUp = <T>(table: Record<string, T>, word = ""): T | undefined => (Object.hasOwn(table, word) ? table[word] : undefined);
@@ -94,7 +94,10 @@ const ANSWERS: Record<string, Answer> = {
     const players = await online(server);
     const targets = target === "@a" ? players : [named(players, target)].filter((player) => player !== undefined);
     if (targets.length === 0) return reply("No player was found");
-    for (const { name } of targets) reply(`Set ${name}'s game mode to ${modeName}`);
+    for (const { name } of targets) {
+      reply(`Set ${name}'s game mode to ${modeName}`);
+      server.setMode(name, mode as GameMode);
+    }
   },
   give: async ({ words: [target, item, amount = "1"] }, { server, reply }) => {
     const count = Number(amount);

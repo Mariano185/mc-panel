@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { actions } from "./actions.ts";
 import { startAgent } from "./agent.ts";
-import type { ActivityItem, ConsoleLine, MetricsSample, UsageHistory } from "./minecraft-server.ts";
+import type { ActivityItem, Cheat, ConsoleLine, MetricsSample, UsageHistory } from "./minecraft-server.ts";
 import { ask, raw, serve, statusOf } from "../test/agent.ts";
 import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
@@ -332,8 +332,11 @@ test("el server simulado contesta como Minecraft a los comandos comunes", async 
     "time set day": ["Set the time to 1000"],
     "minecraft:time set 18000": ["Set the time to 18000"],
     "weather thunder": ["Set the weather to rain & thunder"],
-    "gamemode creative mateamargo": ["Set MateAmargo's game mode to Creative Mode"],
-    "gamemode survival @a": ["Set MateAmargo's game mode to Survival Mode", "Set Lunita22's game mode to Survival Mode", "Set ElZorro's game mode to Survival Mode"],
+    "gamemode creative mateamargo": ["Set MateAmargo's game mode to Creative Mode", "MateAmargo se pasó a creativo"],
+    "gamemode survival @a": [
+      "Set MateAmargo's game mode to Survival Mode", "MateAmargo volvió a supervivencia", "Set Lunita22's game mode to Survival Mode",
+      "Set ElZorro's game mode to Survival Mode", "ElZorro volvió a supervivencia",
+    ],
     "give ElZorro minecraft:diamond_sword": ["Gave 1 [Diamond Sword] to ElZorro"],
     "give ElZorro oak_log 32": ["Gave 32 [Oak Log] to ElZorro"],
     "help": ["Este server es simulado. Entiende: list, tps, say, save-all, time, weather, gamemode, give, kick, ban, ban-ip, pardon, pardon-ip, whitelist, help y simular."],
@@ -1089,6 +1092,52 @@ test("la bitácora simulada tiene 30 días que cierran con lo demás", async (t)
     own.forEach(({ kind }, i) => assert.equal(kind, i % 2 ? "leave" : "join", name));
     assert.deepEqual([own.at(-1)!.kind, own.at(-1)!.at], [status === "online" ? "join" : "leave", since], name);
   }
+});
+
+test("el server simulado inventa trampas que cierran con la bitácora", async (t) => {
+  const { socketPath } = await agentWith(t);
+  const all = async <T extends { id: number }>(action: string) => {
+    const items: T[] = [];
+    for (let more = true; more; ) {
+      const { data } = await ask(socketPath, action, items[0] && { before: items[0].id });
+      items.unshift(...data.items);
+      more = data.more;
+    }
+    return items;
+  };
+  const cheats = await all<Cheat>("cheats.page");
+  const activity = await all<ActivityItem>("activity.page");
+  // Más de lo que entra en una página, y algunas de antes de lo que guarda la bitácora.
+  assert.ok(cheats.length > 50 && cheats[0]!.at < activity[0]!.at, `${cheats.length}`);
+  cheats.reduce((previous, cheat) => (assert.ok(cheat.at >= previous.at), cheat));
+  for (const { player, at } of cheats) {
+    if (at < activity[0]!.at) continue;
+    assert.equal(activity.findLast((item) => item.player === player && item.at <= at)?.kind, "join", `${player} estaba jugando`);
+  }
+  // Termina con alguien en creativo.
+  const last = cheats.at(-1)!;
+  assert.ok(last.kind === "mode" && last.mode === "creative");
+  const { data: players } = await ask(socketPath, "players.list");
+  assert.deepEqual(players.filter(({ creative }: any) => creative).map(({ name }: any) => name), [last.player]);
+});
+
+test("en el server simulado, cambiar de modo es una trampa, y se acuerda si sale y vuelve", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const before = (await ask(socketPath, "cheats.list")).data.at(-1).id;
+  const news = async () => (await ask(socketPath, "cheats.list")).data.filter(({ id }: any) => id > before).map(({ id, at, ...cheat }: any) => cheat);
+  await ask(socketPath, "console.send", { command: "gamemode creative MateAmargo" });
+  await ask(socketPath, "console.send", { command: "gamemode creative MateAmargo" });
+  assert.deepEqual(await news(), [{ player: "MateAmargo", kind: "mode", mode: "creative" }]);
+  wait(server, 5);
+  await server.kick("MateAmargo");
+  server.join("MateAmargo");
+  wait(server, 2);
+  await ask(socketPath, "console.send", { command: "gamemode survival MateAmargo" });
+  const [, joined, back] = (await news()).filter(({ player }: any) => player === "MateAmargo");
+  assert.deepEqual(joined, { player: "MateAmargo", kind: "mode", mode: "creative", joined: true });
+  assert.ok(back.mode === "survival" && back.from === "creative" && back.seconds === 7);
+  await ask(socketPath, "console.send", { command: "gamemode adventure MateAmargo" });
+  assert.equal((await news()).at(-1).mode, "survival", "de supervivencia a aventura no es trampa");
 });
 
 test("lleva la bitácora, sin el chat", async (t) => {
