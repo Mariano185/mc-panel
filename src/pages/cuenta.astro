@@ -7,7 +7,7 @@ import Panel from "../layouts/panel.astro";
 import { passwordProblem } from "../lib/account-rules";
 import { changePassword, findByPassword } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
-import { pendingKey, startCode, turnOffCode, useCode } from "../lib/code";
+import { confirmCode, pendingKey, startCode, turnOffCode } from "../lib/code";
 import { readForm } from "../lib/form";
 import { formatDuration } from "../lib/format";
 import { loginAttempts, refuse } from "../lib/login-attempts";
@@ -37,11 +37,11 @@ if (Astro.request.method === "POST") {
     return Astro.redirect("/cuenta", 303);
   }
   if (accion === "empezar-codigo") {
-    startCode(db, account.id);
+    startCode(db, session);
     return Astro.redirect("/cuenta?codigo", 303);
   }
   if (accion === "activar-codigo") {
-    errors.code = await guarded(() => (useCode(db, account.id, code) ? null : "Ese código no es. Fijate el que muestra ahora la app."));
+    errors.code = await guarded(() => (confirmCode(db, session, code) ? null : "Ese código no es. Fijate el que muestra ahora la app."));
     if (!errors.code) return Astro.redirect("/cuenta", 303);
   }
   if (accion === "desactivar-codigo") {
@@ -60,7 +60,7 @@ if (Astro.request.method === "POST") {
   }
 }
 
-const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db, account.id) : null;
+const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db, session) : null;
 ---
 
 <Panel title="Mi cuenta">
