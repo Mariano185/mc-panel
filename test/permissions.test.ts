@@ -62,7 +62,7 @@ test("las acciones que cambian algo las puede pedir solo el dueño, y a los dem�
 /** Lo que se contesta de una pantalla que no existe. */
 const NOT_HERE = /Acá no hay nada/;
 /** Los enlaces del menú. */
-const menu = (page: string) => [...page.matchAll(/<a href="\/servers\/1(?:\/(\w+))?"[^>]*class/g)].map(([, screen]) => screen ?? "");
+const menu = (page: string) => [...page.split("</nav>")[0]!.matchAll(/<a href="\/servers\/1(?:\/(\w+))?"[^>]*class/g)].map(([, screen]) => screen ?? "");
 
 test("el admin no lee la consola de un server que no es suyo: le llegan solo los globitos del chat", async (t) => {
   const { server, admin, owner } = await panelWith(t);
@@ -80,8 +80,8 @@ test("el admin no lee la consola de un server que no es suyo: le llegan solo los
   await tab.next("console", ({ line }) => line.text === "chau");
   assert.doesNotMatch(JSON.stringify(tab.events), /secreto/);
 
-  assert.deepEqual(menu((await admin.open()).body), ["", "jugadores", "graficos"]);
-  assert.deepEqual(menu((await owner.open()).body), ["", "consola", "jugadores", "graficos", "miembros"]);
+  assert.deepEqual(menu((await admin.open()).body), ["", "bitacora", "jugadores", "graficos"]);
+  assert.deepEqual(menu((await owner.open()).body), ["", "bitacora", "consola", "jugadores", "graficos", "miembros"]);
   assert.equal((await owner.open("/consola")).status, 200);
 });
 
@@ -108,10 +108,27 @@ test("sin Jugadores se ve quién está conectado y desde cuándo, sin estadísti
 
   const home = (await without.open()).body;
   assert.ok(!menu(home).includes("jugadores"));
-  assert.doesNotMatch(home, /playedMinutes|RompeTodo99|\/jugadores/);
+  assert.doesNotMatch(home, /playedMinutes|banned|\/jugadores/);
   assert.ok(menu((await with_.open()).body).includes("jugadores"));
   assert.match((await with_.open("/jugadores")).body, /RompeTodo99/);
   assert.match((await send(url, { headers: { cookie: without.cookie } })).body, /Sos miembro/);
+});
+
+test("la bitácora la ven todos los que entran al server, y nadie más", async (t) => {
+  const { member, admin, db } = await panelWith(t);
+  const everyone = member();
+  const screen = await everyone.open("/bitacora");
+  assert.equal(screen.status, 200);
+  assert.match(screen.body, /ElZorro/);
+  assert.equal((await everyone.ask("activity.page")).data.items.length, 50);
+  assert.ok((await everyone.ask("activity.players")).data.includes("ElZorro"));
+
+  // El admin entra porque administra el panel. Sin eso, es una cuenta más.
+  assert.equal((await admin.open("/bitacora")).status, 200);
+  db.exec("UPDATE accounts SET is_admin = 0");
+  const [page, ask] = [await admin.open("/bitacora"), await admin.ask("activity.page")];
+  assert.deepEqual([page.status, ask.status, ask.data], [404, 404, undefined]);
+  assert.doesNotMatch(page.body, /ElZorro/);
 });
 
 test("sin Gráficos se ve la última hora del Inicio y nada más", async (t) => {
@@ -121,11 +138,11 @@ test("sin Gráficos se ve la última hora del Inicio y nada más", async (t) => 
   assert.equal((await without.ask("metrics.history", { range: "30d" })).code, "forbidden");
   assert.ok((await without.ask("metrics.recent")).data.length > 50);
   assert.ok((await (await without.openTab()).next("snapshot")).snapshot.metrics.length > 50);
-  assert.deepEqual(menu((await without.open()).body), [""]);
+  assert.deepEqual(menu((await without.open()).body), ["", "bitacora"]);
 
   assert.equal((await with_.open("/graficos")).status, 200);
   assert.equal((await with_.ask("metrics.history", { range: "30d" })).status, 200);
-  assert.deepEqual(menu((await with_.open()).body), ["", "graficos"]);
+  assert.deepEqual(menu((await with_.open()).body), ["", "bitacora", "graficos"]);
 });
 
 test("un miembro con Consola la lee entera, pero no manda comandos", async (t) => {
@@ -136,14 +153,14 @@ test("un miembro con Consola la lee entera, pero no manda comandos", async (t) =
   assert.match(JSON.stringify(await (await reader.openTab()).next("snapshot")), /para todos/);
   assert.equal((await reader.ask("console.history")).status, 200);
   assert.equal((await reader.ask("console.send", { command: "list" })).code, "forbidden");
-  assert.deepEqual(menu((await reader.open()).body), ["", "consola"]);
+  assert.deepEqual(menu((await reader.open()).body), ["", "bitacora", "consola"]);
 });
 
 test("la demo trae un miembro que ve Jugadores y Gráficos, pero no la consola", async (t) => {
   const panel = await startPanel();
   t.after(panel.close);
   const home = await send(`${panel.url}/servers/1`, { headers: { cookie: panel.cookie(undefined, DEMO_MEMBER) } });
-  assert.deepEqual(menu(home.body), ["", "jugadores", "graficos"]);
+  assert.deepEqual(menu(home.body), ["", "bitacora", "jugadores", "graficos"]);
 });
 
 test("lo que ve un miembro en un server no vale en otro", async (t) => {

@@ -1,0 +1,51 @@
+import type { Page } from "@playwright/test";
+import type { SimulatedServer } from "../agent/simulated-server.ts";
+import { describeActivity } from "../src/lib/activity.ts";
+import { expect, test } from "./fixtures.ts";
+
+const ZONE = "Asia/Tokyo";
+test.use({ timezoneId: ZONE });
+test.beforeEach(async ({ logIn }) => logIn());
+
+const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
+const older = (page: Page) => page.getByRole("button", { name: "Ver más atrás" });
+const idsShown = (page: Page) => rows(page).evaluateAll((items) => items.map((item) => Number(item.dataset.id)));
+const text = (at: number, options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("es-AR", { timeZone: ZONE, hourCycle: "h23", ...options });
+
+/** Todo lo que tiene guardado el agente, como tiene que verse. */
+async function everything(server: SimulatedServer) {
+  const items = [];
+  for (let more = true; more; ) {
+    const page = await server.activityPage({ before: items[0]?.id });
+    items.unshift(...page.items);
+    more = page.more;
+  }
+  return describeActivity(items);
+}
+
+test("la bitácora va por día, y se puede ir hacia atrás hasta los 30 días", async ({ page, server }) => {
+  await page.goto("/servers/1");
+  await page.getByRole("link", { name: "Ver toda" }).click();
+  await expect(page).toHaveURL("/servers/1/bitacora");
+  await expect(page.getByRole("heading", { name: "Bitácora", level: 1 })).toBeVisible();
+  const all = await everything(server);
+
+  // Los días y las horas son los del navegador.
+  const { now } = await server.status();
+  const days = page.getByRole("main").getByRole("heading", { level: 2 });
+  const firstDay = text(all[0]!.at, { day: "numeric", month: "long" });
+  await expect(days.first()).toHaveText(`${firstDay === text(now, { day: "numeric", month: "long" }) ? "Hoy" : "Ayer"}, ${firstDay}`);
+  await expect(rows(page).first()).toHaveText(`${text(all[0]!.at, { timeStyle: "medium" })} ElZorro entró`);
+
+  await expect(older(page)).toBeVisible();
+  expect((await idsShown(page)).length).toBeLessThan(all.length);
+  while (await older(page).isVisible()) {
+    const before = await rows(page).count();
+    await older(page).click();
+    await expect.poll(() => rows(page).count()).toBeGreaterThan(before);
+  }
+  await expect(page.getByText("Se guardan los últimos 30 días.")).toBeFocused();
+  expect(await idsShown(page)).toEqual(all.map(({ id }) => id));
+  expect(await days.count()).toBe(new Set(all.map(({ at }) => text(at, { dateStyle: "short" }))).size);
+  await expect(rows(page).filter({ hasText: "El server se cayó y volvió solo" })).toHaveCount(1);
+});

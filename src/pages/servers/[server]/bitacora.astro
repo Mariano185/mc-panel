@@ -1,0 +1,12 @@
+---
+import { ActivityLog } from "../../../components/activity-log";
+import Panel from "../../../layouts/panel.astro";
+import { askAgent } from "../../../lib/agent";
+import { statusFor } from "../../../lib/visible";
+
+const [status, page] = await Promise.all([statusFor(Astro.locals.server!), askAgent("activity.page", {}).catch(() => null)]);
+---
+
+<Panel title="Bitácora">
+  <ActivityLog client:load initial={{ status, page }} />
+</Panel>
