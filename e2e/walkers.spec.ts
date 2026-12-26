@@ -117,6 +117,31 @@ test("al hacerles clic, saltan", async ({ page }) => {
   await expect.poll(async () => Math.abs((await button.boundingBox())!.y - ground)).toBeLessThan(4);
 });
 
+const heightOf = async (page: Page, name: string) => (await walker(page, name).boundingBox())!.y;
+const sign = (page: Page) => page.locator(".landscape").getByText("en creativo");
+
+test("quien está en creativo vuela, con un cartel que lo dice, y baja al volver", async ({ page, server }) => {
+  await page.goto("/servers/1");
+  await expect(sign(page)).toHaveCount(1);
+  await expect.poll(async () => (await heightOf(page, "Lunita22")) - (await heightOf(page, "ElZorro"))).toBeGreaterThan(45);
+  await server.sendCommand("gamemode creative Lunita22");
+  await expect(sign(page)).toHaveCount(2);
+  await expect.poll(async () => (await heightOf(page, "MateAmargo")) - (await heightOf(page, "Lunita22"))).toBeGreaterThan(45);
+  for (const name of ["Lunita22", "ElZorro"]) await server.sendCommand(`gamemode survival ${name}`);
+  await expect(sign(page)).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await heightOf(page, "MateAmargo")) - (await heightOf(page, "Lunita22")))).toBeLessThan(5);
+});
+
+test("con movimiento reducido, quien está en creativo queda quieto en el aire", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/servers/1");
+  await expect(sign(page)).toBeVisible();
+  const height = await heightOf(page, "ElZorro");
+  expect((await heightOf(page, "Lunita22")) - height).toBeGreaterThan(45);
+  await page.waitForTimeout(2000);
+  expect(await heightOf(page, "ElZorro")).toBe(height);
+});
+
 test("con movimiento reducido están todos, quietos", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/servers/1");

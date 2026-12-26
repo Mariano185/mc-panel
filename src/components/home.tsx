@@ -24,7 +24,7 @@ function LiveHome({ snapshot, path, seesPlayers }: { snapshot: HomeSnapshot; pat
     <>
       <section aria-label="Estado del server">
         <Landscape state={status.state} className="h-[29rem] lg:h-96">
-          <Walkers players={online.map(({ name }) => name)} lines={lines} now={now} />
+          <Walkers players={online} lines={lines} now={now} />
           {/* Deja pasar los clics a los muñequitos que queden atrás. */}
           <div className="pointer-events-none relative flex flex-wrap items-start justify-between gap-4 p-4 *:pointer-events-auto md:p-8">
             <header>
