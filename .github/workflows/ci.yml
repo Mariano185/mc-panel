@@ -13,7 +13,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       ASTRO_TELEMETRY_DISABLED: "1"
     steps:
@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # Va en este trabajo porque es el que hace falta para unir un cambio.
+      - run: npm run plugin
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps --only-shell chromium
