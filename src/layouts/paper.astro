@@ -1,0 +1,19 @@
+---
+import { Landscape } from "../components/landscape";
+import Document from "./document.astro";
+
+interface Props {
+  title: string;
+}
+---
+
+{/* Las pantallas que se ven sin haber entrado: un papel sobre el paisaje, siempre de noche. */}
+<Document title={Astro.props.title}>
+  <div class="relative flex min-h-dvh items-center justify-center px-4 py-6">
+    <Landscape state="stopped" className="absolute inset-0 [--orb-x:200px] [--orb-y:calc(368px-100dvh)]" />
+    <main class="bg-paper text-paper-foreground relative flex w-full max-w-[25rem] flex-col gap-4 rounded-lg p-8">
+      <h1 class="font-display text-4xl font-semibold">{Astro.props.title}</h1>
+      <slot />
+    </main>
+  </div>
+</Document>
