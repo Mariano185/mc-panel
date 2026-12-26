@@ -15,12 +15,12 @@ if (Astro.locals.session) return Astro.redirect("/", 303);
 
 let name = "";
 let error: string | null = null;
-let blockedMs = loginAttempts.blockedFor(Astro.clientAddress, Date.now());
+let blockedMs = loginAttempts.blockedFor(Astro.locals.address, Date.now());
 
 if (Astro.request.method === "POST") {
   const form = await readForm(Astro.request);
   name = form.name ?? "";
-  blockedMs = loginAttempts.count(Astro.clientAddress, name, Date.now());
+  blockedMs = loginAttempts.count(Astro.locals.address, name, Date.now());
   if (blockedMs === 0) {
     const account = await findByPassword(accountsDb(), name, form.password ?? "");
     if (account?.hasCode) {

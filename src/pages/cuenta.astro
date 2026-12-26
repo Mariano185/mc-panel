@@ -22,7 +22,7 @@ const errors: { code?: string | null; password?: string | null } = {};
 
 /** Revisa algo que se podría adivinar probando, con los mismos límites que el login. Devuelve qué salió mal, o null. */
 async function guarded(check: () => string | null | Promise<string | null>): Promise<string | null> {
-  const blockedMs = loginAttempts.count(Astro.clientAddress, account.name, Date.now());
+  const blockedMs = loginAttempts.count(Astro.locals.address, account.name, Date.now());
   if (blockedMs > 0) return refuse(Astro.response, blockedMs);
   const problem = await check();
   if (problem) Astro.response.status = 400;
