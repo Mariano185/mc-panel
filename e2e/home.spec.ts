@@ -5,6 +5,7 @@ import { expect, test } from "./fixtures.ts";
 const LABELS = ["TPS", "Memoria", "Procesador", "Jugadores"];
 const indicator = (page: Page, label: string) => page.getByRole("group", { name: label });
 const playing = (page: Page) => page.getByRole("region", { name: "Jugando ahora" });
+const cheats = (page: Page) => page.getByRole("region", { name: "Historial de tramposos" });
 const activity = (page: Page) => page.getByRole("region", { name: "Bitácora" });
 
 const ZONE = "Asia/Tokyo";
@@ -75,6 +76,36 @@ test("la bitácora se va sumando arriba y no se pierde al recargar", async ({ pa
   await expect(items).toHaveText(before.map((text) => text.replace(/\s+/g, " ")));
   const { at } = (await server.activity()).findLast(({ kind }) => kind === "crashed")!;
   await expect(items.first()).toContainText(new Date(at).toLocaleTimeString("es-AR", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }));
+});
+
+test("las últimas trampas están abajo a la derecha, por día, y las nuevas aparecen solas", async ({ page, server }) => {
+  await page.goto("/servers/1");
+  const items = cheats(page).getByRole("listitem");
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toContainText("ElZorro se pasó a creativo");
+  await expect(cheats(page).getByRole("heading", { level: 3 }).first()).toContainText(/^(Hoy|Ayer), /);
+  const [here, log, now] = await Promise.all([cheats(page), activity(page), playing(page)].map((section) => section.boundingBox()));
+  expect(here!.x).toBeGreaterThan(log!.x + log!.width);
+  expect(here!.y).toBeGreaterThan(now!.y + now!.height);
+  await server.sendCommand("gamemode creative Lunita22");
+  await expect(items.first()).toContainText("Lunita22 se pasó a creativo");
+  await cheats(page).getByRole("link", { name: "Ver todo" }).click();
+  await expect(page).toHaveURL("/servers/1/tramposos");
+});
+
+test("las últimas trampas siguen en el Inicio aunque sean de hace días", async ({ page, server }) => {
+  await stopServer(server);
+  wait(server, 5 * 24 * 60 * 60);
+  await page.goto("/servers/1");
+  await expect(cheats(page).getByRole("listitem")).toHaveCount(5);
+  await expect(cheats(page).getByRole("heading", { level: 3 }).first()).toContainText(/^(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo), \d+ de /);
+});
+
+test("sin el plugin, el Inicio avisa que no se sabe si hubo trampas", async ({ page, server }) => {
+  server.losePlugin("missing");
+  await page.goto("/servers/1");
+  await expect(cheats(page).getByRole("status")).toContainText("Falta el plugin que anota las trampas");
+  await expect(cheats(page).getByRole("listitem")).toHaveCount(0);
 });
 
 for (const width of [1360, 360]) test(`lo nuevo no mueve el resto de golpe a ${width} px`, async ({ page, server }) => {
