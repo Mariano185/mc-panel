@@ -43,9 +43,9 @@ function connect() {
     update(applyEvent(live, event));
   };
   source.onerror = () => {
-    update({ ...live, connection: "panel_down" });
     // El navegador reintenta solo, salvo que el panel haya contestado con un error.
     if (source?.readyState === EventSource.CLOSED) void recover();
+    else update({ ...live, connection: "panel_down" });
   };
   watchSilence();
 }
@@ -71,6 +71,7 @@ async function recover() {
   if (response?.status === 401) return location.assign("/login");
   // Lo sacaron del server. Al recargar, el panel le dice que acá no hay nada.
   if (response?.status === 404) return location.reload();
+  update({ ...live, connection: response?.status === 429 ? "too_many_tabs" : "panel_down" });
   if (listeners.size > 0) retry = setTimeout(connect, RETRY_MS);
 }
 

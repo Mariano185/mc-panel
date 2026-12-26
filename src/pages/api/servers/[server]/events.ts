@@ -15,7 +15,7 @@ const HEARTBEAT_MS = 20_000;
 const RECONNECT_MS = 1000;
 /** setTimeout no acepta esperas más largas: son casi 25 días, y la sesión dura 30. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
-/** Las pestañas que cada cuenta puede tener abiertas a la vez. Al navegador que se pasa le toca reintentar. */
+/** Las pestañas que cada cuenta puede tener abiertas a la vez. La que sobra lo dice, y reintenta. */
 const tabs = new Quota(20);
 
 /** Los datos en vivo, por SSE. Cada pestaña tiene su propia conexión con el agente. */
@@ -66,5 +66,5 @@ export const GET: APIRoute = ({ locals, params, request }) => {
   return new Response(body, { headers: { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" } });
 };
 
-/** Sin esto, Astro usaría GET y abriría una conexión con el agente que nadie cierra. */
-export const HEAD: APIRoute = () => new Response(null, { status: 405, headers: { Allow: "GET" } });
+/** Con esto el navegador se entera de por qué lo rechazaron. Si no estuviera, Astro usaría GET y abriría una conexión con el agente que nadie cierra. */
+export const HEAD: APIRoute = ({ locals }) => new Response(null, { status: tabs.isFull(locals.session!.account.id) ? 429 : 405, headers: { Allow: "GET" } });

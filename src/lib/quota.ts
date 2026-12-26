@@ -7,11 +7,12 @@ export class Quota {
     this.#max = max;
   }
 
+  isFull = (accountId: number) => (this.#used.get(accountId) ?? 0) >= this.#max;
+
   /** Ocupa un lugar y devuelve la función para dejarlo, que se puede llamar más de una vez. Si no queda ninguno, null. */
   take(accountId: number): (() => void) | null {
-    const used = this.#used.get(accountId) ?? 0;
-    if (used >= this.#max) return null;
-    this.#used.set(accountId, used + 1);
+    if (this.isFull(accountId)) return null;
+    this.#used.set(accountId, (this.#used.get(accountId) ?? 0) + 1);
     let taken = true;
     return () => {
       if (!taken) return;

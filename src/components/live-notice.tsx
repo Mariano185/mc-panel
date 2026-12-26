@@ -4,6 +4,7 @@ import { useLive } from "@/hooks/use-live";
 const OUTAGES = {
   agent_down: "El agente no responde. Fijate que esté corriendo. Mientras tanto, lo que ves puede estar viejo.",
   panel_down: "Se cortó la conexión con el panel. Reintentando…",
+  too_many_tabs: "Tenés el panel abierto en demasiadas pestañas. Cerrá alguna para que esta se actualice.",
 };
 
 type Mode = Pick<ServerStatus, "simulated" | "readOnly">;
@@ -11,7 +12,7 @@ type Mode = Pick<ServerStatus, "simulated" | "readOnly">;
 /** Los avisos que van arriba de todas las pantallas: cómo está trabajando el agente y los cortes. */
 export function LiveNotice({ initialMode }: { initialMode: Mode | null }) {
   const { connection, snapshot } = useLive();
-  const outage = connection === "agent_down" || connection === "panel_down" ? OUTAGES[connection] : null;
+  const outage = connection in OUTAGES ? OUTAGES[connection as keyof typeof OUTAGES] : null;
   const mode = snapshot?.status ?? initialMode;
   return (
     <>
