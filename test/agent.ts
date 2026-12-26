@@ -33,6 +33,7 @@ export function raw(socketPath: string, text: string): Promise<any> {
       resolve(JSON.parse(buffer.slice(0, end)));
     });
     socket.on("error", reject);
+    socket.on("close", () => reject(new Error("El agente cortó sin contestar")));
     socket.setTimeout(1000, () => { socket.destroy(); reject(new Error("El agente no contestó")); });
   });
 }

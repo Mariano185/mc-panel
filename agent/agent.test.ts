@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { actions } from "./actions.ts";
 import { startAgent } from "./agent.ts";
-import type { ActivityItem, Cheat, ConsoleLine, MetricsSample, UsageHistory } from "./minecraft-server.ts";
+import type { ActivityItem, Cheat, ConsoleLine, MetricsSample, ServerEvent, UsageHistory } from "./minecraft-server.ts";
 import { ask, raw, serve, statusOf } from "../test/agent.ts";
 import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
@@ -1241,4 +1242,28 @@ test("arranca aunque haya quedado un socket viejo, pero no pisa a otro agente", 
   await assert.rejects(startAgent(options), /ya hay un agente/i);
   assert.equal((await ask(socketPath, "server.status")).ok, true);
   await first.close();
+});
+
+test("una respuesta grande llega entera, y a quien no lee los avisos se lo corta", async (t) => {
+  const server = new SimulatedServer({ seed: 1 });
+  const long = Array.from({ length: 600 }, (_, id) => ({ id, at: 0, kind: "info", text: "x".repeat(10_000) }) as const);
+  server.consoleHistory = async () => [...long];
+  const { socketPath } = await agentWith(t, server);
+  assert.equal((await ask(socketPath, "console.history")).data.length, long.length);
+
+  let listener: ((event: ServerEvent) => void) | undefined;
+  server.subscribe = (added) => {
+    listener = added;
+    return () => (listener = undefined);
+  };
+  const socket = connect(socketPath);
+  t.after(() => socket.destroy());
+  socket.write(JSON.stringify({ id: 1, action: "events.subscribe" }) + "\n");
+  await once(socket, "readable");
+  // Desde acá no lee más.
+  for (let i = 0; i < 1000 && listener; i++) {
+    listener({ type: "console", line: long[0]! });
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(listener, undefined);
 });
