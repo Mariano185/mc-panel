@@ -87,6 +87,8 @@ Cada persona entra con su nombre y su contraseña. La primera cuenta es la de ad
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
 
+En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña.
+
 De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 
 ## Comandos
