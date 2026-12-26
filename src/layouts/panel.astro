@@ -1,6 +1,7 @@
 ---
 import { LiveNotice } from "../components/live-notice";
 import { askAgent } from "../lib/agent";
+import { screensOf } from "../lib/permissions";
 import { visibleStatus } from "../lib/visible";
 import Document from "./document.astro";
 
@@ -12,12 +13,7 @@ const { server, session } = Astro.locals;
 /** Solo las pantallas que existen. Las de un server se ven estando en él. */
 const SECTIONS = [
   [{ href: "/", label: "Mis servers" }],
-  server ? [
-    { href: server.path, label: "Inicio" },
-    ...(server.sees.console ? [{ href: `${server.path}/consola`, label: "Consola" }] : []),
-    ...(server.sees.players ? [{ href: `${server.path}/jugadores`, label: "Jugadores" }] : []),
-    { href: `${server.path}/graficos`, label: "Gráficos" },
-  ] : [],
+  server ? screensOf(server).map(({ path, label }) => ({ href: server.path + path, label })) : [],
   session?.account.isAdmin ? [{ href: "/cuentas", label: "Cuentas" }] : [],
 ].filter((links) => links.length > 0);
 

@@ -113,3 +113,35 @@ test("sin Jugadores se ve quién está conectado y desde cuándo, sin estadísti
   assert.match((await with_.open("/jugadores")).body, /RompeTodo99/);
   assert.match((await send(url, { headers: { cookie: without.cookie } })).body, /Sos miembro/);
 });
+
+test("sin Gráficos se ve la última hora del Inicio y nada más", async (t) => {
+  const { member } = await panelWith(t);
+  const [without, with_] = [member(), member({ charts: true }, "Tincho_8")];
+  assert.equal((await without.open("/graficos")).status, 404);
+  assert.equal((await without.ask("metrics.history", { range: "30d" })).code, "forbidden");
+  assert.ok((await without.ask("metrics.recent")).data.length > 50);
+  assert.ok((await (await without.openTab()).next("snapshot")).snapshot.metrics.length > 50);
+  assert.deepEqual(menu((await without.open()).body), [""]);
+
+  assert.equal((await with_.open("/graficos")).status, 200);
+  assert.equal((await with_.ask("metrics.history", { range: "30d" })).status, 200);
+  assert.deepEqual(menu((await with_.open()).body), ["", "graficos"]);
+});
+
+test("un miembro con Consola la lee entera, pero no manda comandos", async (t) => {
+  const { server, member } = await panelWith(t);
+  await server.sendCommand("say para todos");
+  const reader = member({ console: true });
+  assert.equal((await reader.open("/consola")).status, 200);
+  assert.match(JSON.stringify(await (await reader.openTab()).next("snapshot")), /para todos/);
+  assert.equal((await reader.ask("console.history")).status, 200);
+  assert.equal((await reader.ask("console.send", { command: "list" })).code, "forbidden");
+  assert.deepEqual(menu((await reader.open()).body), ["", "consola"]);
+});
+
+test("lo que ve un miembro en un server no vale en otro", async (t) => {
+  const { url, db, member } = await panelWith(t);
+  const { cookie } = member({ players: true, charts: true, console: true });
+  db.prepare("INSERT INTO servers (owner_id, created_at) SELECT owner_id, 0 FROM servers").run();
+  for (const path of ["", "/consola", "/jugadores", "/graficos"]) assert.equal((await send(`${url}/servers/2${path}`, { headers: { cookie } })).status, 404);
+});

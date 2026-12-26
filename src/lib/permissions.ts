@@ -6,8 +6,8 @@ export type Permission = "players" | "charts" | "console";
 
 /** Las acciones que solo miran, y el permiso que piden. Lo que no está acá cambia algo. */
 const READS = new Map<string, Permission | null>([
-  ["server.status", null], ["activity.list", null], ["metrics.recent", null], ["metrics.history", null],
-  ["players.list", "players"], ["whitelist.get", "players"], ["console.history", "console"],
+  ["server.status", null], ["activity.list", null], ["metrics.recent", null],
+  ["metrics.history", "charts"], ["players.list", "players"], ["whitelist.get", "players"], ["console.history", "console"],
 ] satisfies [ActionName, Permission | null][]);
 
 /** Si quien entró a este server puede pedir esa acción. Las que cambian algo son solo del dueño. */
@@ -17,7 +17,17 @@ export function canAsk(server: Server, action: string): boolean {
   return needs === null || (needs !== undefined && server.sees[needs]);
 }
 
-/** Las pantallas que piden un permiso. */
-const SCREENS: Record<string, Permission> = { "/servers/[server]/jugadores": "players", "/servers/[server]/consola": "console" };
+/** Las pantallas de un server, en el orden del menú, y el permiso que piden. */
+const SCREENS: { path: string; label: string; needs: Permission | null }[] = [
+  { path: "", label: "Inicio", needs: null },
+  { path: "/consola", label: "Consola", needs: "console" },
+  { path: "/jugadores", label: "Jugadores", needs: "players" },
+  { path: "/graficos", label: "Gráficos", needs: "charts" },
+];
 
-export const canOpen = (server: Server, routePattern: string) => !Object.hasOwn(SCREENS, routePattern) || server.sees[SCREENS[routePattern]!];
+/** Las que puede abrir esta cuenta. */
+export const screensOf = (server: Server) => SCREENS.filter(({ needs }) => needs === null || server.sees[needs]);
+
+/** Si puede abrir esa página o pedido del server. Una pantalla que no esté en la lista no la abre nadie. */
+export const canOpen = (server: Server, routePattern: string) =>
+  routePattern.startsWith("/api/") || screensOf(server).some(({ path }) => routePattern === `/servers/[server]${path}`);
