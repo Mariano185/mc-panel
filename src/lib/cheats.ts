@@ -1,6 +1,7 @@
 import { matchesCheat } from "../../agent/cheat-page.ts";
 import { isCheatMode, MODE_NAMES } from "../../agent/game-modes.ts";
 import type { Cheat, CheatKind } from "../../agent/minecraft-server.ts";
+import { describeOp } from "../../agent/op-text.ts";
 import { isSeenName, sameName } from "../../agent/params.ts";
 import { formatDuration } from "./format.ts";
 import { fitsInList, listItems } from "./items.ts";
@@ -17,7 +18,7 @@ function describe(cheat: Cheat): Pick<LogEntry, "text" | "detail"> {
     case "command":
       return { text: describeCommand(cheat) };
     case "op":
-      return { text: describeOp(cheat) };
+      return { text: describeOp(cheat.player, cheat) };
     case "take":
       return { text: `sacó ${listItems(cheat.items)} del creativo`, ...(!fitsInList(cheat.items) && { detail: `${listItems(cheat.items, Infinity)}.` }) };
   }
@@ -52,15 +53,6 @@ function describeCommand({ player, command, args, execute }: Extract<Cheat, { ki
   const given = listItems({ [item]: Number(amount) });
   if (target === "@s" || sameName(target, player)) return `usó /give para darse ${given}`;
   return isSeenName(target) ? `usó /give para darle ${given} a ${target}` : typed;
-}
-
-function describeOp(cheat: Extract<Cheat, { kind: "op" }>): string {
-  if ("to" in cheat) {
-    if (sameName(cheat.player, cheat.to)) return cheat.given ? "se dio op" : "se sacó el op";
-    return `${cheat.given ? "le dio op" : "le sacó el op"} a ${cheat.to}`;
-  }
-  if (cheat.console) return `${cheat.given ? "recibió op" : "perdió el op"} desde la consola`;
-  return cheat.given ? "quedó como op" : "dejó de ser op";
 }
 
 /** El historial de tramposos en palabras, con lo más nuevo primero. */

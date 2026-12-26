@@ -96,6 +96,7 @@ export function inventedCheats(now: number, activity: ActivityItem[], seed: numb
   }
   const oldest = activity[0]!.at;
   for (let day = 2; day <= 60; day += 5) spell(random() < 0.5 ? "Cactus_7" : "MateAmargo", oldest - day * DAY, HOUR);
+  cheats.push({ at: oldest - 57 * DAY, player: "MateAmargo", kind: "op", given: true, console: true }, { at: oldest - 9 * DAY, player: "MateAmargo", kind: "op", given: true, to: "Lunita22" });
   const newcomer = activity.findLast(({ kind }) => kind === "join")!;
   const at = Math.floor((newcomer.at + now) / 2);
   cheats.push({ at, player: newcomer.player!, kind: "mode", mode: "creative" }, { at: at + 14 * SECOND, player: newcomer.player!, kind: "take", items: { diamond_block: 10 } });
@@ -111,6 +112,9 @@ function timesOff(startedAt: number) {
     { from: startedAt - 2 * HOUR - 10 * MINUTE, to: startedAt },
   ];
 }
+
+/** Los que tienen op, según esas trampas. */
+export const INVENTED_OPS = ["MateAmargo", "Lunita22"];
 
 /** Una muestra por minuto desde `from` hasta antes de `to`, como las que guarda el agente de un server de verdad. */
 export function inventedMinutes({ from, to, startedAt, seed }: { from: number; to: number; startedAt: number; seed: number }): MetricsSample[] {
