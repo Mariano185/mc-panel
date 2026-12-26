@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { ask, serve } from "../test/agent.ts";
+import { ask, serve, statusOf } from "../test/agent.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import { actions } from "./actions.ts";
 import { CheatFiles } from "./cheat-files.ts";
@@ -41,13 +41,14 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
   const history = History.open(database, () => T0);
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
+  const world = { now: T0, service: systemctlShow("prendido", { startedAt: T0 - HOUR, activeAt: T0 - HOUR }) };
   const server = new RealServer({
-    showService: async () => systemctlShow("prendido", { startedAt: T0 - HOUR, activeAt: T0 - HOUR }),
+    showService: async () => world.service,
     askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] }),
     cheatFiles: new CheatFiles(plugin, { warn }),
     history,
     warn,
-    now: () => T0,
+    now: () => world.now,
   });
   await server.look();
   await server.readCheats();
@@ -56,6 +57,13 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
   return {
     server,
     warnings,
+    plugin: async () => (await statusOf(socketPath)).plugin,
+    /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar. */
+    after: async (elapsed: number, service = world.service) => {
+      Object.assign(world, { now: world.now + elapsed, service });
+      await server.look();
+      await server.readCheats();
+    },
     page: async (params: object = {}) => (await ask(socketPath, "cheats.page", params)).data as CheatPage,
     all: async () => ((await ask(socketPath, "cheats.page")).data as CheatPage).items,
     players: async () => (await ask(socketPath, "cheats.players")).data as string[],
@@ -195,4 +203,55 @@ test("las trampas nuevas llegan en vivo, y las últimas se pueden pedir juntas",
   const cheats = events.filter((event) => event.type === "cheat").map(({ item }) => item);
   assert.deepEqual(cheats, [{ id: 61, at: T0 + 61, player: "ElZorro", kind: "mode", mode: "creative" }]);
   assert.deepEqual((await recent()).at(-1), cheats[0]);
+});
+
+/** Prendido desde ese momento. */
+const on = (activeAt: number) => systemctlShow("prendido", { startedAt: activeAt, activeAt });
+const started = (at: number) => ({ type: "started", player: undefined, detail: {}, at });
+
+test("dice si el plugin anota, si no está o si el server arrancó sin él", async (t) => {
+  const { write, path, ...where } = files(t);
+  const { server, plugin, after } = await startAgent(t, where);
+  const events: ServerEvent[] = [];
+  server.subscribe((event) => events.push(event));
+  assert.equal(await plugin(), "missing");
+  write(started(T0 + 5000));
+  await after(10_000, on(T0));
+  assert.equal(await plugin(), "recording");
+  assert.equal(events.filter((event) => event.type === "status").at(-1)!.status.plugin, "recording", "avisa solo");
+  // Borrar el archivo no cambia que arrancó.
+  rmSync(path("2026-12"));
+  await after(1000);
+  assert.equal(await plugin(), "recording");
+
+  await after(1000, systemctlShow("apagado"));
+  assert.equal(await plugin(), "recording");
+  // Recién prendido puede faltar un instante hasta que lo anote.
+  await after(1000, on(T0 + 12_000));
+  assert.equal(await plugin(), "recording");
+  await after(30_000);
+  assert.equal(await plugin(), "not_loaded");
+  assert.equal(events.filter((event) => event.type === "status").at(-1)!.status.plugin, "not_loaded");
+
+  // Al reiniciarse el agente se acuerda.
+  const again = await startAgent(t, where);
+  await again.after(13_000, on(T0 + 12_000));
+  await again.after(30_000);
+  assert.equal(await again.plugin(), "not_loaded");
+  await again.after(1000, on(T0));
+  assert.equal(await again.plugin(), "recording");
+});
+
+test("si no puede leer lo que anota el plugin, lo dice", async (t) => {
+  const { write, ...where } = files(t);
+  write(started(T0 - HOUR + 1000));
+  const { server, plugin, after } = await startAgent(t, where);
+  assert.equal(await plugin(), "recording");
+  rmSync(where.plugin, { recursive: true });
+  writeFileSync(where.plugin, "no es una carpeta");
+  await assert.rejects(server.readCheats());
+  assert.equal(await plugin(), "failing");
+  rmSync(where.plugin);
+  await after(1000);
+  assert.equal(await plugin(), "recording");
 });

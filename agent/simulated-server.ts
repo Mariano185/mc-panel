@@ -151,6 +151,7 @@ export class SimulatedServer implements MinecraftServer {
       stopLimitMs: 6 * MINUTE,
       simulated: true,
       readOnly: this.readOnly,
+      plugin: "recording",
     };
   }
 
