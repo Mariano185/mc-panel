@@ -30,10 +30,10 @@ export interface LoggedPlayer {
 /** Los comandos con los que los plugins de cuentas reciben una contraseña. Vale para cualquier server, no solo para uno. */
 const SECRET_COMMANDS = new Set([
   "login", "log", "l", "register", "reg", "changepassword", "changepass", "changepw", "cp", "unregister", "unreg",
-  "authme", "email", "passwd", "password", "pass",
+  "authme", "email", "passwd", "password", "pass", "totp", "2fa",
 ]);
-/** El comando, con o sin el plugin adelante (`/authme:login`). */
-const ISSUED = /issued server command: \/?(?:[\w-]+:)?(\w+)/i;
+/** El comando, con o sin el plugin adelante (`/authme:login`), y aunque esté mal escrito (`//login`). */
+const ISSUED = /issued server command: [\s\/]*(?:[\w-]+:)?(\w+)/i;
 /** Un comando de cuentas que, por un error de tipeo, terminó en el chat con la contraseña (`./login clave`). */
 const SECRET_IN_CHAT = /^[^\p{L}]*(?:login|l|register|reg|changepassword|changepass|unregister)\s+\S/iu;
 
