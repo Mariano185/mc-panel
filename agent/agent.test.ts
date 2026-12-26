@@ -1158,6 +1158,19 @@ test("en el server simulado, dar o sacar op queda anotado con quién fue", async
   assert.equal((await ops()).length, 4);
 });
 
+test("en el server simulado, solo los que tienen op usan comandos de trampa", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const commands = async () => (await ask(socketPath, "cheats.page", { kind: "commands" })).data.items.filter(({ kind }: any) => kind === "command");
+  const before = await commands();
+  assert.ok(before.length > 0);
+  assert.ok(before.every(({ player }: any) => ["MateAmargo", "Lunita22"].includes(player)));
+  server.useCommand("MateAmargo", { command: "give", args: "@s golden_apple 3" });
+  server.useCommand("ElZorro", { command: "fly", args: "" });
+  server.useCommand("Cactus_7", { command: "fly", args: "" });
+  const [{ id, at, ...cheat }, ...others] = (await commands()).slice(before.length);
+  assert.deepEqual([cheat, others], [{ player: "MateAmargo", kind: "command", command: "give", args: "@s golden_apple 3" }, []]);
+});
+
 test("lleva la bitácora, sin el chat", async (t) => {
   const { server, socketPath } = await agentWith(t);
   const list = async () => (await ask(socketPath, "activity.list")).data as { id: number; at: number; kind: string; player?: string }[];

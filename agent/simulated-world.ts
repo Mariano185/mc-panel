@@ -1,4 +1,4 @@
-import type { ActivityItem, Amounts, BlockWork, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player } from "./minecraft-server.ts";
+import type { ActivityItem, Amounts, BlockWork, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player, UsedCommand } from "./minecraft-server.ts";
 import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
 import { HIDDEN_ADDRESS } from "./server-log.ts";
 
@@ -48,6 +48,9 @@ export function inventedActivity(startedAt: number, players: Player[], seed: num
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
 }
 
+/** Los que tienen op, según las trampas de antes. */
+export const INVENTED_OPS = ["MateAmargo", "Lunita22"];
+
 /** Lo que sacan del creativo, y cuánto como mucho. */
 const LOOT: [string, number][] = [
   ["diamond_block", 32], ["gunpowder", 64], ["elytra", 1], ["totem_of_undying", 2], ["golden_apple", 8], ["ender_pearl", 16], ["experience_bottle", 64], ["shulker_box", 3], ["oak_log", 64],
@@ -60,6 +63,13 @@ export function inventedWork(random: () => number): BlockWork {
   const some = () => Object.fromEntries(BLOCKS.filter(() => random() < 0.4).map((block) => [block, 1 + Math.floor(random() * 40)]));
   return { placed: { ...some(), cobblestone: 1 + Math.floor(random() * 20) }, broken: some() };
 }
+
+const COMMANDS: UsedCommand[] = [
+  { command: "give", args: "@s golden_apple 3" }, { command: "give", args: "Lunita22 elytra" }, { command: "give", args: "@a cooked_beef 16" }, { command: "effect", args: "give @s speed 60" },
+  { command: "xp", args: "add @s 30 levels" }, { command: "enchant", args: "@s sharpness 5" }, { command: "fly", args: "" }, { command: "god", args: "" },
+];
+
+export const inventedCommand = (random: () => number): UsedCommand => COMMANDS[Math.floor(random() * COMMANDS.length)]!;
 
 /** Entre una y cinco cosas. */
 export function inventedLoot(random: () => number): Amounts {
@@ -93,6 +103,7 @@ export function inventedCheats(now: number, activity: ActivityItem[], seed: numb
     if (kind !== "join" || !player) continue;
     const left = activity.find((other) => other.kind === "leave" && other.player === player && other.at > at);
     if (left && random() < 0.5) spell(player, at, left.at - at);
+    if (INVENTED_OPS.includes(player) && random() < 0.4) cheats.push({ at: at + MINUTE, player, kind: "command", ...inventedCommand(random) });
   }
   const oldest = activity[0]!.at;
   for (let day = 2; day <= 60; day += 5) spell(random() < 0.5 ? "Cactus_7" : "MateAmargo", oldest - day * DAY, HOUR);
@@ -112,9 +123,6 @@ function timesOff(startedAt: number) {
     { from: startedAt - 2 * HOUR - 10 * MINUTE, to: startedAt },
   ];
 }
-
-/** Los que tienen op, según esas trampas. */
-export const INVENTED_OPS = ["MateAmargo", "Lunita22"];
 
 /** Una muestra por minuto desde `from` hasta antes de `to`, como las que guarda el agente de un server de verdad. */
 export function inventedMinutes({ from, to, startedAt, seed }: { from: number; to: number; startedAt: number; seed: number }): MetricsSample[] {

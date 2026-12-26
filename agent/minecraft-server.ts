@@ -207,6 +207,14 @@ export interface BlockWork {
 export const CHEAT_COMMANDS = ["give", "item", "xp", "experience", "enchant", "effect", "fly", "god"] as const;
 export type CheatCommand = (typeof CHEAT_COMMANDS)[number];
 
+export interface UsedCommand {
+  command: CheatCommand;
+  /** Lo que escribió después. */
+  args: string;
+  /** Si iba adentro de `/execute`. */
+  execute?: true;
+}
+
 /** Qué hizo. */
 export type CheatDetail =
   /** Se pasó a creativo o espectador, o entró al server estando ya así. */
@@ -221,8 +229,8 @@ export type CheatDetail =
   | { kind: "op"; given: boolean; to: string }
   /** Recibió o perdió op. Si no fue desde la consola, no se sabe quién lo hizo. */
   | { kind: "op"; given: boolean; console?: true }
-  /** Usó un comando de trampa. `args` es lo que escribió después, y `execute` dice si iba adentro de `/execute`. */
-  | { kind: "command"; command: CheatCommand; args: string; execute?: true };
+  /** Usó un comando de trampa. */
+  | ({ kind: "command" } & UsedCommand);
 
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;
