@@ -47,9 +47,9 @@ function serve(socket: Socket, server: AnyServer) {
   let unsubscribe: (() => void) | undefined;
   const send = (message: object) => {
     if (!socket.writable) return;
+    // Si del otro lado no leen, no juntamos avisos en memoria para siempre. Se mira antes de escribir: una respuesta sola puede ser más grande que el tope.
+    if (socket.writableLength > MAX_PENDING_OUTPUT) return void socket.destroy();
     socket.write(JSON.stringify(message) + "\n");
-    // Si del otro lado no leen, no juntamos avisos en memoria para siempre.
-    if (socket.writableLength > MAX_PENDING_OUTPUT) socket.destroy();
   };
   const subscribe = () => {
     unsubscribe ??= server.subscribe((event) => send({ event }));
