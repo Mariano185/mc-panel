@@ -1,17 +1,16 @@
 import { matchesCheat } from "../../agent/cheat-page.ts";
-import type { Cheat, CheatQuery, GameMode } from "../../agent/minecraft-server.ts";
+import { isCheatMode, MODE_NAMES } from "../../agent/game-modes.ts";
+import type { Cheat, CheatQuery } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "./format.ts";
 import type { Log, LogEntry } from "./logs.ts";
 import { sendAction } from "./send-action.ts";
 
-const MODES: Record<GameMode, string> = { creative: "creativo", spectator: "espectador", survival: "supervivencia", adventure: "aventura" };
-
 /** Lo que hizo, para poner después de su nombre. */
 function describe(cheat: Cheat): string {
-  const mode = MODES[cheat.mode];
+  const mode = MODE_NAMES[cheat.mode];
   if (!("from" in cheat)) return cheat.joined ? `entró en ${mode}` : `se pasó a ${mode}`;
-  const verb = cheat.mode === "survival" ? "volvió" : "se pasó";
-  return `${verb} a ${mode}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODES[cheat.from]}`;
+  const verb = isCheatMode(cheat.mode) ? "se pasó" : "volvió";
+  return `${verb} a ${mode}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODE_NAMES[cheat.from]}`;
 }
 
 /** El historial de tramposos en palabras, con lo más nuevo primero. */
