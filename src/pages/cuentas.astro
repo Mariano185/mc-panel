@@ -2,6 +2,7 @@
 import LinkMade from "../components/link-made.astro";
 import { BlockButton } from "../components/ui/block-button";
 import Panel from "../layouts/panel.astro";
+import { listAccounts } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
 import { readForm } from "../lib/form";
 import { cancelInvitation, createInvitation, INVITATION_DAYS, openInvitations, timeLeft } from "../lib/links";
@@ -20,6 +21,7 @@ if (Astro.request.method === "POST") {
 
 const asking = !made && Astro.url.searchParams.has("invitar");
 const invitations = openInvitations(db);
+const accounts = listAccounts(db);
 ---
 
 <Panel title="Cuentas">
@@ -57,6 +59,17 @@ const invitations = openInvitations(db);
               <input type="hidden" name="id" value={id} />
               <button name="accion" value="anular" aria-label={`Anular la invitación para ${note}`} class="border-input hover:bg-muted min-h-11 rounded-md border px-3.5 font-medium">Anular</button>
             </form>
+          </li>
+        ))}
+      </ul>
+    </section>
+    <section>
+      <h2 class="mb-1.5 text-xl font-semibold">Quiénes tienen cuenta</h2>
+      <ul>
+        {accounts.map(({ name, isAdmin }) => (
+          <li class="flex min-h-13 items-center gap-1.5 border-b">
+            <strong class="font-semibold">{name}</strong>
+            {isAdmin && <span class="text-muted-foreground">admin</span>}
           </li>
         ))}
       </ul>
