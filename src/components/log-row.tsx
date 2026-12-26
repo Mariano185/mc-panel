@@ -17,13 +17,21 @@ const ServerBlock = () => (
  * Un renglón de la bitácora o de algo parecido. Con `now` dice también el día, si no es hoy: hace falta donde no están separados.
  * La hora sale recién en el navegador: el panel no sabe en qué zona está quien mira.
  */
-export function LogRow({ entry: { id, at, player, text }, now }: { entry: LogEntry; now?: number }) {
+export function LogRow({ entry: { id, at, player, text, detail }, now }: { entry: LogEntry; now?: number }) {
   const hydrated = useHydrated();
   return (
     <li data-id={id} className="flex min-h-10 items-center gap-3">
       <time dateTime={new Date(at).toISOString()} className={cn("text-muted-foreground shrink-0 tabular-nums", now === undefined ? "w-18" : "w-30")}>{hydrated && (now === undefined ? formatExactTime(at) : formatExactMoment(at, now))}</time>{" "}
       {player ? <WalkerFace name={player} /> : <ServerBlock />}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{player && <strong className="font-semibold">{player} </strong>}{text}</span>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        {player && <strong className="font-semibold">{player} </strong>}{text}
+        {detail && (
+          <details className="text-muted-foreground">
+            <summary className="text-link-light inline-flex min-h-11 cursor-pointer items-center hover:underline">Ver cuáles</summary>
+            <p className="pb-2">{detail}</p>
+          </details>
+        )}
+      </div>
     </li>
   );
 }

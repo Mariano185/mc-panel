@@ -195,18 +195,23 @@ export type ActivityPage = Page<ActivityItem>;
 
 export type GameMode = "creative" | "spectator" | "survival" | "adventure";
 
-/** Qué hizo: por ahora, cambiar de modo de juego. */
+/** Cuánto hay de cada ítem o bloque, por su nombre en el juego. */
+export type Amounts = Record<string, number>;
+
+/** Qué hizo. */
 export type CheatDetail =
   /** Se pasó a creativo o espectador, o entró al server estando ya así. */
   | { kind: "mode"; mode: GameMode; joined?: true }
   /** Dejó de estarlo, después de unos segundos. */
-  | { kind: "mode"; mode: GameMode; from: GameMode; seconds: number };
+  | { kind: "mode"; mode: GameMode; from: GameMode; seconds: number }
+  /** Sacó algo del menú del creativo. */
+  | { kind: "take"; items: Amounts };
 
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;
 
 /** Los tipos de trampa, para filtrar. */
-export const CHEAT_KINDS = ["mode"] as const satisfies CheatDetail["kind"][];
+export const CHEAT_KINDS = ["mode", "take"] as const satisfies CheatDetail["kind"][];
 
 export interface CheatQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */

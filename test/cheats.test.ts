@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Cheat, CheatDetail } from "../agent/minecraft-server.ts";
-import { describeCheats } from "../src/lib/cheats.ts";
+import { type Cheat, CHEAT_KINDS, type CheatDetail } from "../agent/minecraft-server.ts";
+import { CHEAT_LOG, describeCheats } from "../src/lib/cheats.ts";
+import { filtersSearch, readFilters } from "../src/lib/logs.ts";
 
 const texts = (...details: CheatDetail[]) => describeCheats(details.map((detail, i): Cheat => ({ id: i + 1, at: i * 1000, player: "ElZorro", ...detail }))).map(({ player, text }) => `${player} ${text}`);
 
@@ -12,4 +13,20 @@ test("los cambios de modo se cuentan en palabras, con lo más nuevo primero", ()
   assert.deepEqual(texts({ kind: "mode", mode: "creative", joined: true }), ["ElZorro entró en creativo"]);
   assert.deepEqual(texts({ kind: "mode", mode: "spectator" }), ["ElZorro se pasó a espectador"]);
   assert.deepEqual(texts({ kind: "mode", mode: "creative", from: "spectator", seconds: 40 }), ["ElZorro se pasó a creativo, después de 40 s en espectador"]);
+});
+
+test("lo que sacó va con los nombres en español, y lo que no entra queda en el detalle", () => {
+  assert.deepEqual(texts({ kind: "take", items: { diamond_block: 10 } }), ["ElZorro sacó 10 bloques de diamante del creativo"]);
+  assert.deepEqual(texts({ kind: "take", items: { constructor: 1, light_blue_glazed_terracotta: 2, totem_of_undying: 1 } }), ["ElZorro sacó 2 light blue glazed terracotta, 1 constructor y 1 tótem de la inmortalidad del creativo"]);
+  const [short, long] = describeCheats([
+    { id: 1, at: 0, player: "ElZorro", kind: "take", items: { beacon: 2, diamond: 32, gunpowder: 64, oak_log: 16, bow: 1 } },
+    { id: 2, at: 1, player: "ElZorro", kind: "take", items: { beacon: 2 } },
+  ]);
+  assert.equal(short!.detail, undefined);
+  assert.equal(long!.text, "sacó 64 de pólvora, 32 diamantes, 16 troncos de roble y otras 2 cosas del creativo");
+  assert.equal(long!.detail, "64 de pólvora, 32 diamantes, 16 troncos de roble, 2 faros y 1 arco.");
+});
+
+test("cada tipo de trampa tiene su filtro en la dirección", () => {
+  for (const kind of CHEAT_KINDS) assert.deepEqual(readFilters(CHEAT_LOG, filtersSearch(CHEAT_LOG, { kind })), { kind });
 });
