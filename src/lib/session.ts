@@ -20,6 +20,7 @@ export function createSession(db: DatabaseSync, accountId: number, browser: stri
   db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
   db.prepare("INSERT INTO sessions (hash, account_id, browser, created_at, seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
     .run(secretHash(secret), accountId, browser, now, now, now + SESSION_SECONDS * 1000);
+  accountSeen(db, accountId, now);
   return secret;
 }
 
@@ -35,9 +36,12 @@ export function findSession(db: DatabaseSync, cookie: string | undefined, now = 
 const SEEN_EVERY_MS = 60_000;
 
 /** Anota que se está usando. A lo sumo una vez por minuto, para no escribir en cada pedido. */
-export function markSeen(db: DatabaseSync, { hash }: Session, now = Date.now()) {
-  db.prepare("UPDATE sessions SET seen_at = ? WHERE hash = ? AND seen_at <= ?").run(now, hash, now - SEEN_EVERY_MS);
+export function markSeen(db: DatabaseSync, { hash, account }: Session, now = Date.now()) {
+  const { changes } = db.prepare("UPDATE sessions SET seen_at = ? WHERE hash = ? AND seen_at <= ?").run(now, hash, now - SEEN_EVERY_MS);
+  if (changes) accountSeen(db, account.id, now);
 }
+
+const accountSeen = (db: DatabaseSync, id: number, now: number) => db.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").run(now, id);
 
 /** Una sesión abierta, para mostrarla. */
 export interface OpenSession {

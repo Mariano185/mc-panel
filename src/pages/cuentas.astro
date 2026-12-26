@@ -5,6 +5,7 @@ import Panel from "../layouts/panel.astro";
 import { listAccounts } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
 import { readForm } from "../lib/form";
+import { formatDuration } from "../lib/format";
 import { cancelInvitation, createInvitation, createPasswordLink, INVITATION_DAYS, LINK_HOURS, openInvitations, timeLeft } from "../lib/links";
 
 const NOTE_MAX = 40;
@@ -27,6 +28,9 @@ if (Astro.request.method === "POST") {
   }
 }
 
+const now = Date.now();
+/** Cuándo se usó por última vez. Se anota a lo sumo una vez por minuto: hasta dos se toma como ahora. */
+const ago = (at: number | null) => (at === null ? "Nunca" : now - at < 2 * 60_000 ? "Ahora" : `Hace ${formatDuration(now - at)}`);
 const asking = !made && Astro.url.searchParams.has("invitar");
 const invitations = openInvitations(db);
 ---
@@ -74,12 +78,13 @@ const invitations = openInvitations(db);
       <h2 class="mb-3.5 text-xl font-semibold">Quiénes tienen cuenta</h2>
       <div class="overflow-x-auto">
         <table class="w-full text-left [&_:is(th,td)]:border-b [&_:is(th,td)]:pr-4 [&_tbody_:is(th,td)]:h-17 [&_th]:font-normal [&_thead_th]:text-muted-foreground [&_thead_th]:pb-2.5 [&_thead_th]:font-medium">
-          <thead><tr><th scope="col">Cuenta</th><th scope="col">Código al entrar</th><th scope="col">Contraseña</th></tr></thead>
+          <thead><tr><th scope="col">Cuenta</th><th scope="col">Código al entrar</th><th scope="col">Última vez</th><th scope="col">Contraseña</th></tr></thead>
           <tbody>
-            {accounts.map(({ id, name, isAdmin, hasCode }) => (
+            {accounts.map(({ id, name, isAdmin, hasCode, seenAt }) => (
               <tr>
                 <th scope="row"><strong class="font-semibold">{name}</strong> {isAdmin && <span class="text-muted-foreground">admin</span>}</th>
                 <td>{isAdmin ? "Sí, obligatorio" : hasCode ? "Sí" : "No"}</td>
+                <td>{ago(seenAt)}</td>
                 <td>
                   {isAdmin ? <span class="text-muted-foreground">La cambiás en <a href="/cuenta" class="underline">Mi cuenta</a></span> : (
                     <form method="post" action="/cuentas">

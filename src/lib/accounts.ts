@@ -27,9 +27,10 @@ export async function findByPassword(db: DatabaseSync, name: string, password: s
 /** El número de la cuenta de admin, si ya se creó. */
 export const findAdmin = (db: DatabaseSync) => (db.prepare("SELECT id FROM accounts WHERE is_admin = 1").get() as { id: number } | undefined)?.id;
 
-/** Todas las cuentas, en el orden en que se crearon. */
-export const listAccounts = (db: DatabaseSync): Account[] =>
-  (db.prepare(`SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY id`).all() as unknown as AccountRow[]).map(toAccount);
+/** Todas las cuentas, en el orden en que se crearon, y cuándo usó el panel cada una. */
+export const listAccounts = (db: DatabaseSync): (Account & { seenAt: number | null })[] =>
+  (db.prepare(`SELECT ${ACCOUNT_COLUMNS}, last_seen_at FROM accounts ORDER BY id`).all() as unknown as (AccountRow & { last_seen_at: number | null })[])
+    .map((row) => ({ ...toAccount(row), seenAt: row.last_seen_at }));
 
 /** El hash de su contraseña, para saber si cambió. */
 export const passwordHashOf = (db: DatabaseSync, id: number) => (db.prepare("SELECT password_hash FROM accounts WHERE id = ?").get(id) as { password_hash: string }).password_hash;

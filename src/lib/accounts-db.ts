@@ -36,6 +36,8 @@ const STEPS = [
   `ALTER TABLE accounts ADD COLUMN code_step INTEGER NOT NULL DEFAULT 0`,
   // La sesión que lo está activando: a las demás no se les muestra la clave.
   `ALTER TABLE accounts ADD COLUMN code_session TEXT`,
+  // Cuándo usó el panel por última vez. Va acá porque las sesiones se borran al salir.
+  `ALTER TABLE accounts ADD COLUMN last_seen_at INTEGER; UPDATE accounts SET last_seen_at = (SELECT MAX(seen_at) FROM sessions WHERE account_id = accounts.id)`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */

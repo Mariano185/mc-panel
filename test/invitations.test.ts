@@ -76,6 +76,17 @@ test("Cuentas dice quién tiene activado el código", async (t) => {
   assert.equal(cells(await accountsPage(), DEMO_NEWCOMER)[0], "Sí");
 });
 
+test("Cuentas dice cuándo usó el panel cada uno, aunque después haya salido", async (t) => {
+  const { url, cookie, accountsPage } = await panelWith(t);
+  const seen = async (name = DEMO_NEWCOMER) => cells(await accountsPage(), name)[1];
+  assert.deepEqual([await seen("MateAmargo"), await seen()], ["Ahora", "Nunca"]);
+  const headers = { cookie: cookie(Date.now() - 3 * 60 * 60 * 1000, DEMO_NEWCOMER) };
+  assert.equal(await seen(), "Hace 3 h");
+  // Salir borra la sesión, pero no cuándo la usó.
+  await submit(`${url}/logout`, {}, { headers });
+  assert.equal(await seen(), "Ahora");
+});
+
 test("quien no es admin no puede ver ni usar Cuentas", async (t) => {
   const { url, cookie, accountsPage } = await panelWith(t);
   const headers = { cookie: cookie(undefined, DEMO_NEWCOMER) };
