@@ -59,7 +59,8 @@ test("si sacó muchas cosas, están todas a un clic", async ({ page, server }) =
 });
 
 test("los bloques que alguien puso y rompió están solo en la pantalla completa, con el detalle a un clic", async ({ page, server }) => {
-  server.build("ElZorro", { placed: { glass: 12 }, broken: { stone: 30, dirt: 4 } });
+  server.build("ElZorro", { placed: { glass: 12 }, broken: { stone: 10 } });
+  server.build("ElZorro", { placed: {}, broken: { stone: 20, dirt: 4 } });
   await server.sendCommand("gamemode survival ElZorro");
   await page.goto("/servers/1");
   const recent = page.getByRole("region", { name: "Historial de tramposos" }).getByRole("listitem");

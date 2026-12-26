@@ -2,7 +2,7 @@ import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
   type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
@@ -41,6 +41,12 @@ const REASONS: Record<ServerState, string> = {
   problem: "El server tiene problemas y no está prendido.",
 };
 
+function addAmounts(some: Amounts, others: Amounts = {}): Amounts {
+  const sum = { ...others };
+  for (const [name, amount] of Object.entries(some)) sum[name] = (sum[name] ?? 0) + amount;
+  return sum;
+}
+
 /** Un server de mentira, para la demo y para desarrollar sin tocar el de verdad. */
 export class SimulatedServer implements MinecraftServer {
   readonly readOnly: boolean;
@@ -75,7 +81,7 @@ export class SimulatedServer implements MinecraftServer {
   /** Los que están en creativo o espectador, aunque hayan salido, y cuánto llevan jugado así hasta `since`. */
   readonly #cheating = new Map<string, { mode: GameMode; playedMs: number; since: number }>();
   /** Los bloques que lleva puestos y rotos cada uno en creativo: se anotan todos juntos, cuando lo deja. */
-  readonly #work = new Map<string, { placed: Amounts; broken: Amounts }>();
+  readonly #work = new Map<string, BlockWork>();
   /** Aparte del otro, para que inventar una trampa no cambie lo demás. */
   readonly #cheatRandom: () => number;
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
@@ -222,8 +228,10 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   /** Uno que está en creativo pone y rompe bloques. */
-  build(name: string, work: { placed: Amounts; broken: Amounts }) {
-    if (this.#cheating.get(name)?.mode === "creative") this.#work.set(name, work);
+  build(name: string, { placed, broken }: BlockWork) {
+    if (this.#cheating.get(name)?.mode !== "creative") return;
+    const before = this.#work.get(name);
+    this.#work.set(name, { placed: addAmounts(placed, before?.placed), broken: addAmounts(broken, before?.broken) });
   }
 
   #noteWork(name: string) {
