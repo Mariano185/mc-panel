@@ -1,7 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { accountsDb } from "./lib/accounts-db.ts";
 import { findServer } from "./lib/servers.ts";
-import { findSession, SESSION_COOKIE } from "./lib/session.ts";
+import { findSession, markSeen, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
 const PUBLIC = ["/login", "/invitacion/[secret]", "/clave/[secret]"];
@@ -23,6 +23,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
     return context.redirect("/login", 303);
   }
+
+  if (locals.session) markSeen(accountsDb(), locals.session);
 
   // A quien no puede entrar a algo se le contesta lo mismo que si no existiera.
   locals.server = locals.session && params.server ? findServer(accountsDb(), locals.session.account, params.server) : null;

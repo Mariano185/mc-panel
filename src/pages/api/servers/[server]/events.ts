@@ -3,7 +3,7 @@ import { onAccessChange } from "../../../../lib/access.ts";
 import { accountsDb } from "../../../../lib/accounts-db.ts";
 import { followAgent } from "../../../../lib/follow-agent.ts";
 import type { LiveEvent } from "../../../../lib/live.ts";
-import { isOpen } from "../../../../lib/session.ts";
+import { isOpen, markSeen } from "../../../../lib/session.ts";
 
 const HEARTBEAT_MS = 20_000;
 /** Lo que el navegador espera antes de volver a conectarse. */
@@ -21,13 +21,16 @@ export const GET: APIRoute = ({ locals, request }) => {
       const send = (event: LiveEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       controller.enqueue(encoder.encode(`retry: ${RECONNECT_MS}\n\n`));
       const unfollow = followAgent(send);
-      const heartbeat = setInterval(() => send({ type: "ping" }), HEARTBEAT_MS);
       // Al cortarse, el navegador vuelve a pedir los eventos: si la sesión ya no sirve, recibe un 401.
       const cut = () => {
         release();
         controller.close();
       };
       const session = locals.session!;
+      const heartbeat = setInterval(() => {
+        send({ type: "ping" });
+        markSeen(accountsDb(), session);
+      }, HEARTBEAT_MS);
       const expiry = setTimeout(cut, Math.min(session.expiresAt - Date.now(), MAX_TIMEOUT_MS));
       const forget = onAccessChange(() => {
         if (!isOpen(accountsDb(), session)) cut();

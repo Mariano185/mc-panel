@@ -14,11 +14,12 @@ export interface Session {
   expiresAt: number;
 }
 
-/** Abre una sesión y devuelve el valor de su cookie. */
-export function createSession(db: DatabaseSync, accountId: number, now = Date.now()): string {
+/** Abre una sesión y devuelve el valor de su cookie. `browser` es el nombre del navegador, para reconocerla. */
+export function createSession(db: DatabaseSync, accountId: number, browser: string, now = Date.now()): string {
   const secret = newSecret();
   db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
-  db.prepare("INSERT INTO sessions (hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)").run(secretHash(secret), accountId, now, now + SESSION_SECONDS * 1000);
+  db.prepare("INSERT INTO sessions (hash, account_id, browser, created_at, seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(secretHash(secret), accountId, browser, now, now, now + SESSION_SECONDS * 1000);
   return secret;
 }
 
@@ -30,6 +31,28 @@ export function findSession(db: DatabaseSync, cookie: string | undefined, now = 
     .get(secretHash(cookie), now) as { hash: string; expires_at: number; account_id: number; name: string; is_admin: number } | undefined;
   return row ? { hash: row.hash, expiresAt: row.expires_at, account: { id: row.account_id, name: row.name, isAdmin: row.is_admin === 1 } } : null;
 }
+
+const SEEN_EVERY_MS = 60_000;
+
+/** Anota que se está usando. A lo sumo una vez por minuto, para no escribir en cada pedido. */
+export function markSeen(db: DatabaseSync, { hash }: Session, now = Date.now()) {
+  db.prepare("UPDATE sessions SET seen_at = ? WHERE hash = ? AND seen_at <= ?").run(now, hash, now - SEEN_EVERY_MS);
+}
+
+/** Una sesión abierta, para mostrarla. */
+export interface OpenSession {
+  /** Para poder cerrarla. Con esto no se puede entrar. */
+  id: number;
+  browser: string;
+  seenAt: number;
+  isCurrent: boolean;
+}
+
+/** Dónde está abierta la cuenta: primero esta sesión, y después de la más nueva a la más vieja. */
+export const openSessions = (db: DatabaseSync, { hash, account }: Session, now = Date.now()) =>
+  (db.prepare("SELECT rowid AS id, browser, seen_at AS seenAt, hash = ? AS isCurrent FROM sessions WHERE account_id = ? AND expires_at > ? ORDER BY isCurrent DESC, seen_at DESC")
+    .all(hash, account.id, now) as unknown as (Omit<OpenSession, "isCurrent"> & { isCurrent: number })[])
+    .map((session): OpenSession => ({ ...session, isCurrent: session.isCurrent === 1 }));
 
 export function closeSession(db: DatabaseSync, { hash }: Session) {
   db.prepare("DELETE FROM sessions WHERE hash = ?").run(hash);
