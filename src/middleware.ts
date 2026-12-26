@@ -44,7 +44,12 @@ const guard = defineMiddleware(async (context, next) => {
   }
 
   // Recién con el pedido entero se mira quién es y qué puede: si no, alcanzaba con dejarlo a medio mandar para usar un permiso que ya le sacaron.
-  if (request.body) await request.clone().arrayBuffer();
+  try {
+    if (request.body) await request.clone().arrayBuffer();
+  } catch {
+    // Astro corta la lectura en el tope que dice astro.config.mjs.
+    return new Response("El pedido es demasiado grande.", { status: 413 });
+  }
 
   locals.session = findSession(accountsDb(), readCookie(cookies, SESSION_COOKIE));
   if (!locals.session && !PUBLIC.includes(routePattern)) {

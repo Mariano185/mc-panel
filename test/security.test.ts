@@ -46,3 +46,8 @@ test("con una dirección de afuera, el navegador queda avisado de usar siempre H
   t.after(outside.close);
   assert.match(String((await send(`${outside.url}/login`)).headers["strict-transport-security"]), /^max-age=\d{8}$/);
 });
+
+test("un pedido enorme se rechaza y dice por qué", async () => {
+  const { status, body } = await submit(`${panel.url}/login`, { name: "x".repeat(70_000), password: "x" });
+  assert.deepEqual([status, body], [413, "El pedido es demasiado grande."]);
+});
