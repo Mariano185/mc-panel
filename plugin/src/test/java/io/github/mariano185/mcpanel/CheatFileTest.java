@@ -1,12 +1,15 @@
 package io.github.mariano185.mcpanel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.logging.Logger;
@@ -64,5 +67,27 @@ class CheatFileTest {
     var lines = lines("2026-12");
     assertEquals(List.of("{\"id\":\"a\"}", "{\"id\":\"b"), lines.subList(0, 2));
     assertEquals("id-1", JsonParser.parseString(lines.get(2)).getAsJsonObject().get("id").getAsString());
+  }
+
+  @Test
+  void siElDiscoNoAndaNoFrenaElJuegoYAnotaDespues() throws Exception {
+    // Donde tiene que ir la carpeta hay otra cosa: no se puede escribir.
+    var blocked = dir.resolve("McPanel");
+    Files.createFile(blocked);
+    try (var file = new CheatFile(blocked, () -> now, () -> "id-" + ++ids, silent())) {
+      assertTimeout(Duration.ofMillis(500), () -> {
+        for (var i = 0; i < 20_000; i++) file.add("started", null, new JsonObject());
+      });
+      Files.delete(blocked);
+    }
+    var lines = Files.readAllLines(blocked.resolve("cheats-2026-12.jsonl"));
+    assertEquals("id-1", JsonParser.parseString(lines.getFirst()).getAsJsonObject().get("id").getAsString());
+    assertTrue(lines.size() >= 10_000, "guardó " + lines.size());
+  }
+
+  private static Logger silent() {
+    var logger = Logger.getAnonymousLogger();
+    logger.setUseParentHandlers(false);
+    return logger;
   }
 }

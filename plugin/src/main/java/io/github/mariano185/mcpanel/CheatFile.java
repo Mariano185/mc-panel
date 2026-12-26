@@ -28,6 +28,7 @@ final class CheatFile implements AutoCloseable {
   /** Si el disco no anda, cuántas se guardan para después. */
   private static final int MAX_WAITING = 10_000;
 
+  private static final long RETRY_MS = 1_000;
   private static final long CLOSE_TIMEOUT_MS = 5_000;
 
   private record Line(Path file, String text) {}
@@ -39,6 +40,8 @@ final class CheatFile implements AutoCloseable {
   private final BlockingQueue<Line> waiting = new LinkedBlockingQueue<>(MAX_WAITING);
   private final Thread writer = Thread.ofPlatform().name("mc-panel-writer").daemon().unstarted(this::writeAll);
   private volatile boolean closing;
+  /** Si la última no entró, para avisarlo una sola vez. */
+  private boolean full;
 
   CheatFile(Path dir, Supplier<Instant> clock, Supplier<String> newId, Logger logger) {
     this.dir = dir;
@@ -57,18 +60,31 @@ final class CheatFile implements AutoCloseable {
     line.addProperty("type", type);
     if (player != null) line.addProperty("player", player);
     line.add("detail", detail);
-    if (!waiting.offer(new Line(dir.resolve("cheats-" + MONTH.format(now) + ".jsonl"), line.toString()))) {
-      logger.warning("No se pudo anotar: hay demasiadas líneas esperando al disco.");
-    }
+    var kept = waiting.offer(new Line(dir.resolve("cheats-" + MONTH.format(now) + ".jsonl"), line.toString()));
+    if (!kept && !full) logger.warning("El disco no anda y ya hay demasiado esperando: se pierde lo que sigue.");
+    full = !kept;
   }
 
   private void writeAll() {
-    while (!closing || !waiting.isEmpty()) {
-      try {
+    try {
+      while (!closing || !waiting.isEmpty()) {
         var line = waiting.poll(100, TimeUnit.MILLISECONDS);
-        if (line != null) write(line);
-      } catch (InterruptedException | IOException error) {
-        logger.log(Level.SEVERE, "No se pudo anotar", error);
+        if (line != null) insist(line);
+      }
+    } catch (InterruptedException error) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  /** Si el disco no anda, prueba hasta que ande: mientras tanto, las demás esperan en orden. */
+  private void insist(Line line) throws InterruptedException {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        write(line);
+        return;
+      } catch (IOException | RuntimeException error) {
+        if (attempt == 1) logger.log(Level.SEVERE, "No se pudo anotar. Se sigue probando.", error);
+        Thread.sleep(RETRY_MS);
       }
     }
   }
