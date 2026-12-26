@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import type { Page as LogPage } from "../agent/pages.ts";
+import type { LogEntry } from "../src/lib/logs.ts";
 
 /** El texto de cada línea de la consola, sin la hora ni la marca. */
 export const consoleTexts = (page: Page) =>
@@ -19,4 +21,19 @@ export async function recordActions(page: Page) {
     };
   });
   return () => page.evaluate(() => (window as unknown as { sentActions: unknown[] }).sentActions);
+}
+
+/** Los renglones de la bitácora o del historial de tramposos, en su pantalla. */
+export const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
+export const idsShown = (page: Page) => rows(page).evaluateAll((items) => items.map((item) => Number(item.dataset.id)));
+
+/** Todo lo que tiene guardado el agente, como tiene que verse. */
+export async function readAll<Item extends { id: number }>(read: (query: { before?: number }) => Promise<LogPage<Item>>, describe: (items: Item[]) => LogEntry[]) {
+  const items: Item[] = [];
+  for (let more = true; more; ) {
+    const page = await read({ before: items[0]?.id });
+    items.unshift(...page.items);
+    more = page.more;
+  }
+  return describe(items);
 }

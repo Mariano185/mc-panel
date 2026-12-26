@@ -1,25 +1,13 @@
-import type { Page } from "@playwright/test";
 import type { SimulatedServer } from "../agent/simulated-server.ts";
 import { describeCheats } from "../src/lib/cheats.ts";
 import { expect, test } from "./fixtures.ts";
+import { idsShown, readAll, rows } from "./helpers.ts";
 
 const ZONE = "Asia/Tokyo";
 test.use({ timezoneId: ZONE });
 test.beforeEach(async ({ logIn }) => logIn());
 
-const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
-const idsShown = (page: Page) => rows(page).evaluateAll((items) => items.map((item) => Number(item.dataset.id)));
-
-/** Todo lo que tiene guardado el agente, como tiene que verse. */
-async function everything(server: SimulatedServer) {
-  const items = [];
-  for (let more = true; more; ) {
-    const page = await server.cheatPage({ before: items[0]?.id });
-    items.unshift(...page.items);
-    more = page.more;
-  }
-  return describeCheats(items);
-}
+const everything = (server: SimulatedServer) => readAll((query) => server.cheatPage(query), describeCheats);
 
 test("el historial de tramposos se lee entero, por día y desde lo último", async ({ page, server }) => {
   await page.goto("/servers/1");

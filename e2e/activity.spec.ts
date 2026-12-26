@@ -3,26 +3,16 @@ import type { SimulatedServer } from "../agent/simulated-server.ts";
 import { wait } from "../test/panel.ts";
 import { describeActivity } from "../src/lib/activity.ts";
 import { expect, test } from "./fixtures.ts";
+import { idsShown, readAll, rows } from "./helpers.ts";
 
 const ZONE = "Asia/Tokyo";
 test.use({ timezoneId: ZONE });
 test.beforeEach(async ({ logIn }) => logIn());
 
-const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
 const older = (page: Page) => page.getByRole("button", { name: "Ver más atrás" });
-const idsShown = (page: Page) => rows(page).evaluateAll((items) => items.map((item) => Number(item.dataset.id)));
 const text = (at: number, options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("es-AR", { timeZone: ZONE, hourCycle: "h23", ...options });
 
-/** Todo lo que tiene guardado el agente, como tiene que verse. */
-async function everything(server: SimulatedServer) {
-  const items = [];
-  for (let more = true; more; ) {
-    const page = await server.activityPage({ before: items[0]?.id });
-    items.unshift(...page.items);
-    more = page.more;
-  }
-  return describeActivity(items);
-}
+const everything = (server: SimulatedServer) => readAll((query) => server.activityPage(query), describeActivity);
 
 test("la bitácora va por día, y se puede ir hacia atrás hasta los 30 días", async ({ page, server }) => {
   await page.goto("/servers/1");
