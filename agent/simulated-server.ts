@@ -3,7 +3,7 @@ import { activityPage } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
   type ActivityItem, type ActivityKind, type ActivityQuery, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
-  type MinecraftServer, type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
+  type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
@@ -72,6 +72,7 @@ export class SimulatedServer implements MinecraftServer {
   #activity: ActivityItem[];
   /** De la más vieja a la más nueva. */
   #cheats: Cheat[];
+  #plugin: PluginState = "recording";
   /** Los que están en creativo o espectador, aunque hayan salido, y cuánto llevan jugado así hasta `since`. */
   readonly #cheating = new Map<string, { mode: GameMode; playedMs: number; since: number }>();
   /** Aparte del otro, para que inventar una trampa no cambie lo demás. */
@@ -162,7 +163,7 @@ export class SimulatedServer implements MinecraftServer {
       stopLimitMs: 6 * MINUTE,
       simulated: true,
       readOnly: this.readOnly,
-      plugin: "recording",
+      plugin: this.#plugin,
     };
   }
 
@@ -202,6 +203,7 @@ export class SimulatedServer implements MinecraftServer {
   setMode(name: string, mode: GameMode) {
     const player = this.#find(name);
     if (player.status !== "online") throw new ActionError("invalid_state", `${player.name} no está conectado.`);
+    if (this.#plugin !== "recording") return;
     const before = this.#cheating.get(player.name);
     if (before ? mode === before.mode : !isCheat(mode)) return;
     const back = before && { from: before.mode, seconds: Math.floor((before.playedMs + this.#now - before.since) / SECOND) };
@@ -209,6 +211,15 @@ export class SimulatedServer implements MinecraftServer {
     else this.#cheating.delete(player.name);
     this.#noteCheat(player.name, { kind: "mode", mode, ...back });
     this.#print("info", `${player.name} ${isCheat(mode) ? "se pasó" : "volvió"} a ${MODE_NAMES[mode]}`);
+    this.#emitPlayers();
+  }
+
+  /** Deja de anotar las trampas. Si el plugin falta, es que nunca estuvo: tampoco hay nada de antes. */
+  losePlugin(plugin: Exclude<PluginState, "recording">) {
+    this.#plugin = plugin;
+    if (plugin === "missing") this.#cheats = [];
+    this.#cheating.clear();
+    this.#emit({ type: "status", status: this.#status() });
     this.#emitPlayers();
   }
 

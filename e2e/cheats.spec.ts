@@ -56,6 +56,21 @@ test("se filtra por jugador y por tipo, y queda en la dirección", async ({ page
   await expect.poll(() => idsShown(page)).toEqual(wanted.slice(0, 50));
 });
 
+test("sin el plugin, la lista vacía no parece que nadie hizo trampa", async ({ page, server }) => {
+  await page.goto("/servers/1/tramposos");
+  const notice = page.getByRole("status").filter({ hasText: "plugin" });
+  await expect(rows(page).first()).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  server.losePlugin("not_loaded");
+  await expect(notice).toHaveText("El server arrancó sin el plugin que anota las trampas: lo que hagan ahora no queda anotado.");
+  await expect(rows(page).first()).toBeVisible();
+  server.losePlugin("missing");
+  await page.reload();
+  await expect(notice).toHaveText("Falta el plugin que anota las trampas en este server: si alguien hizo alguna, no está acá.");
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText("No hay ninguna trampa anotada.")).toBeVisible();
+});
+
 test("una trampa nueva aparece sola", async ({ page, server }) => {
   await page.goto("/servers/1/tramposos");
   await expect(rows(page).first()).toContainText("ElZorro se pasó a creativo");
