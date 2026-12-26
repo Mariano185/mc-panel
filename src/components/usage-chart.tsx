@@ -121,7 +121,8 @@ export function UsageChart({ measure, history, moments, memoryLimitMb, pointed, 
               style={moment.point ? { left: `${x(middle)}%` } : { left: `${x(moment.from)}%`, width: `${x(moment.to) - x(moment.from)}%` }}
             />
           )}
-          {value !== null && (
+          {/* Recién en el navegador: la política de contenido no deja ubicarlo desde el HTML. */}
+          {hydrated && value !== null && (
             <span
               data-dot
               // Es todo borde para que se vea también con los colores forzados del sistema, que borran los fondos.
@@ -142,6 +143,7 @@ export function UsageChart({ measure, history, moments, memoryLimitMb, pointed, 
 
 /** La línea, los puntos sueltos y los huecos de una medida: lo que no cambia al señalar otro momento. */
 const Plot = memo(function Plot({ drawing: { lines, dots, gaps } }: { drawing: ChartDrawing }) {
+  const hydrated = useHydrated();
   const svg = { "aria-hidden": true, className: "absolute inset-0 size-full overflow-visible", viewBox: "0 0 100 100", preserveAspectRatio: "none" };
   return (
     <>
@@ -155,8 +157,8 @@ const Plot = memo(function Plot({ drawing: { lines, dots, gaps } }: { drawing: C
           </g>
         ))}
       </svg>
-      {/* Van arriba de la línea: por más corto que sea, el hueco la corta. */}
-      {gaps.map(({ from, to }) => (
+      {/* Van arriba de la línea: por más corto que sea, el hueco la corta. Recién en el navegador, por la política de contenido. */}
+      {hydrated && gaps.map(({ from, to }) => (
         <span
           key={from}
           data-gap
