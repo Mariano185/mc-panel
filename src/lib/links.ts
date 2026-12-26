@@ -9,10 +9,10 @@ export const INVITATION_DAYS = 7;
 /** Para qué sirve: crear una cuenta, o ponerle otra contraseña a una que ya está. */
 type LinkKind = "account" | "password";
 
-/** Cuánto le queda a un enlace, para decirlo después de "vence en". Para arriba: recién hecho dura "7 días". */
+/** Cuánto le queda a un enlace, para decirlo después de "vence en". Los días van para abajo: que nadie llegue tarde por creerle. */
 export function timeLeft(expiresAt: number, now = Date.now()): string {
   const hours = Math.max(1, Math.ceil((expiresAt - now) / HOUR));
-  if (hours > 24) return `${Math.ceil(hours / 24)} días`;
+  if (hours >= 48) return `${Math.floor(hours / 24)} días`;
   return hours === 1 ? "1 hora" : `${hours} horas`;
 }
 
