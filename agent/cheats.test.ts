@@ -9,7 +9,7 @@ import { systemctlShow } from "../test/systemctl.ts";
 import { actions } from "./actions.ts";
 import { CheatFiles } from "./cheat-files.ts";
 import { History } from "./history.ts";
-import type { Cheat, CheatPage, ServerEvent } from "./minecraft-server.ts";
+import type { Cheat, CheatPage, Player, ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 
 const HOUR = 3_600_000;
@@ -41,10 +41,10 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
   const history = History.open(database, () => T0);
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
-  const world = { now: T0, service: systemctlShow("prendido", { startedAt: T0 - HOUR, activeAt: T0 - HOUR }) };
+  const world = { now: T0, service: systemctlShow("prendido", { startedAt: T0 - HOUR, activeAt: T0 - HOUR }), names: [] as string[] };
   const server = new RealServer({
     showService: async () => world.service,
-    askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] }),
+    askGame: async () => ({ version: "Paper 26.4", playersOnline: world.names.length, maxPlayers: 20, names: world.names }),
     cheatFiles: new CheatFiles(plugin, { warn }),
     history,
     warn,
@@ -58,6 +58,12 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
     server,
     warnings,
     plugin: async () => (await statusOf(socketPath)).plugin,
+    enter: async (name: string) => {
+      world.names = [...new Set([...world.names, name])];
+      await server.look();
+    },
+    /** Los que están en creativo. */
+    flying: async () => (await ask(socketPath, "players.list")).data.filter(({ creative }: Player) => creative).map(({ name }: Player) => name) as string[],
     /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar. */
     after: async (elapsed: number, service = world.service) => {
       Object.assign(world, { now: world.now + elapsed, service });
@@ -254,4 +260,32 @@ test("si no puede leer lo que anota el plugin, lo dice", async (t) => {
   rmSync(where.plugin);
   await after(1000);
   assert.equal(await plugin(), "recording");
+});
+
+test("dice quién está jugando en creativo ahora, si el plugin está anotando", async (t) => {
+  const { write, ...where } = files(t);
+  write(started(T0 - HOUR + 1000));
+  write({ player: "Cactus_7" });
+  const { server, after, flying, enter } = await startAgent(t, where);
+  await enter("ElZorro");
+  await enter("Lunita22");
+  assert.deepEqual(await flying(), [], "Cactus_7 no está conectado");
+  const events: ServerEvent[] = [];
+  server.subscribe((event) => events.push(event));
+  write({ player: "ElZorro" });
+  write({ player: "Lunita22", detail: { mode: "spectator" } });
+  await after(1000);
+  assert.deepEqual(await flying(), ["ElZorro"]);
+  assert.equal(events.filter((event) => event.type === "players").at(-1)!.players.find(({ name }) => name === "ElZorro")!.creative, true);
+  write({ player: "ElZorro", detail: { mode: "survival", from: "creative", seconds: 9 } });
+  await after(1000);
+  assert.deepEqual(await flying(), []);
+
+  // Sigue en creativo al volver a mirar, pero si el server arranca sin el plugin ya no se sabe.
+  await enter("Cactus_7");
+  assert.deepEqual(await flying(), ["Cactus_7"]);
+  await after(60_000, on(T0 + 30_000));
+  await enter("Cactus_7");
+  await after(60_000);
+  assert.deepEqual(await flying(), []);
 });
