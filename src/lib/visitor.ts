@@ -10,9 +10,9 @@ const isThisMachine = (address: string) => LOOPBACK.check(address, isIP(address)
 
 /**
  * Desde dónde se conecta quien mira el panel. `connection` es la otra punta de la conexión: si es un proxy de esta máquina,
- * la dirección es la última de `X-Forwarded-For`, que es la que agregó él. Las de antes las puede haber escrito cualquiera.
+ * la IP es la última de `X-Forwarded-For`, que es la que agregó él. Las de antes las puede haber escrito cualquiera.
  */
-export function visitorAddress(connection: string, forwardedFor: string | null): string {
+export function visitorIp(connection: string, forwardedFor: string | null): string {
   if (!publicOrigin() || !isThisMachine(connection)) return connection;
   const last = forwardedFor?.split(",").at(-1)!.trim() ?? "";
   return isIP(last) ? last : connection;
