@@ -6,7 +6,9 @@ export type CheatNote = { uuid: string; at: number } & { cheat: ({ player: strin
 
 const MODES = ["creative", "spectator", "survival", "adventure"] as const;
 
-const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+/** Lo más lejos que llega una fecha: guardar una que no existe rompería la pantalla. */
+const LAST_TIME = 8.64e15;
+const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= LAST_TIME;
 const oneOf = <T extends string>(options: readonly T[], value: unknown) => options.find((option) => option === value);
 
 /** Lo que dice cada tipo de línea, o null si está mal. Queda solo lo que el panel conoce. */
