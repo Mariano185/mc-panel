@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo o espectador, y por cuánto tiempo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo o espectador, qué sacó y qué construyó ahí, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
 
 ## Probarlo
 
@@ -83,7 +83,7 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 
 ## El plugin
 
-En `plugin/` hay un plugin de Paper propio, en Java, que detecta quién hace trampa ([por qué](docs/adr/0004-un-plugin-propio-para-el-historial-de-tramposos.md)). Avisa en el chat del juego y anota cuándo alguien se pone en creativo o espectador, y cuánto estuvo cuando vuelve. No tiene comandos ni configuración, y nadie queda exceptuado.
+En `plugin/` hay un plugin de Paper propio, en Java, que detecta quién hace trampa ([por qué](docs/adr/0004-un-plugin-propio-para-el-historial-de-tramposos.md)). Avisa en el chat del juego y anota cuándo alguien se pone en creativo o espectador, qué saca de ahí y cuánto estuvo cuando vuelve. Los bloques que puso y rompió en creativo los anota sin avisar, sumados por tipo y sin decir dónde, al terminar cada rato: si el server se cae en el medio, esos no quedan. No tiene comandos ni configuración, y nadie queda exceptuado.
 
 Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene con cada versión, en la carpeta `plugins` del server y reinicialo.
 
