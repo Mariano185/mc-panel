@@ -25,7 +25,8 @@ if (Astro.request.method === "POST") {
     if (account) {
       loginAttempts.succeed(Astro.clientAddress);
       Astro.cookies.set(SESSION_COOKIE, createSession(accountsDb(), account.id), {
-        path: "/", httpOnly: true, sameSite: "strict", secure: Astro.url.protocol === "https:", maxAge: SESSION_SECONDS,
+        // "lax" reconoce a quien llega desde un enlace. Lo que cambia algo lo protege el control de origen de src/middleware.ts.
+        path: "/", httpOnly: true, sameSite: "lax", secure: Astro.url.protocol === "https:", maxAge: SESSION_SECONDS,
       });
       return Astro.redirect("/", 303);
     }

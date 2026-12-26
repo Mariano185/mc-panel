@@ -97,7 +97,7 @@ test("entra con la contraseña y sale", async (t) => {
   assert.deepEqual([right.status, right.headers.location], [303, "/"]);
   const attributes = right.headers["set-cookie"]![0]!;
   assert.match(attributes, /HttpOnly/i);
-  assert.match(attributes, /SameSite=Strict/i);
+  assert.match(attributes, /SameSite=Lax/i);
   assert.match(attributes, /Max-Age=2592000/i);
   assert.doesNotMatch(attributes, /Secure/i);
   assert.equal((await get("/", right.cookie)).status, 200);
