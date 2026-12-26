@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo y por cuánto tiempo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
 
 ## Probarlo
 
@@ -15,7 +15,7 @@ npm run demo
 
 Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`, y después escribí el código que muestra la pantalla. Para ver lo que ve un miembro, entrá como `ElZorro`, con la misma contraseña.
 
-Para ver qué muestra el panel cuando algo sale mal, escribí en la Consola del panel, o en la terminal de la demo, `simular caida`, `simular arranque fallido` o `simular apagado trabado`. El server simulado contesta como Minecraft a los comandos comunes (`list`, `say`, `time set`, `kick`…), y `help` dice cuáles entiende.
+Para ver qué muestra el panel cuando algo sale mal, escribí en la Consola del panel, o en la terminal de la demo, `simular caida`, `simular arranque fallido` o `simular apagado trabado`. El server simulado contesta como Minecraft a los comandos comunes (`list`, `say`, `time set`, `kick`…), y `help` dice cuáles entiende. Con `gamemode creative Lunita22`, por ejemplo, alguien hace trampa.
 
 La demo solo se puede abrir desde la misma máquina. Para verla desde otro equipo de la red, por ejemplo un celular: `npm run demo -- --lan`.
 
@@ -43,7 +43,7 @@ El agente puede seguir un server que corra como servicio de systemd en la misma 
 | `MINECRAFT_DIR` | La carpeta del server |
 | `MINECRAFT_SERVICE` | El nombre de su servicio |
 | `MINECRAFT_PORT` | El puerto del juego |
-| `AGENT_HISTORY` | Dónde guarda el historial de uso y la bitácora. Si falta, en `data/history.sqlite` |
+| `AGENT_HISTORY` | Dónde guarda el historial de uso, la bitácora y las trampas. Si falta, en `data/history.sqlite` |
 
 Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta systemd 251 o más nuevo, y `enable-status=true` en la configuración de Minecraft, que es como viene. Las estadísticas se buscan donde Minecraft las guarda desde la versión 26.1: con uno anterior, solo se ven los jugadores que nombran el registro y los bans. Si el puerto no es el del juego, el panel va a decir que el server está prendido pero no contesta.
 
@@ -51,7 +51,7 @@ Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta syste
 
 También lee el registro del server (`logs/latest.log`) para la consola, los que están conectados y la bitácora. De los demás archivos de `MINECRAFT_DIR` salen los que jugaron alguna vez, con sus estadísticas, los bans y la lista blanca. Se miran cada 2 segundos, pero se leen solo cuando cambian, y si uno está dañado queda lo último que se pudo leer. Los números de alguien conectado pueden venir atrasados, porque el server los guarda cada tanto. Si el registro empezó con gente ya jugando, como pasa después de medianoche, a esos los nombra el juego en la consulta de estado; si no los nombra a todos, el panel avisa cuántos conectados no se sabe quiénes son. Las IPs no salen del agente: el panel solo sabe si la de un jugador está baneada.
 
-Una vez por minuto le pregunta el TPS por RCON, con la configuración de `server.properties`, lo que deja una línea en el registro. Lo único que escribe es su propia base: una muestra por minuto y la bitácora de los últimos 30 días, sin el chat. Si la base está dañada o no hay espacio, sigue andando sin ella y lo avisa. De ahí salen los gráficos, así que al principio muestran poco y dicen desde cuándo hay historial.
+Una vez por minuto le pregunta el TPS por RCON, con la configuración de `server.properties`, lo que deja una línea en el registro. Lo único que escribe es su propia base: una muestra por minuto, la bitácora de los últimos 30 días, sin el chat, y las trampas que anota [el plugin](#el-plugin). Si la base está dañada o no hay espacio, sigue andando sin ella y lo avisa. De ahí salen los gráficos, así que al principio muestran poco y dicen desde cuándo hay historial.
 
 ## Instalarlo
 
@@ -87,7 +87,9 @@ En `plugin/` hay un plugin de Paper propio, en Java, que detecta quién hace tra
 
 Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene con cada versión, en la carpeta `plugins` del server y reinicialo.
 
-Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera. El panel todavía no lo muestra.
+Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera.
+
+El agente copia lo anotado a su base, sin tocar los archivos, y el panel lo muestra en **Tramposos** y en el Inicio, a todos los que entran al server. No se borra nunca, aunque se borren los archivos, y si el agente estuvo apagado se pone al día al volver. Si el plugin no está, o el server arrancó sin él, lo avisa: que no haya nada anotado no quiere decir que nadie hizo trampa.
 
 Para compilarlo no hace falta Java, pero sí Docker: `npm run plugin`.
 
@@ -97,7 +99,7 @@ Cada persona entra con su nombre y su contraseña. La primera cuenta es la de ad
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
 
-El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio y la bitácora los ven siempre. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. Lo que cambia algo en el server lo puede hacer solo el dueño. El admin ve todos los servers, pero no lee la consola de uno ajeno, salvo que el dueño se la marque.
+El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio, el historial de tramposos y la bitácora los ven siempre. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. Lo que cambia algo en el server lo puede hacer solo el dueño. El admin ve todos los servers, pero no lee la consola de uno ajeno, salvo que el dueño se la marque.
 
 En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
