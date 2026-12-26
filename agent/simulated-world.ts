@@ -120,7 +120,7 @@ export const RCON_EVERY_SECONDS = 60;
 type InventedLine = Omit<ConsoleLine, "id">;
 
 /**
- * Lo que fue escribiendo el server desde que arrancó: las entradas y salidas de la actividad,
+ * Lo que fue escribiendo el server desde que arrancó: las entradas y salidas de la bitácora,
  * algo de chat mientras cada uno jugaba, un aviso de atraso y las consultas por RCON de cada minuto.
  * El chat termina un minuto antes de `now`, para que no aparezca en un globito.
  */

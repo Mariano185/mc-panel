@@ -446,7 +446,7 @@ test("un registro enorme no se lee entero al arrancar, y no muestra una línea c
   assert.deepEqual((await history()).map(({ text }) => text), ["lo último"]);
 });
 
-test("las entradas y salidas que ve pasar quedan en la actividad; las de antes de que arrancara el agente, no", async (t) => {
+test("las entradas y salidas que ve pasar quedan en la bitácora; las de antes de que arrancara el agente, no", async (t) => {
   const { socketPath, write, read } = await watchLog(t, { game: { ...GAME, playersOnline: 1 } });
   write("[20:50:00] [Server thread/INFO]: ElZorro joined the game\n[20:51:00] [Server thread/INFO]: ElZorro left the game\n", at("20:51:01"));
   await read();

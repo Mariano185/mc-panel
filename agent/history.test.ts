@@ -84,7 +84,7 @@ async function watchHistory(t: TestContext, path: string, start = T0, initially:
   };
 }
 
-test("los gráficos chicos y la actividad siguen ahí después de reiniciar el agente", async (t) => {
+test("los gráficos chicos y la bitácora siguen ahí después de reiniciar el agente", async (t) => {
   const path = dataDir(t);
   const first = await watchHistory(t, path);
   await first.run(10 * MIN);
