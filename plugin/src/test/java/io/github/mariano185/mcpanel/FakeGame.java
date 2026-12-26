@@ -5,12 +5,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import io.papermc.paper.event.player.PlayerPickBlockEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -21,6 +24,8 @@ import org.bukkit.Statistic;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.command.Command;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
@@ -30,6 +35,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType.SlotType;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -37,6 +43,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.plugin.Plugin;
 import org.mockito.Mockito;
 
 /** Un juego de mentira: le cuenta al plugin lo que pasa, y junta lo que dice en el chat y lo que anota. */
@@ -49,6 +56,9 @@ final class FakeGame {
   private TakeWatch takes;
   private BuildWatch builds;
   private ModeWatch modes;
+  private CommandWatch commands;
+  /** Los comandos que hay, por cómo se escriben. */
+  private final Map<String, Command> known = new HashMap<>();
 
   FakeGame() {
     log = new CheatLog((type, player, detail) -> notes.add(type + " " + player + " " + detail), this::hear);
@@ -75,10 +85,33 @@ final class FakeGame {
   void restart() {
     takes = new TakeWatch(log);
     builds = new BuildWatch(log);
+    commands = new CommandWatch(log, new CommandAccess(known::get));
     modes = new ModeWatch(log, player -> {
       takes.finish(player);
       builds.finish(player);
     });
+  }
+
+  /** Suma los comandos del juego, que se pueden escribir también con {@code minecraft:} adelante. */
+  void addCommands(String... names) {
+    for (var name : names) addCommand("minecraft", name, mock(Command.class), "minecraft.command." + name);
+  }
+
+  /** Suma un comando de un plugin que no declara el permiso: lo mira él cuando lo usan. */
+  void addPluginCommand(String plugin, String name) {
+    var command = mock(Command.class, withSettings().extraInterfaces(PluginIdentifiableCommand.class));
+    var owner = mock(Plugin.class);
+    when(owner.getName()).thenReturn(plugin);
+    when(((PluginIdentifiableCommand) command).getPlugin()).thenReturn(owner);
+    addCommand(plugin.toLowerCase(Locale.ROOT), name, command, null);
+  }
+
+  private void addCommand(String from, String name, Command command, String permission) {
+    when(command.getName()).thenReturn(name);
+    when(command.getPermission()).thenReturn(permission);
+    when(command.testPermissionSilent(any())).thenAnswer(call -> permission == null || call.<Player>getArgument(0).hasPermission(permission));
+    known.put(name, command);
+    known.put(from + ":" + name, command);
   }
 
   void after(int seconds) {
@@ -142,6 +175,15 @@ final class FakeGame {
       when(player.getGameMode()).thenAnswer(_ -> this.mode);
       when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenAnswer(_ -> ticksPlayed);
       when(player.getPersistentDataContainer()).thenReturn(data);
+    }
+
+    void allow(String... permissions) {
+      for (var permission : permissions) when(player.hasPermission(permission)).thenReturn(true);
+    }
+
+    /** Escribe un comando en el chat, con la barra. */
+    void type(String command) {
+      commands.onCommand(new PlayerCommandPreprocessEvent(player, command, Set.of()));
     }
 
     void joinAgain() {

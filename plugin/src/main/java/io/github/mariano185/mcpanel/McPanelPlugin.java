@@ -25,6 +25,7 @@ public final class McPanelPlugin extends JavaPlugin {
     var events = getServer().getPluginManager();
     events.registerEvents(takes, this);
     events.registerEvents(builds, this);
+    events.registerEvents(new CommandWatch(log, new CommandAccess(getServer().getCommandMap()::getCommand)), this);
     events.registerEvents(new ModeWatch(log, this::finish), this);
     getServer().getScheduler().runTaskTimer(this, takes::everySecond, TICKS_PER_SECOND, TICKS_PER_SECOND);
   }
