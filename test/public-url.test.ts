@@ -89,15 +89,26 @@ test("en IPv6 el límite es de toda la red de quien prueba, que tiene direccione
   assert.equal(await from("::ffff:203.0.113.6"), 401);
 });
 
-test("a quien llega directo desde otra máquina no se le cree la dirección que dice", async (t) => {
-  // Una dirección de la red hace de otra máquina: no es la del propio panel ni la de adentro.
-  const outside = Object.values(networkInterfaces()).flat().find((address) => address?.family === "IPv4" && !address.internal)?.address;
-  if (!outside) return t.skip("esta máquina no tiene red");
+/** Una dirección de esta máquina en la red. En CI siempre hay. */
+const onTheNetwork = Object.values(networkInterfaces()).flat().find((address) => address?.family === "IPv4" && !address.internal)?.address;
+const skip = !onTheNetwork && "esta máquina no tiene red";
+
+test("a quien llega directo desde otra máquina no se le cree la dirección que dice", { skip }, async (t) => {
   const panel = await startPanel({ env: { PANEL_URL: PUBLIC, HOST: "0.0.0.0" } });
   t.after(panel.close);
-  const direct = `http://${outside}:${new URL(panel.url).port}`;
+  // El panel no sabe que esa dirección es de su propia máquina: hace de otra.
+  const direct = `http://${onTheNetwork}:${new URL(panel.url).port}`;
   for (let i = 0; i < MAX_FAILURES; i++) assert.equal(await fail(direct, { headers: { "x-forwarded-for": `203.0.113.${i}` } }), 401);
   assert.equal(await fail(direct, { headers: { "x-forwarded-for": "203.0.113.99" } }), 429);
+});
+
+test("el proxy puede hablarle al panel por la dirección de la red", { skip }, async (t) => {
+  const panel = await startPanel({ env: { PANEL_URL: PUBLIC, HOST: onTheNetwork! } });
+  t.after(panel.close);
+  const proxy = await startProxy(t, panel.url);
+  for (let i = 0; i < MAX_FAILURES; i++) assert.equal(await fail(proxy, { from: "127.0.0.2" }), 401);
+  assert.equal(await fail(proxy, { from: "127.0.0.2" }), 429);
+  assert.equal(await fail(proxy, { from: "127.0.0.3" }), 401);
 });
 
 test("los datos en vivo pasan por el proxy en el momento, y no se cortan aunque no pase nada", async (t) => {
