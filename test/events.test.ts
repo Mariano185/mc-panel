@@ -267,6 +267,16 @@ test("cuando se cierra una sesión se cortan sus eventos en el momento, y los de
   await eventually(() => server.listeners === 0, "el agente las suelta");
 });
 
+test("al cerrar una sesión desde Mi cuenta se cortan sus datos en vivo", async (t) => {
+  const panel = await panelWith(t, new SimulatedServer({ seed: 1 }));
+  const [here, other] = [panel.cookie(), panel.cookie(Date.now() - 60_000)];
+  const [mine, closed] = [await openTab(t, panel, here), await openTab(t, panel, other)];
+  const page = (await send(`${panel.url}/cuenta`, { headers: { cookie: here } })).body;
+  await submit(`${panel.url}/cuenta`, { accion: "cerrar", id: /name="id" value="(\d+)"/.exec(page)![1]! }, { headers: { cookie: here } });
+  await eventually(() => closed.ended, "el corte");
+  assert.equal(mine.ended, false);
+});
+
 test("manda un latido cada 20 segundos", async (t) => {
   const panel = await panelWith(t, new SimulatedServer({ seed: 1 }));
   const tab = await openTab(t, panel);

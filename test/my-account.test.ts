@@ -31,3 +31,29 @@ test("Mi cuenta dice quién sos y dónde está abierta la cuenta", async (t) => 
   // La del dueño no aparece.
   assert.equal(page.match(/Un navegador</g)!.length, 1);
 });
+
+/** El número con el que la pantalla cierra la sesión de ese navegador. */
+const sessionId = (page: string, browser: string) => new RegExp(`${browser}<[^]*?name="id" value="(\\d+)"`).exec(page)?.[1] ?? assert.fail(`No está ${browser}`);
+
+test("cerrar otra sesión la deja afuera, y la de ahora sigue", async (t) => {
+  const { cookie, logIn, myAccount, press, url } = await panelWith(t);
+  const [here, other] = [await logIn(CHROME), cookie(undefined, DEMO_NEWCOMER)];
+  const page = await myAccount(here);
+  assert.doesNotMatch(/Chrome en Windows<[^]*?<\/li>/.exec(page)![0], /button/);
+  assert.equal((await press(here, { accion: "cerrar", id: sessionId(page, "Un navegador") })).status, 303);
+  assert.doesNotMatch(await myAccount(here), /Un navegador/);
+  assert.equal((await send(url, { headers: { cookie: other } })).headers.location, "/login");
+});
+
+test("nadie puede cerrar las sesiones de otra cuenta", async (t) => {
+  const { cookie, logIn, myAccount, press, url } = await panelWith(t);
+  const owner = cookie();
+  const ownerPage = await myAccount(owner);
+  cookie();
+  const id = sessionId(await myAccount(owner), "Un navegador");
+  assert.doesNotMatch(ownerPage, /TintaRoja/);
+  const before = (await myAccount(owner)).match(/Un navegador/g)!.length;
+  await press(await logIn(CHROME), { accion: "cerrar", id });
+  assert.equal((await myAccount(owner)).match(/Un navegador/g)!.length, before);
+  assert.equal((await send(url, { headers: { cookie: owner } })).status, 200);
+});

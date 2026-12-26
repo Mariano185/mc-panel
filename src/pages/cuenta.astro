@@ -1,12 +1,21 @@
 ---
 import Panel from "../layouts/panel.astro";
 import { accountsDb } from "../lib/accounts-db";
+import { readForm } from "../lib/form";
 import { formatDuration } from "../lib/format";
-import { openSessions } from "../lib/session";
+import { closeOther, openSessions } from "../lib/session";
 
 const db = accountsDb();
 const session = Astro.locals.session!;
 const now = Date.now();
+
+if (Astro.request.method === "POST") {
+  const { accion, id } = await readForm(Astro.request);
+  if (accion === "cerrar") {
+    closeOther(db, session, Number(id));
+    return Astro.redirect("/cuenta", 303);
+  }
+}
 ---
 
 <Panel title="Mi cuenta">
@@ -18,10 +27,16 @@ const now = Date.now();
     <section>
       <h2 class="mb-1.5 text-xl font-semibold">Dónde tenés abierta la cuenta</h2>
       <ul>
-        {openSessions(db, session).map(({ browser, seenAt, isCurrent }) => (
+        {openSessions(db, session).map(({ id, browser, seenAt, isCurrent }) => (
           <li class="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-1 border-b">
             <span class="flex-[1_1_12rem] font-semibold">{browser}</span>
             <span class="text-muted-foreground flex-[1_1_8rem]">{isCurrent ? "Es esta" : `Hace ${formatDuration(now - seenAt)}`}</span>
+            {!isCurrent && (
+              <form method="post">
+                <input type="hidden" name="id" value={id} />
+                <button name="accion" value="cerrar" aria-label={`Cerrar la de ${browser}`} class="border-input hover:bg-muted min-h-11 rounded-md border px-3.5 font-medium">Cerrar</button>
+              </form>
+            )}
           </li>
         ))}
       </ul>
