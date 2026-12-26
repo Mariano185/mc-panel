@@ -5,9 +5,9 @@ import PasswordField from "../components/password-field.astro";
 import { BlockButton } from "../components/ui/block-button";
 import Panel from "../layouts/panel.astro";
 import { passwordProblem } from "../lib/account-rules";
-import { changePassword } from "../lib/accounts";
+import { changePassword, findByPassword } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
-import { pendingKey, startCode, useCode } from "../lib/code";
+import { pendingKey, startCode, turnOffCode, useCode } from "../lib/code";
 import { readForm } from "../lib/form";
 import { formatDuration } from "../lib/format";
 import { loginAttempts, refuse } from "../lib/login-attempts";
@@ -44,6 +44,14 @@ if (Astro.request.method === "POST") {
     errors.code = await guarded(() => (useCode(db, account.id, code) ? null : "Ese código no es. Fijate el que muestra ahora la app."));
     if (!errors.code) return Astro.redirect("/cuenta", 303);
   }
+  if (accion === "desactivar-codigo") {
+    errors.code = account.isAdmin ? "El admin no lo puede desactivar." : await guarded(async () => ((await findByPassword(db, account.name, current)) ? null : "La contraseña no es esa."));
+    if (!errors.code) {
+      turnOffCode(db, account.id);
+      return Astro.redirect("/cuenta", 303);
+    }
+    if (account.isAdmin) Astro.response.status = 400;
+  }
   if (accion === "contraseña") {
     const missing = passwordProblem(password);
     if (missing) Astro.response.status = 400;
@@ -64,7 +72,18 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
     <section>
       <h2 class="mb-2.5 text-xl font-semibold">Código al entrar</h2>
       {account.hasCode ? (
-        <p>Está activado. Si perdés el celular, pedile ayuda al admin.</p>
+        account.isAdmin ? (
+          <p>Está activado. El admin lo necesita siempre. Si perdés el celular, corré <code>mc-panel admin</code> en la máquina del panel.</p>
+        ) : (
+          <>
+            <p class="mb-3.5">Está activado. Si perdés el celular, pedile ayuda al admin.</p>
+            <form method="post" class="bg-paper text-paper-foreground flex flex-col items-start gap-4 rounded-md p-6">
+              <div class="w-full max-w-90"><PasswordField id="code-password" name="current" label="Tu contraseña, para desactivarlo" autocomplete="current-password" describedBy={errors.code ? "code-error" : undefined} invalid={!!errors.code} /></div>
+              {errors.code && <p id="code-error" role="alert" class="text-destructive font-semibold">{errors.code}</p>}
+              <button name="accion" value="desactivar-codigo" class="border-paper-border min-h-13 rounded-md border px-4.5 font-semibold">Desactivar</button>
+            </form>
+          </>
+        )
       ) : key ? (
         <CodeSetup name={account.name} secretKey={key} error={errors.code ?? null} />
       ) : (
