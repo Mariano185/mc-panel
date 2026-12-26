@@ -66,3 +66,21 @@ test("si la base no anda, queda lo último que vio el agente", async (t) => {
   const { items, more } = await page();
   assert.deepEqual([items.map(({ kind }) => kind), more], [["stopped"], false]);
 });
+
+test("la bitácora se puede filtrar por jugador, y por la gente o el server", async (t) => {
+  const noise = Array.from({ length: 120 }, (): [ActivityKind, string] => ["join", "Cactus_7"]);
+  const { page, ask } = await agentWith(t, [["started"], ["join", "ElZorro"], ...noise, ["leave", "ElZorro"], ["crashed"]]);
+  const seen = async (params: object) => {
+    const { items, more } = await page(params);
+    return [ids(items), more];
+  };
+  // Las mayúsculas de un nombre no cuentan, y no hay que pasar por las páginas del medio.
+  assert.deepEqual(await seen({ player: "elzorro" }), [[2, 123], false]);
+  assert.deepEqual(await seen({ about: "server" }), [[1, 124], false]);
+  assert.deepEqual(await seen({ about: "server", before: 124 }), [[1], false]);
+  const { items, more } = await page({ about: "players" });
+  assert.deepEqual([ids(items).at(-1), items.length, more], [123, 50, true]);
+  assert.deepEqual(await seen({ player: "NuncaEntro" }), [[], false]);
+  assert.deepEqual(await seen({ player: "ElZorro", about: "server" }), [[], false]);
+  for (const bad of [{ player: "@a" }, { player: 1 }, { about: "todo" }, { about: null }]) assert.equal((await ask(bad)).error?.code, "invalid_params");
+});

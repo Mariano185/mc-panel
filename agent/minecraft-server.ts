@@ -156,9 +156,15 @@ export interface ActivityItem {
   player?: string;
 }
 
+export const ACTIVITY_ABOUT = ["players", "server"] as const;
+
 export interface ActivityQuery {
   /** Solo lo anterior a la que tiene este número. Si falta, lo último. */
   before?: number;
+  /** Solo lo de este jugador. */
+  player?: string;
+  /** Solo las entradas y salidas, o solo lo del server. Si falta, todo. */
+  about?: (typeof ACTIVITY_ABOUT)[number];
 }
 
 export interface ActivityPage {
