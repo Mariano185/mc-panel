@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import jsQR from "jsqr";
-import { DEMO_KEY, DEMO_NEWCOMER, DEMO_OWNER } from "../src/lib/demo.ts";
+import { DEMO_KEY, DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
 import { PENDING_COOKIE, SESSION_COOKIE } from "../src/lib/cookies.ts";
 import { codeAt, stepAt } from "../src/lib/totp.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
@@ -21,7 +21,7 @@ async function panelWith(t: TestContext) {
     enterCode: (cookie: string, code: string, options?: RequestOptions) => submit(`${panel.url}/login/codigo`, { code }, { headers: { cookie }, ...options }),
     /** Empieza a activar el código y devuelve la pantalla con el QR. */
     begin: async (cookie: string) => {
-      const { headers } = await press(cookie, { accion: "empezar-codigo" });
+      const { headers } = await press(cookie, { accion: "empezar-codigo", current: DEMO_PASSWORD });
       return (await send(panel.url + headers.location, { headers: { cookie } })).body;
     },
   };
@@ -67,6 +67,18 @@ test("el QR y la clave escrita son los mismos, y se activa con un primer código
   assert.ok(!done.includes(key));
   // Ya activado, no se puede empezar de nuevo ni volver a ver la clave.
   assert.doesNotMatch(await begin(me), /<code/);
+});
+
+test("sin la contraseña no se empieza a activar, y equivocarse cuenta para los límites", async (t) => {
+  const { cookie, press, myAccount } = await panelWith(t);
+  const me = cookie(undefined, DEMO_NEWCOMER);
+  assert.equal((await press(me, { accion: "empezar-codigo" })).status, 400);
+  const wrong = await press(me, { accion: "empezar-codigo", current: "otra" });
+  assert.equal(wrong.status, 400);
+  assert.match(wrong.body, /La contraseña no es esa/);
+  assert.doesNotMatch(wrong.body + (await myAccount(me)), /<code/);
+  for (let i = 0; i < 3; i++) await press(me, { accion: "empezar-codigo", current: "otra" });
+  assert.equal((await press(me, { accion: "empezar-codigo", current: DEMO_PASSWORD })).status, 429);
 });
 
 test("con el código activado, la contraseña sola no da acceso a nada", async (t) => {

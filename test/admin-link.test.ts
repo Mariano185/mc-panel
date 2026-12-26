@@ -49,7 +49,7 @@ test("hasta activar el código, el admin no puede usar nada más que Mi cuenta",
   for (const options of [{ method: "HEAD" }, { method: "GET" }]) assert.equal((await send(`${url}/api/servers/1/events`, { headers, ...options })).status, 403);
   assert.equal((await submit(`${url}/cuentas`, { accion: "invitar", para: "Colado" }, { headers })).status, 303);
 
-  await turnOnCode(url, headers.cookie);
+  await turnOnCode(url, headers.cookie, ADA.password);
   for (const path of ["/", "/cuentas", "/servers/1"]) assert.equal((await send(url + path, { headers })).status, 200, path);
   assert.match((await send(`${url}/cuentas`, { headers })).body, /No hay ninguna\./);
 });
@@ -58,7 +58,7 @@ test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesion
   const { url, adminLink, accounts } = await panelWith(t);
   const enter = (password: string) => submit(`${url}/login`, { name: ADA.name, password });
   const { cookie } = await submit(adminLink(), ADA);
-  await turnOnCode(url, cookie!);
+  await turnOnCode(url, cookie!, ADA.password);
   // Con el código activado, la contraseña sola lleva a la pantalla que lo pide.
   assert.equal((await enter(ADA.password)).headers.location, "/login/codigo");
 

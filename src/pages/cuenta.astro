@@ -18,7 +18,7 @@ const session = Astro.locals.session!;
 const now = Date.now();
 const { account } = session;
 /** Qué salió mal en cada formulario. */
-const errors: { code?: string | null; password?: string | null } = {};
+const errors: { code?: string | null; codePassword?: string | null; password?: string | null } = {};
 
 /** Revisa algo que se podría adivinar probando, con los mismos límites que el login. Devuelve qué salió mal, o null. */
 async function guarded(check: () => string | null | Promise<string | null>): Promise<string | null> {
@@ -30,6 +30,9 @@ async function guarded(check: () => string | null | Promise<string | null>): Pro
   return problem;
 }
 
+/** Pide de nuevo la contraseña: así, quien encuentra una sesión abierta no le cambia el código a otro. */
+const withPassword = (password: string) => guarded(async () => ((await findByPassword(db, account.name, password)) ? null : "La contraseña no es esa."));
+
 if (Astro.request.method === "POST") {
   const { accion, id, code = "", current = "", password = "" } = await readForm(Astro.request);
   if (accion === "cerrar") {
@@ -37,16 +40,19 @@ if (Astro.request.method === "POST") {
     return Astro.redirect("/cuenta", 303);
   }
   if (accion === "empezar-codigo") {
-    startCode(db, session);
-    return Astro.redirect("/cuenta?codigo", 303);
+    errors.codePassword = await withPassword(current);
+    if (!errors.codePassword) {
+      startCode(db, session);
+      return Astro.redirect("/cuenta?codigo", 303);
+    }
   }
   if (accion === "activar-codigo") {
     errors.code = await guarded(() => (confirmCode(db, session, code) ? null : "Ese código no es. Fijate el que muestra ahora la app."));
     if (!errors.code) return Astro.redirect("/cuenta", 303);
   }
   if (accion === "desactivar-codigo") {
-    errors.code = account.isAdmin ? "El admin no lo puede desactivar." : await guarded(async () => ((await findByPassword(db, account.name, current)) ? null : "La contraseña no es esa."));
-    if (!errors.code) {
+    errors.codePassword = account.isAdmin ? "El admin no lo puede desactivar." : await withPassword(current);
+    if (!errors.codePassword) {
       turnOffCode(db, account.id);
       return Astro.redirect("/cuenta", 303);
     }
@@ -78,8 +84,8 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
           <>
             <p class="mb-3.5">Está activado. Si perdés el celular, pedile ayuda al admin.</p>
             <form method="post" class="bg-paper text-paper-foreground flex flex-col items-start gap-4 rounded-md p-6">
-              <div class="w-full max-w-90"><PasswordField id="code-password" name="current" label="Tu contraseña, para desactivarlo" autocomplete="current-password" describedBy={errors.code ? "code-error" : undefined} invalid={!!errors.code} /></div>
-              {errors.code && <p id="code-error" role="alert" class="text-destructive font-semibold">{errors.code}</p>}
+              <div class="w-full max-w-90"><PasswordField id="code-password" name="current" label="Tu contraseña, para desactivarlo" autocomplete="current-password" describedBy={errors.codePassword ? "code-error" : undefined} invalid={!!errors.codePassword} /></div>
+              {errors.codePassword && <p id="code-error" role="alert" class="text-destructive font-semibold">{errors.codePassword}</p>}
               <button name="accion" value="desactivar-codigo" class="border-paper-border min-h-13 rounded-md border px-4.5 font-semibold">Desactivar</button>
             </form>
           </>
@@ -87,9 +93,11 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
       ) : key ? (
         <CodeSetup account={account} secretKey={key} error={errors.code ?? null} />
       ) : (
-        <form method="post" class="flex max-w-prose flex-col items-start gap-4">
+        <form method="post" action="/cuenta" class="bg-paper text-paper-foreground flex flex-col items-start gap-4 rounded-md p-6">
           <p>Además de la contraseña, te pide un código de tu celular. Así, si alguien te la adivina, igual no entra.</p>
           {account.isAdmin && <p><strong>Sos el admin, así que es obligatorio:</strong> activalo para poder usar el panel.</p>}
+          <div class="w-full max-w-90"><PasswordField id="code-password" name="current" label="Tu contraseña, para activarlo" autocomplete="current-password" describedBy={errors.codePassword ? "code-error" : undefined} invalid={!!errors.codePassword} /></div>
+          {errors.codePassword && <p id="code-error" role="alert" class="text-destructive font-semibold">{errors.codePassword}</p>}
           <BlockButton name="accion" value="empezar-codigo">Activar</BlockButton>
         </form>
       )}

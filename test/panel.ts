@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { openAccounts } from "../src/lib/accounts-db.ts";
-import { addDemoAccounts, DEMO_OWNER } from "../src/lib/demo.ts";
+import { addDemoAccounts, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
 import { startAgent, type Agent } from "../agent/agent.ts";
 import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
@@ -116,9 +116,9 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
 const accountId = (db: DatabaseSync, name: string) => (db.prepare("SELECT id FROM accounts WHERE name = ?").get(name) as { id: number }).id;
 
 /** Activa el código de esa sesión desde Mi cuenta, como con una app, y devuelve su clave. */
-export async function turnOnCode(url: string, cookie: string): Promise<string> {
+export async function turnOnCode(url: string, cookie: string, password = DEMO_PASSWORD): Promise<string> {
   const headers = { cookie };
-  const { headers: { location } } = await submit(`${url}/cuenta`, { accion: "empezar-codigo" }, { headers });
+  const { headers: { location } } = await submit(`${url}/cuenta`, { accion: "empezar-codigo", current: password }, { headers });
   const key = /<code[^>]*>([A-Z2-7 ]+)</.exec((await send(url + location, { headers })).body)![1]!.replaceAll(" ", "");
   const { status } = await submit(`${url}/cuenta`, { accion: "activar-codigo", code: codeAt(key, stepAt(Date.now())) }, { headers });
   if (status !== 303) throw new Error(`No se activó el código: ${status}`);
