@@ -31,14 +31,14 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
   }
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Mis servers" })).toBeVisible();
-  for (const name of ["Mis servers", "Salir", "El server de MateAmargo"]) {
+  for (const name of ["Mis servers", "Cuentas", "Salir", "El server de MateAmargo"]) {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name: expect.stringContaining(name), visible: true });
   }
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
 
-  for (const name of ["Mis servers", "Inicio", "Consola", "Jugadores", "Gráficos", "Salir"]) {
+  for (const name of ["Mis servers", "Inicio", "Consola", "Jugadores", "Gráficos", "Cuentas", "Salir"]) {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name, visible: true });
   }
@@ -51,7 +51,7 @@ test("el menú solo tiene pantallas que existen y marca la actual", async ({ pag
   const links = page.getByRole("navigation", { name: "Secciones" }).getByRole("link");
   for (const [path, current] of [["/servers/1", "Inicio"], ["/servers/1/consola", "Consola"], ["/servers/1/jugadores?jugador=ElZorro", "Jugadores"], ["/servers/1/graficos?periodo=7d", "Gráficos"]] as const) {
     await page.goto(path);
-    await expect(links).toHaveText(["Mis servers", "Inicio", "Consola", "Jugadores", "Gráficos"]);
+    await expect(links).toHaveText(["Mis servers", "Inicio", "Consola", "Jugadores", "Gráficos", "Cuentas"]);
     await expect(page.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
     await expect(links.and(page.locator("[aria-current]"))).toHaveCount(1);
   }
@@ -93,7 +93,7 @@ for (const width of [360, 768, 1360]) {
     await page.goto("/login");
     expect(await overflow()).toBe(0);
     await logIn();
-    for (const path of ["/", "/no-existe", "/servers/1"]) {
+    for (const path of ["/", "/no-existe", "/cuentas?invitar", "/servers/1"]) {
       await page.goto(path);
       expect(await overflow(), path).toBe(0);
     }
