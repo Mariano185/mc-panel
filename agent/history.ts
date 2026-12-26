@@ -92,12 +92,16 @@ export class History {
     return this.#read(() => this.#db.prepare("SELECT MIN(at) AS at FROM samples").get() as { at: number | null }).at;
   }
 
-  /** Lo último que pasó, de lo más viejo a lo más nuevo. */
-  activity(limit: number): ActivityItem[] {
-    const rows = this.#read(() => this.#db.prepare("SELECT id, at, kind, player FROM activity ORDER BY id DESC LIMIT ?").all(limit)) as {
-      id: number; at: number; kind: ActivityKind; player: string | null;
-    }[];
-    return rows.reverse().map(({ player, ...item }) => ({ ...item, ...(player !== null && { player }) }));
+  /** Lo que fue pasando, de lo más nuevo a lo más viejo. Se lee de a uno, a medida que se recorre. */
+  *activity(): Generator<ActivityItem, void> {
+    try {
+      const rows = this.#db.prepare("SELECT id, at, kind, player FROM activity ORDER BY id DESC").iterate() as Iterable<{
+        id: number; at: number; kind: ActivityKind; player: string | null;
+      }>;
+      for (const { player, ...item } of rows) yield { ...item, ...(player !== null && { player }) };
+    } catch (error) {
+      throw readError(error);
+    }
   }
 
   close() {
