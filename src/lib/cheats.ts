@@ -1,7 +1,7 @@
 import { matchesCheat } from "../../agent/cheat-page.ts";
 import { isCheatMode, MODE_NAMES } from "../../agent/game-modes.ts";
 import type { Cheat, CheatKind } from "../../agent/minecraft-server.ts";
-import { sameName } from "../../agent/params.ts";
+import { isSeenName, sameName } from "../../agent/params.ts";
 import { formatDuration } from "./format.ts";
 import { fitsInList, listItems } from "./items.ts";
 import type { Log, LogEntry } from "./logs.ts";
@@ -14,6 +14,8 @@ function describe(cheat: Cheat): Pick<LogEntry, "text" | "detail"> {
       return { text: describeMode(cheat) };
     case "blocks":
       return describeBlocks(cheat);
+    case "command":
+      return { text: describeCommand(cheat) };
     case "op":
       return { text: describeOp(cheat) };
     case "take":
@@ -36,6 +38,20 @@ function describeMode(cheat: Extract<Cheat, { kind: "mode" }>): string {
   if (!("from" in cheat)) return cheat.joined ? `entró en ${mode}` : `se pasó a ${mode}`;
   const verb = isCheatMode(cheat.mode) ? "se pasó" : "volvió";
   return `${verb} a ${mode}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODE_NAMES[cheat.from]}`;
+}
+
+/** Lo que no se entiende seguro va como lo escribió. */
+function describeCommand({ player, command, args, execute }: Extract<Cheat, { kind: "command" }>): string {
+  const typed = `usó /${command}${args && ` ${args}`}`;
+  // Adentro de /execute, @s puede ser otro.
+  if (execute) return `${typed}, con /execute`;
+  if (args === "" && command === "fly") return `${typed} para volar`;
+  if (args === "" && command === "god") return `${typed} para ser invulnerable`;
+  const [, target, item, amount = "1"] = (command === "give" && /^(\S+) (?:minecraft:)?([a-z0-9_]+)(?: ([1-9]\d{0,8}))?$/.exec(args)) || [];
+  if (!target || !item) return typed;
+  const given = listItems({ [item]: Number(amount) });
+  if (target === "@s" || sameName(target, player)) return `usó /give para darse ${given}`;
+  return isSeenName(target) ? `usó /give para darle ${given} a ${target}` : typed;
 }
 
 function describeOp(cheat: Extract<Cheat, { kind: "op" }>): string {
