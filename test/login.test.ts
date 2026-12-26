@@ -4,9 +4,9 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { SESSION_COOKIE } from "../src/lib/cookies.ts";
 import { LoginAttempts } from "../src/lib/login-attempts.ts";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
-import { SESSION_COOKIE } from "../src/lib/session.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
 import { everythingIn, startPanel } from "./panel.ts";
 
@@ -116,8 +116,8 @@ test("una cookie vencida, modificada o inventada no sirve", async (t) => {
   const invalid = {
     vencida: cookie(Date.now() - 30 * DAY),
     "con una letra cambiada": valid.replace(/.$/, (last) => (last === "A" ? "B" : "A")),
-    vacía: `${SESSION_COOKIE}=`,
-    basura: `${SESSION_COOKIE}=hola.chau`,
+    vacía: `${SESSION_COOKIE.name}=`,
+    basura: `${SESSION_COOKIE.name}=hola.chau`,
   };
   for (const [name, value] of Object.entries(invalid)) assert.equal((await get("/", value)).status, 303, name);
 });
@@ -140,7 +140,7 @@ test("con lo que hay en la base no se puede entrar", async (t) => {
   assert.match(saved, /MateAmargo/);
   assert.ok(!saved.includes(cookie!.split("=")[1]!));
   const hash = /"hash":"([^"]+)"/.exec(saved)![1];
-  assert.equal((await get("/", `${SESSION_COOKIE}=${hash}`)).status, 303);
+  assert.equal((await get("/", `${SESSION_COOKIE.name}=${hash}`)).status, 303);
 });
 
 test("después de 5 fallos bloquea esa IP, aunque la contraseña esté bien", async (t) => {

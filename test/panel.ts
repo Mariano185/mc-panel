@@ -10,7 +10,8 @@ import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-serv
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { codeAt, stepAt } from "../src/lib/totp.ts";
 import { send, submit } from "./browser.ts";
-import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
+import { SESSION_COOKIE } from "../src/lib/cookies.ts";
+import { createSession } from "../src/lib/session.ts";
 
 /** Deja pasar segundos en el server simulado. */
 export function wait(server: SimulatedServer, seconds: number) {
@@ -80,7 +81,7 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
     await agent?.close();
     agent = null;
   };
-  const env = { AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_DEMO: "true", ...options.env };
+  const env: Record<string, string> = { AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_DEMO: "true", ...options.env };
   const start = async () => {
     const panel = await runPanel(env, undefined, options.startTimeoutMs);
     if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
@@ -99,7 +100,7 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
     /** Dónde está la base de cuentas de este panel. */
     accounts,
     /** La cookie de quien entró en ese momento, sin pasar por la pantalla de login. */
-    cookie: (now = Date.now(), name = DEMO_OWNER) => `${SESSION_COOKIE}=${createSession(db, accountId(db, name), "Un navegador", now)}`,
+    cookie: (now = Date.now(), name = DEMO_OWNER) => `${env.PANEL_URL ? "__Host-" : ""}${SESSION_COOKIE.name}=${createSession(db, accountId(db, name), "Un navegador", now)}`,
     stopAgent,
     /** Vuelve a levantar el agente, con el mismo server o con otro. */
     startAgent: async (next: AnyServer = server) => void (agent = await startAgent({ server: next, socketPath })),
