@@ -6,7 +6,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useLive } from "@/hooks/use-live";
 import { useUsageHistory } from "@/hooks/use-usage-history";
 import { formatDuration } from "@/lib/format";
-import { historyAddress, historyMoments, momentAt, RANGE_NAMES, readRange, startNotice } from "@/lib/usage-history";
+import { historySearch, historyMoments, momentAt, RANGE_NAMES, readRange, startNotice } from "@/lib/usage-history";
 import { cn } from "@/lib/utils";
 import { UsageChart } from "./usage-chart";
 import { UsageTable } from "./usage-table";
@@ -53,7 +53,7 @@ function ChartsScreen({ status, range, initial }: { status: ServerStatus; range:
               type="button"
               disabled={!hydrated}
               aria-pressed={key === range}
-              onClick={() => goTo(historyAddress(key), { push: false })}
+              onClick={() => goTo(historySearch(key), { push: false })}
               className="hover:bg-muted aria-pressed:bg-muted min-h-11 rounded-md px-3 font-medium aria-pressed:font-semibold"
             >
               {RANGE_NAMES[key]}

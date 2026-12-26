@@ -13,7 +13,7 @@ test.beforeEach(async ({ logIn }) => logIn());
 
 test("los números son los del agente y cambian solos", async ({ page, server }) => {
   const es = (value: number | null) => String(value).replace(".", ",");
-  await page.goto("/");
+  await page.goto("/servers/1");
   for (let i = 0; i < 3; i++) {
     const { tps, memoryMb, cpuPercent } = (await server.recentMetrics()).at(-1)!;
     const { playersOnline } = await server.status();
@@ -30,7 +30,7 @@ test("los números son los del agente y cambian solos", async ({ page, server })
 });
 
 test("con el server apagado hay una raya, no un cero, y el gráfico queda cortado", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   const lines = indicator(page, "TPS").locator("[data-line]");
   await expect(lines).toHaveCount(1);
   await stopServer(server);
@@ -51,14 +51,14 @@ test("con el server apagado hay una raya, no un cero, y el gráfico queda cortad
 });
 
 test("dice quién juega y desde cuándo, y avisa si no juega nadie", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(playing(page).getByRole("listitem")).toHaveText([/MateAmargo ?Hace 2 h 10 min/, /Lunita22 ?Hace 48 min/, /ElZorro ?Hace 12 min/]);
   for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) await server.kick(name);
   await expect(playing(page)).toContainText("No hay nadie conectado.");
 });
 
 test("la actividad se va sumando arriba y no se pierde al recargar", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   const items = activity(page).getByRole("listitem");
   await expect(items.first()).toContainText("Entró ElZorro");
   server.join("Cactus_7");
@@ -79,7 +79,7 @@ test("la actividad se va sumando arriba y no se pierde al recargar", async ({ pa
 
 for (const width of [1360, 360]) test(`lo nuevo no mueve el resto de golpe a ${width} px`, async ({ page, server }) => {
   await page.setViewportSize({ width, height: 800 });
-  await page.goto("/");
+  await page.goto("/servers/1");
   const item = activity(page).getByRole("listitem").filter({ hasText: "Entró ElZorro" });
   await expect(item).toBeVisible();
   // Lo más rápido que se movió ese renglón, en píxeles por milisegundo.

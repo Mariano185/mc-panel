@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { send } from "./browser.ts";
+import { startPanel } from "./panel.ts";
+
+const SCREENS = ["", "/consola", "/jugadores", "/graficos"];
+
+async function panelWith(t: TestContext) {
+  const panel = await startPanel();
+  t.after(panel.close);
+  return {
+    ...panel,
+    /** Lo que contestan las pantallas y los pedidos de un server. */
+    visit: async (id: string, cookie: string) => {
+      const headers = { cookie, origin: panel.url, "content-type": "application/json" };
+      const body = JSON.stringify({ action: "server.status" });
+      const replies = [
+        ...(await Promise.all(SCREENS.map((screen) => send(`${panel.url}/servers/${id}${screen}`, { headers })))),
+        await send(`${panel.url}/api/servers/${id}/action`, { method: "POST", headers, body }),
+        await send(`${panel.url}/api/servers/${id}/events`, { method: "HEAD", headers }),
+      ];
+      return replies.map(({ status, body }) => ({ status, body }));
+    },
+  };
+}
+
+test("las direcciones dicen de qué server son, y uno que no existe contesta 404 en todas", async (t) => {
+  const { visit, cookie } = await panelWith(t);
+  assert.deepEqual((await visit("1", cookie())).map(({ status }) => status), [200, 200, 200, 200, 200, 405]);
+  for (const id of ["2", "0", "01x", "1%20OR%201", "99999999999999999999"]) {
+    const replies = await visit(id, cookie());
+    assert.deepEqual(replies.map(({ status }) => status), Array(6).fill(404), id);
+    assert.match(replies[0]!.body, /Acá no hay nada/);
+  }
+});

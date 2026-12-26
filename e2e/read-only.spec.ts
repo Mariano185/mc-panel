@@ -32,7 +32,7 @@ async function watchRealServer(panel: { stopAgent: () => Promise<void>; startAge
 test("con un server de verdad se ve que es solo lectura, y no hay botones para cambiar nada", async ({ page, panel, logIn }, testInfo) => {
   await watchRealServer(panel);
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByText("Solo lectura: desde acá podés mirar el server, pero no cambiar nada.")).toBeVisible();
   await expect(page.getByText("Modo demo")).toHaveCount(0);
   await expect(title(page)).toHaveText("Prendido");
@@ -68,7 +68,7 @@ test("sin RCON el TPS queda sin datos, y la memoria y el procesador se ven igual
   await panel.stopAgent();
   await panel.startAgent(server);
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByRole("group", { name: "TPS" })).toContainText("Sin datos");
   await expect(page.getByRole("group", { name: "Memoria" })).toContainText(/^Memoria2 ?GB/);
   await expect(page.getByRole("group", { name: "Procesador" })).toContainText(/^Procesador\d+(,\d)? ?%/);
@@ -78,7 +78,7 @@ test("sin RCON el TPS queda sin datos, y la memoria y el procesador se ven igual
 test("el panel sigue lo que se le hace al server por fuera", async ({ page, panel, logIn }) => {
   const { start, change } = await watchRealServer(panel);
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(title(page)).toHaveText("Prendido");
 
   await change({ service: systemctlShow("apagado pedido", { endedAt: start }), game: null });
@@ -108,7 +108,7 @@ test("el panel sigue lo que se le hace al server por fuera", async ({ page, pane
 test("en solo lectura la consola no deja mandar comandos, y dice por qué", async ({ page, panel, logIn }) => {
   await watchRealServer(panel);
   await logIn();
-  await page.goto("/consola");
+  await page.goto("/servers/1/consola");
   const form = page.getByRole("form", { name: "Mandar un comando" });
   const field = form.getByRole("textbox", { name: "Comando" });
   await expect(field).toHaveAccessibleDescription("Solo lectura: desde acá podés mirar la consola, pero no mandar comandos.");

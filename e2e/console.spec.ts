@@ -21,7 +21,7 @@ function say(server: SimulatedServer, count: number, text = (i: number) => `mens
 
 test.beforeEach(async ({ page, logIn }) => {
   await logIn();
-  await page.goto("/consola");
+  await page.goto("/servers/1/consola");
   await expect(lines(page).first()).toBeVisible();
 });
 

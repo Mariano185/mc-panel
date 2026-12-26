@@ -27,7 +27,7 @@ const textOutside = (page: Page) =>
 test.beforeEach(async ({ logIn }) => logIn());
 
 test("prenderla vacía avisa que no va a poder entrar nadie, deja seguir y no echa a los que juegan", async ({ page, server }, testInfo) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await expect(section(page)).toContainText("Apagada: puede entrar cualquiera que no esté baneado.");
   await expect(section(page)).toContainText("Todavía no hay nadie en la lista.");
   await button(page, "Prender la lista blanca").click();
@@ -47,20 +47,20 @@ test("prenderla vacía avisa que no va a poder entrar nadie, deja seguir y no ec
   expect((await server.players()).filter(({ status }) => status === "online").map(({ name }) => name)).toEqual(["MateAmargo", "Lunita22", "ElZorro"]);
   await page.screenshot({ path: testInfo.outputPath("prendida.png") });
 
-  await page.goto("/consola");
+  await page.goto("/servers/1/consola");
   await expect.poll(() => consoleTexts(page)).toEqual(expect.arrayContaining(["whitelist on", "Whitelist is now turned on"]));
 });
 
 test("no se puede prender vacía sin haber visto el aviso", async ({ page, server }) => {
   await server.addToWhitelist("MateAmargo");
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await button(page, "Prender la lista blanca").click();
   await expect(dialog(page)).toContainText("Tiene 1 nombre: solo ese jugador va a poder entrar.");
   await expect(dialog(page)).not.toContainText(EMPTY_WARNING);
 
   // Si la vacían justo cuando se confirma, el pedido sale sin haber visto el aviso: el agente no la prende.
   // La pantalla se entera antes de la respuesta: si no, el aviso en vivo llegaría después y borraría el rechazo.
-  await page.route("/api/action", async (route) => {
+  await page.route("/api/servers/1/action", async (route) => {
     await server.removeFromWhitelist("MateAmargo");
     await expect(section(page)).toContainText("Todavía no hay nadie en la lista.");
     await route.continue();
@@ -69,7 +69,7 @@ test("no se puede prender vacía sin haber visto el aviso", async ({ page, serve
   await expect(section(page).getByRole("alert")).toHaveText("La lista blanca está vacía: si la prendés así, no entra nadie.");
   await expect(section(page)).toContainText("Apagada: puede entrar cualquiera que no esté baneado.");
   expect(await server.whitelist()).toEqual({ enabled: false, names: [] });
-  await page.unroute("/api/action");
+  await page.unroute("/api/servers/1/action");
 
   // Si la vacían con el diálogo abierto, el aviso aparece antes de confirmar.
   await server.addToWhitelist("Lunita22");
@@ -85,7 +85,7 @@ test("no se puede prender vacía sin haber visto el aviso", async ({ page, serve
 
 test("agregar no pregunta y sirve aunque nunca haya jugado; un nombre inválido o repetido no se manda", async ({ page }) => {
   const sentActions = await recordActions(page);
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await expect(newName(page)).toHaveAccessibleDescription("Aunque todavía no haya jugado. Letras sin tilde, números y _, hasta 16.");
 
   const invalid: [string, string][] = [
@@ -126,7 +126,7 @@ test("agregar no pregunta y sirve aunque nunca haya jugado; un nombre inválido 
 });
 
 test("si después de agregar a alguien lo sacan desde otro lado, los controles siguen andando", async ({ page, server }) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await newName(page).fill("Nuevo_22");
   await newName(page).press("Enter");
   await expect(names(page)).toHaveText(["Nuevo_22"]);
@@ -143,7 +143,7 @@ test("si después de agregar a alguien lo sacan desde otro lado, los controles s
 test("sacar a alguien pregunta y avisa si está jugando; apagarla no pregunta", async ({ page, server }, testInfo) => {
   for (const name of ["MateAmargo", "ElZorro"]) await server.addToWhitelist(name);
   await server.setWhitelistEnabled(true);
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await expect(section(page)).toContainText("Prendida: solo pueden entrar los que figuran en ella.");
   await expect(section(page)).toContainText("Lunita22 está jugando y no figura en la lista: no se lo echa, pero si sale no va a poder volver a entrar.");
   await expect(names(page)).toHaveText(["MateAmargo", "ElZorro"]);
@@ -188,20 +188,20 @@ test("sacar a alguien pregunta y avisa si está jugando; apagarla no pregunta", 
 
 test("con la lista blanca apagada, el resto del panel no la menciona", async ({ page }) => {
   const mentions = /lista blanca|whitelist/i;
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByRole("region", { name: "Estado del server" })).toBeVisible();
   expect(await textOutside(page)).not.toMatch(mentions);
-  await page.goto("/consola");
+  await page.goto("/servers/1/consola");
   await expect.poll(async () => (await consoleTexts(page)).length).toBeGreaterThan(0);
   expect(await textOutside(page)).not.toMatch(mentions);
-  for (const address of ["/jugadores", "/jugadores?jugador=ElZorro", "/jugadores?jugador=RompeTodo99&filtro=baneados"]) {
+  for (const address of ["/servers/1/jugadores", "/servers/1/jugadores?jugador=ElZorro", "/servers/1/jugadores?jugador=RompeTodo99&filtro=baneados"]) {
     await page.goto(address);
     await expect(section(page)).toContainText("Apagada");
     expect(await textOutside(page)).not.toMatch(mentions);
   }
   // Tampoco los diálogos para echar o banear.
   for (const action of ["Echar", "Banear"]) {
-    await page.goto("/jugadores?jugador=ElZorro");
+    await page.goto("/servers/1/jugadores?jugador=ElZorro");
     await page.getByRole("group", { name: "Echar o banear" }).getByRole("button", { name: action, exact: true }).click();
     await expect(dialog(page)).toContainText("Sale del server");
     expect(await textOutside(page)).not.toMatch(mentions);
@@ -212,13 +212,13 @@ test("con la lista prendida, echar a alguien que no figura dice que no va a pode
   await server.addToWhitelist("MateAmargo");
   await server.setWhitelistEnabled(true);
   const kick = () => page.getByRole("group", { name: "Echar o banear" }).getByRole("button", { name: "Echar", exact: true });
-  await page.goto("/jugadores?jugador=ElZorro");
+  await page.goto("/servers/1/jugadores?jugador=ElZorro");
   await kick().click();
   await expect(dialog(page)).toContainText("Sale del server y no va a poder volver a entrar: no está en la lista blanca.");
   await expect(dialog(page)).not.toContainText("puede volver a entrar cuando quiera");
   await page.keyboard.press("Escape");
   // El que figura puede volver.
-  await page.goto("/jugadores?jugador=MateAmargo");
+  await page.goto("/servers/1/jugadores?jugador=MateAmargo");
   await kick().click();
   await expect(dialog(page)).toContainText("Sale del server, pero puede volver a entrar cuando quiera.");
 });
@@ -229,7 +229,7 @@ test("con el server apagado no se puede cambiar y dice por qué; en solo lectura
   await kickEveryone(server);
   await server.stop();
   wait(server, 3);
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await expect(section(page)).toContainText("El server está apagado. Prendelo desde el Inicio para cambiar la lista blanca.");
   // El campo se habilita cuando la pantalla responde: antes, un clic no probaría nada.
   await expect(newName(page)).toBeEnabled();
@@ -247,7 +247,7 @@ test("con el server apagado no se puede cambiar y dice por qué; en solo lectura
   await readOnly.addToWhitelist("Lunita22");
   await panel.stopAgent();
   await panel.startAgent(readOnly);
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await expect(page.getByText("Solo lectura: desde acá podés mirar el server, pero no cambiar nada.")).toBeVisible();
   await expect(names(page)).toHaveText(["Lunita22"]);
   await expect(section(page)).toContainText("Apagada: puede entrar cualquiera que no esté baneado.");

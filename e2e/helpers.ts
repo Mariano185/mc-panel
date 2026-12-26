@@ -14,7 +14,7 @@ export async function recordActions(page: Page) {
     const sent: unknown[] = [];
     Object.assign(window, { sentActions: sent });
     window.fetch = (input, init) => {
-      if (String(input).includes("/api/action")) sent.push(JSON.parse(String(init?.body)));
+      if (String(input).includes("/api/servers/1/action")) sent.push(JSON.parse(String(init?.body)));
       return original(input, init);
     };
   });

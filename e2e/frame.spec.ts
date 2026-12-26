@@ -18,7 +18,7 @@ const focused = (page: Page) =>
   });
 
 test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page).toHaveTitle("Entrar al panel");
   expect(await focused(page)).toEqual({ name: "name", visible: true });
   await page.keyboard.type("MateAmargo");
@@ -43,7 +43,7 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
 test("el menú solo tiene pantallas que existen y marca la actual", async ({ page, logIn }) => {
   await logIn();
   const links = page.getByRole("navigation", { name: "Secciones" }).getByRole("link");
-  for (const [path, current] of [["/", "Inicio"], ["/consola", "Consola"], ["/jugadores?jugador=ElZorro", "Jugadores"], ["/graficos?periodo=7d", "Gráficos"]] as const) {
+  for (const [path, current] of [["/servers/1", "Inicio"], ["/servers/1/consola", "Consola"], ["/servers/1/jugadores?jugador=ElZorro", "Jugadores"], ["/servers/1/graficos?periodo=7d", "Gráficos"]] as const) {
     await page.goto(path);
     await expect(links).toHaveText(["Inicio", "Consola", "Jugadores", "Gráficos"]);
     await expect(page.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
@@ -53,7 +53,7 @@ test("el menú solo tiene pantallas que existen y marca la actual", async ({ pag
 
 test("avisa que es el modo demo", async ({ page, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByText("Modo demo: los datos son inventados.")).toBeVisible();
 });
 
@@ -71,7 +71,7 @@ test("las tipografías salen del panel y no se pide nada afuera", async ({ page,
   page.on("request", (request) => void origins.add(new URL(request.url()).origin));
   await page.goto("/login");
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   const loaded = await page.evaluate(async () => {
     await document.fonts.ready;
     return [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family.replaceAll('"', ""));
@@ -87,7 +87,7 @@ for (const width of [360, 768, 1360]) {
     await page.goto("/login");
     expect(await overflow()).toBe(0);
     await logIn();
-    await page.goto("/");
+    await page.goto("/servers/1");
     expect(await overflow()).toBe(0);
 
     const menu = (await page.getByRole("navigation").boundingBox())!;
@@ -95,15 +95,15 @@ for (const width of [360, 768, 1360]) {
     if (width === 360) expect(main.y).toBeGreaterThanOrEqual(menu.y + menu.height);
     else expect(main.x).toBeGreaterThanOrEqual(menu.x + menu.width);
 
-    await page.goto("/consola");
+    await page.goto("/servers/1/consola");
     await expect(page.getByRole("region", { name: "Líneas del registro" }).getByRole("listitem").first()).toBeVisible();
     expect(await overflow()).toBe(0);
 
-    await page.goto("/jugadores?jugador=MateAmargo");
+    await page.goto("/servers/1/jugadores?jugador=MateAmargo");
     await expect(page.getByRole("complementary", { name: "Detalle del jugador" }).getByRole("heading")).toBeVisible();
     expect(await overflow()).toBe(0);
 
-    await page.goto("/graficos");
+    await page.goto("/servers/1/graficos");
     const toggle = page.getByRole("button", { name: "Ver como tabla" });
     await expect(toggle).toBeEnabled();
     expect(await overflow()).toBe(0);

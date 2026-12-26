@@ -35,7 +35,7 @@ async function eventually(check: () => boolean, what: string, timeoutMs = 1000) 
 async function openTab(t: TestContext, { url, cookie: logIn }: { url: string; cookie: () => string }, cookie = logIn()) {
   const connection = new AbortController();
   t.after(() => connection.abort());
-  const response = await fetch(`${url}/api/events`, { headers: { cookie }, signal: connection.signal });
+  const response = await fetch(`${url}/api/servers/1/events`, { headers: { cookie }, signal: connection.signal });
   const tab = {
     status: response.status,
     contentType: response.headers.get("content-type"),
@@ -187,7 +187,7 @@ test("al cerrar las pestañas se liberan las conexiones con el agente", async (t
   assert.equal(server.listeners, 5);
   for (const tab of tabs.slice(1)) tab.close();
   await eventually(() => server.listeners === 1, "cuatro conexiones cerradas");
-  await fetch(`${panel.url}/api/events`, { method: "HEAD", headers: { cookie: panel.cookie() } });
+  await fetch(`${panel.url}/api/servers/1/events`, { method: "HEAD", headers: { cookie: panel.cookie() } });
   assert.equal(server.listeners, 1);
   tabs[0]!.close();
   await eventually(() => server.listeners === 0, "todas cerradas");
@@ -198,7 +198,7 @@ test("tampoco quedan conexiones si el navegador se va antes de la respuesta", as
   const { hostname, port } = new URL(panel.url);
   const leaveAtOnce = () => new Promise<void>((resolve) => {
     const socket = connect(Number(port), hostname, () => {
-      const request = `GET /api/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${panel.cookie()}\r\n\r\n`;
+      const request = `GET /api/servers/1/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${panel.cookie()}\r\n\r\n`;
       socket.write(request, () => socket.destroy());
     });
     socket.on("close", () => resolve());

@@ -188,7 +188,6 @@ export function timeTicks({ range, from, to }: Pick<UsageHistory, "range" | "fro
   }
 }
 
-const PATH = "/graficos";
 const DEFAULT_RANGE: HistoryRange = "24h";
 /** Los períodos, en el orden en que se eligen. */
 export const RANGE_NAMES: Record<HistoryRange, string> = { "24h": "24 horas", "7d": "7 días", "30d": "30 días" };
@@ -199,4 +198,5 @@ export function readRange(search: string): HistoryRange {
   return HISTORY_RANGES.find((range) => range === wanted) ?? DEFAULT_RANGE;
 }
 
-export const historyAddress = (range: HistoryRange) => (range === DEFAULT_RANGE ? PATH : `${PATH}?periodo=${range}`);
+/** Lo que va después de la dirección de la pantalla de gráficos. */
+export const historySearch = (range: HistoryRange) => (range === DEFAULT_RANGE ? "" : `?periodo=${range}`);

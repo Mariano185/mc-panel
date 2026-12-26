@@ -15,7 +15,7 @@ export interface Snapshot {
   whitelist: Whitelist | null;
 }
 
-/** Lo que llega al navegador por `/api/events`. */
+/** Lo que llega al navegador por `/api/servers/…/events`. */
 export type LiveEvent =
   | { type: "snapshot"; snapshot: Snapshot }
   | { type: "agent_down" }

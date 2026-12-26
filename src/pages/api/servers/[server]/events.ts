@@ -1,9 +1,9 @@
 import type { APIRoute } from "astro";
-import { onAccessChange } from "../../lib/access.ts";
-import { accountsDb } from "../../lib/accounts-db.ts";
-import { followAgent } from "../../lib/follow-agent.ts";
-import type { LiveEvent } from "../../lib/live.ts";
-import { isOpen } from "../../lib/session.ts";
+import { onAccessChange } from "../../../../lib/access.ts";
+import { accountsDb } from "../../../../lib/accounts-db.ts";
+import { followAgent } from "../../../../lib/follow-agent.ts";
+import type { LiveEvent } from "../../../../lib/live.ts";
+import { isOpen } from "../../../../lib/session.ts";
 
 const HEARTBEAT_MS = 20_000;
 /** Lo que el navegador espera antes de volver a conectarse. */

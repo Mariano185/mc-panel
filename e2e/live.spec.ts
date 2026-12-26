@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures.ts";
 
 test("los cambios del server se ven sin recargar", async ({ page, server, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("Prendido");
   await stopServer(server);
@@ -16,7 +16,7 @@ test("los cambios del server se ven sin recargar", async ({ page, server, logIn 
 
 test("una caída y los problemas se leen con su motivo", async ({ page, server, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByText("Se cayó")).toBeHidden();
   server.crash();
   await expect(page.getByText("Se cayó y está volviendo a prender.")).toBeVisible();
@@ -38,7 +38,7 @@ test("una caída y los problemas se leen con su motivo", async ({ page, server, 
 
 test("si se corta el agente avisa, y se recupera solo", async ({ page, panel, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   const notice = page.getByText("El agente no responde");
   await expect(page.getByText("Modo demo")).toBeVisible();
   await expect(notice).toBeHidden();
@@ -54,7 +54,7 @@ test("si se corta el agente avisa, y se recupera solo", async ({ page, panel, lo
 test("si el agente no estaba al abrir la página, aparece cuando vuelve", async ({ page, panel, logIn }) => {
   await panel.stopAgent();
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByText("El agente no responde")).toBeVisible();
   await panel.startAgent();
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
@@ -63,7 +63,7 @@ test("si el agente no estaba al abrir la página, aparece cuando vuelve", async 
 
 test("cuando vence la sesión, la pantalla vuelve al login", async ({ page, logIn }) => {
   await logIn(Date.now() - SESSION_SECONDS * 1000 + 2000);
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
   await expect(page).toHaveURL("/login", { timeout: 10_000 });
 });

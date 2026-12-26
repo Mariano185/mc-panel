@@ -4,6 +4,7 @@ import { transaction } from "./accounts-db.ts";
 import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
+import { registerFirstServer } from "./servers.ts";
 
 export interface Account {
   id: number;
@@ -50,7 +51,8 @@ export async function createAccount(db: DatabaseSync, secret: string, { name, pa
     const link = findLink(db, secret, "account");
     if (typeof link === "string") return { link };
     if (db.prepare("SELECT 1 FROM accounts WHERE name = ?").get(name)) return { error: "Ese nombre ya está usado. Elegí otro." };
-    db.prepare("INSERT INTO accounts (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)").run(name, passwordHash, link.forAdmin ? 1 : 0, Date.now());
+    const { lastInsertRowid } = db.prepare("INSERT INTO accounts (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)").run(name, passwordHash, link.forAdmin ? 1 : 0, Date.now());
+    if (link.forAdmin) registerFirstServer(db, Number(lastInsertRowid));
     spendLink(db, link);
     return null;
   });

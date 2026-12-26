@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { applyEvent, type Live, type LiveEvent } from "@/lib/live";
+import { serverApi } from "@/lib/server-api";
 
 /** Sin noticias por más de dos latidos, la conexión está muerta aunque el navegador no lo sepa. */
 const SILENCE_MS = 45_000;
@@ -30,7 +31,7 @@ function update(next: Live) {
 
 function connect() {
   disconnect();
-  source = new EventSource("/api/events");
+  source = new EventSource(`${serverApi()}/events`);
   source.onopen = watchSilence;
   source.onmessage = ({ data }) => {
     watchSilence();
@@ -61,7 +62,7 @@ function watchSilence() {
 async function recover() {
   clearTimeout(silence);
   // EventSource no dice por qué lo rechazaron: hay que preguntar aparte.
-  const response = await fetch("/api/events", { method: "HEAD", signal: AbortSignal.timeout(RECOVER_TIMEOUT_MS) }).catch(() => null);
+  const response = await fetch(`${serverApi()}/events`, { method: "HEAD", signal: AbortSignal.timeout(RECOVER_TIMEOUT_MS) }).catch(() => null);
   if (response?.status === 401) return location.assign("/login");
   if (listeners.size > 0) retry = setTimeout(connect, RETRY_MS);
 }

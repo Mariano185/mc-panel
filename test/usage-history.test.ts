@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { type HistoryRange, type Measure, MEASURES, type MetricsSample } from "../agent/minecraft-server.ts";
 import { summarizeUsage } from "../agent/usage-history.ts";
 import {
-  chartDrawing, hasHoles, historyAddress, historyMoments, MEASURE_INFO, momentAt, pointedPlace, readRange, startNotice, timeTicks,
+  chartDrawing, hasHoles, historySearch, historyMoments, MEASURE_INFO, momentAt, pointedPlace, readRange, startNotice, timeTicks,
 } from "../src/lib/usage-history.ts";
 
 // Un lugar donde en invierno son 5 horas menos que UTC y en verano 4.
@@ -246,5 +246,5 @@ test("si el historial empieza adentro del período, dice desde cuándo hay", () 
 
 test("el período va en la dirección de la página, y lo que no se entiende queda como de entrada", () => {
   assert.deepEqual(["", "?periodo=7d", "?periodo=30d&otra=1", "?periodo=24h", "?periodo=1h", "?periodo=toString"].map(readRange), ["24h", "7d", "30d", "24h", "24h", "24h"]);
-  assert.deepEqual([historyAddress("24h"), historyAddress("7d"), historyAddress("30d")], ["/graficos", "/graficos?periodo=7d", "/graficos?periodo=30d"]);
+  assert.deepEqual([historySearch("24h"), historySearch("7d"), historySearch("30d")], ["", "?periodo=7d", "?periodo=30d"]);
 });

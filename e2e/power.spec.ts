@@ -10,7 +10,7 @@ const landscape = (page: Page) => page.getByRole("region", { name: "Estado del s
 
 test.beforeEach(async ({ page, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   // Hasta que la pantalla responde, los botones no hacen nada: después, el teclado ya sirve.
   await expect(button(page, "Apagar")).toBeEnabled();
 });
@@ -120,7 +120,7 @@ test("la cantidad de jugadores se actualiza con la confirmación abierta", async
 async function holdActions(page: Page) {
   const sent: string[] = [];
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/servers/1/action", async (route) => {
     sent.push(route.request().postDataJSON().action);
     await held;
     await route.continue();
@@ -160,7 +160,7 @@ test("al confirmar, el foco vuelve al botón mientras espera la respuesta", asyn
 });
 
 test("si el agente rechaza la acción, se ve el motivo", async ({ page, server, panel }) => {
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/servers/1/action", async (route) => {
     // Justo antes, otra pestaña pidió lo mismo.
     await server.stop().catch(() => {});
     await expect(landscape(page)).toContainText("Se apaga en");
@@ -175,7 +175,7 @@ test("si el agente rechaza la acción, se ve el motivo", async ({ page, server, 
   // Cuando el server cambia, el motivo ya no vale.
   await expect(controls(page).getByRole("alert")).toBeEmpty();
   await expect(button(page, "Prender")).toBeVisible();
-  await page.unroute("**/api/action");
+  await page.unroute("**/api/servers/1/action");
   await panel.stopAgent();
   await button(page, "Prender").click();
   await expect(controls(page).getByRole("alert")).toHaveText("El agente no responde. Fijate que esté corriendo.");

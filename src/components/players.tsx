@@ -6,7 +6,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useLive } from "@/hooks/use-live";
 import type { Snapshot } from "@/lib/live";
 import {
-  emptyMessage, formatCount, formatPlayed, PLAYER_FILTERS, PLAYER_ORDERS, type PlayerFilter, type PlayerOrder, playersAddress, type PlayersAddress,
+  emptyMessage, formatCount, formatPlayed, PLAYER_FILTERS, PLAYER_ORDERS, type PlayerFilter, type PlayerOrder, playersSearch, type PlayersAddress,
   type PlayersView, readAddress, sinceText, STATUS_NAMES, unnamedWarning, visiblePlayers,
 } from "@/lib/players";
 import { cn } from "@/lib/utils";
@@ -43,11 +43,11 @@ function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { 
   const [search, setSearch] = useState("");
   const view: PlayersView = { ...address, search };
   // El orden y el filtro reemplazan la dirección: volver atrás es volver al jugador de antes.
-  const change = (changes: Partial<PlayersAddress>) => goTo(playersAddress({ ...address, ...changes }), { push: false });
+  const change = (changes: Partial<PlayersAddress>) => goTo(playersSearch({ ...address, ...changes }), { push: false });
   const pick = (event: MouseEvent<HTMLAnchorElement>, name: string) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (name !== address.player) goTo(playersAddress({ ...address, player: name }), { push: true });
+    if (name !== address.player) goTo(playersSearch({ ...address, player: name }), { push: true });
   };
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] lg:grid-rows-[auto_1fr]">
@@ -145,7 +145,7 @@ function PlayersTable({ players, view, now, onPick }: TableProps) {
               <tr key={name} className={cn("border-b", current && "bg-muted/60")}>
                 <th scope="row" className={cn(cell, "text-left font-normal")}>
                   <a
-                    href={playersAddress({ order: view.order, filter: view.filter, player: name })}
+                    href={playersSearch({ order: view.order, filter: view.filter, player: name })}
                     aria-current={current ? "true" : undefined}
                     onClick={(event) => onPick(event, name)}
                     className="text-link-light flex min-h-11 items-center gap-3 font-semibold hover:underline"

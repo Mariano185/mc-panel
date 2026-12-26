@@ -89,7 +89,6 @@ export function unnamedWarning(count: number): string | null {
     : `Hay ${count} conectados que no se sabe quiénes son: en la lista pueden figurar como desconectados.`;
 }
 
-const PATH = "/jugadores";
 const DEFAULT_ADDRESS: PlayersAddress = { player: null, order: "status", filter: "all" };
 /** Cómo se escriben en la dirección: es lo que se ve arriba en el navegador. */
 const ORDER_WORDS: Record<PlayerOrder, string> = { status: "estado", name: "nombre", played: "tiempo", deaths: "muertes" };
@@ -108,15 +107,15 @@ export function readAddress(search: string): PlayersAddress {
   };
 }
 
-/** La dirección de la pantalla de jugadores. Lo que no se dice queda como de entrada. */
-export function playersAddress(address: Partial<PlayersAddress>): string {
+/** Lo que va después de la dirección de la pantalla de jugadores. Lo que no se dice queda como de entrada. */
+export function playersSearch(address: Partial<PlayersAddress>): string {
   const { player, order, filter } = { ...DEFAULT_ADDRESS, ...address };
   const params = new URLSearchParams();
   if (player) params.set("jugador", player);
   if (order !== DEFAULT_ADDRESS.order) params.set("orden", ORDER_WORDS[order]);
   if (filter !== DEFAULT_ADDRESS.filter) params.set("filtro", FILTER_WORDS[filter]);
   const query = params.toString();
-  return query ? `${PATH}?${query}` : PATH;
+  return query && `?${query}`;
 }
 
 const count = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });

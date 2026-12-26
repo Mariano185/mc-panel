@@ -75,14 +75,14 @@ const drawn = (chart: Locator) => chart.locator("[data-line], [data-loose]");
 const topmost = (page: Page, x: number, y: number) =>
   page.evaluate(([x, y]) => document.elementsFromPoint(x!, y!).map((element) => ["line", "loose", "gap"].find((mark) => element.matches(`[data-${mark}]`))).find(Boolean), [x, y]);
 
-async function open(page: Page, address = "/graficos") {
+async function open(page: Page, address = "/servers/1/graficos") {
   await page.goto(address);
   await expect(period(page, "24 horas")).toBeEnabled();
 }
 
 test("debajo de cada título están el promedio y el peor momento del período, con la hora local", async ({ page, server }, testInfo) => {
   for (const [range, name] of [["24h", "24 horas"], ["7d", "7 días"], ["30d", "30 días"]] as const) {
-    await open(page, `/graficos?periodo=${range}`);
+    await open(page, `/servers/1/graficos?periodo=${range}`);
     await expect(period(page, name)).toHaveAttribute("aria-pressed", "true");
     const { summary, to } = await server.metricsHistory(range);
     for (const [i, measure] of MEASURES.entries()) {
@@ -96,14 +96,14 @@ test("debajo de cada título están el promedio y el peor momento del período, 
 });
 
 test("el período queda en la dirección y no hace falta recargar", async ({ page, server }) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await open(page);
   await page.evaluate(() => Object.assign(window, { sinRecargar: true }));
   await expect(period(page, "24 horas")).toHaveAttribute("aria-pressed", "true");
   const worst = async (range: HistoryRange) => show("tps", (await server.metricsHistory(range)).summary.tps!.worst.value);
   for (const [range, name] of [["7d", "7 días"], ["30d", "30 días"]] as const) {
     await period(page, name).click();
-    await expect(page).toHaveURL(`/graficos?periodo=${range}`);
+    await expect(page).toHaveURL(`/servers/1/graficos?periodo=${range}`);
     await expect(period(page, name)).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText(`Cada punto resume hasta ${range === "7d" ? "1 h" : "4 h"}`)).toBeVisible();
     await expect(cards(page)[0]!).toContainText(`Peor momento: ${await worst(range)}`);
@@ -113,10 +113,10 @@ test("el período queda en la dirección y no hace falta recargar", async ({ pag
   await expect(period(page, "30 días")).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page)[0]!).toContainText(`Peor momento: ${await worst("30d")}`);
   await period(page, "24 horas").click();
-  await expect(page).toHaveURL("/graficos");
+  await expect(page).toHaveURL("/servers/1/graficos");
   // Como el orden y el filtro de Jugadores, cambiar el período no deja pasos para volver atrás.
   await page.goBack();
-  await expect(page).toHaveURL("/jugadores");
+  await expect(page).toHaveURL("/servers/1/jugadores");
 });
 
 test("si se elige otro período antes de que llegue el anterior, queda el último", async ({ page }) => {
@@ -124,7 +124,7 @@ test("si se elige otro período antes de que llegue el anterior, queda el últim
   const held = new Promise<void>((resolve) => (release = resolve));
   let answered = () => {};
   const late = new Promise<void>((resolve) => (answered = resolve));
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/servers/1/action", async (route) => {
     const isWeek = route.request().postData()?.includes('"7d"');
     if (isWeek) await held;
     await route.continue();
@@ -145,7 +145,7 @@ test("si se elige otro período antes de que llegue el anterior, queda el últim
 });
 
 test("con el mouse se señala el mismo momento en los cuatro gráficos", async ({ page, server }) => {
-  await open(page, "/graficos?periodo=7d");
+  await open(page, "/servers/1/graficos?periodo=7d");
   const history = await server.metricsHistory("7d");
   const moments = historyMoments(history);
   for (const [chart, index] of [[0, 20], [1, 90], [3, moments.length - 3]] as const) {
@@ -194,7 +194,7 @@ test("con un clic, el momento queda fijo aunque el mouse siga, y otro clic lo ca
 });
 
 test("se recorre con el teclado, y un hueco es un paso más", async ({ page, server }) => {
-  await open(page, "/graficos?periodo=7d");
+  await open(page, "/servers/1/graficos?periodo=7d");
   const moments = historyMoments(await server.metricsHistory("7d"));
   const gap = moments.findLastIndex(({ point }) => !point);
   await page.getByRole("button", { name: "Ver como tabla" }).focus();
@@ -231,7 +231,7 @@ test("se recorre con el teclado, y un hueco es un paso más", async ({ page, ser
 
 test("el rato apagado se ve como un hueco en los tres períodos, y ahí no hay valores", async ({ page, server }) => {
   for (const [range, gaps] of [["24h", 1], ["7d", 1], ["30d", 2]] as const) {
-    await open(page, `/graficos?periodo=${range}`);
+    await open(page, `/servers/1/graficos?periodo=${range}`);
     const history = await server.metricsHistory(range);
     const gap = historyMoments(history).findLast(({ point }) => !point)!;
     for (const slider of await sliders(page).all()) {
@@ -250,7 +250,7 @@ test("el rato apagado se ve como un hueco en los tres períodos, y ahí no hay v
 });
 
 test("los mismos datos están en una tabla, con lo más nuevo arriba", async ({ page, server }) => {
-  await open(page, "/graficos?periodo=30d");
+  await open(page, "/servers/1/graficos?periodo=30d");
   await page.getByRole("button", { name: "Ver como tabla" }).click();
   await expect(sliders(page)).toHaveCount(0);
   const history = await server.metricsHistory("30d");
@@ -382,7 +382,7 @@ test("con el historial de un server de verdad que recién empieza, dice desde cu
     { from: 5 * HOUR, to: 4 * HOUR, tps: null },
     { from: 4 * HOUR, to: 0 },
   ]);
-  await open(page, "/graficos?periodo=7d");
+  await open(page, "/servers/1/graficos?periodo=7d");
   await expect(page.getByText(`Hay historial desde el 30/1 a las ${clock(NOW - 30 * HOUR)}.`)).toBeVisible();
   const [tps, memory, , players] = cards(page);
   await expect(tps!).toContainText(`Peor momento: 11,3 (${clock(NOW - 5 * HOUR - MINUTE)})`);
@@ -398,7 +398,7 @@ test("con el historial de un server de verdad que recién empieza, dice desde cu
 
   // El minuto suelto se ve en cualquier período, y se puede señalar.
   for (const [range, length] of [["30d", 30 * DAY], ["7d", 7 * DAY], ["24h", DAY]] as const) {
-    await open(page, `/graficos?periodo=${range}`);
+    await open(page, `/servers/1/graficos?periodo=${range}`);
     const single = players!.locator("[data-loose]").last();
     const { strokeWidth, strokeLinecap } = await single.evaluate((dot) => {
       const { strokeWidth, strokeLinecap } = getComputedStyle(dot);
@@ -434,7 +434,7 @@ test("con demasiados huecos, cada gráfico marca solo los suyos y ninguna línea
   ]);
   const falling = Array.from({ length: 240 }, (_, i) => 24 * HOUR - 3 * i * MINUTE).map((from) => ({ from, to: from - 2 * MINUTE }));
   const { server, clean } = await watchRealServer(panel, [{ from: 60 * HOUR, to: 48 * HOUR }, ...noTps, { from: 36 * HOUR, to: 24 * HOUR }, ...falling, { from: 12 * HOUR, to: 0 }]);
-  await open(page, "/graficos?periodo=7d");
+  await open(page, "/servers/1/graficos?periodo=7d");
   const history = await server.metricsHistory("7d");
   const moments = historyMoments(history);
   const joined = (measure: Measure) => moments.filter(({ point }) => point && hasHoles(point, measure));
