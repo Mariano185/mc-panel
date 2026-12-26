@@ -1,5 +1,6 @@
 import type { Page } from "../../agent/pages.ts";
 import { isSeenName } from "../../agent/params.ts";
+import { formatDayName } from "./format.ts";
 
 /** Lo que se eligió ver. */
 export interface LogFilters<K extends string = string> {
@@ -32,6 +33,9 @@ export interface Log<Item, K extends string> {
   empty: string;
   end: string;
 }
+
+/** Los renglones de cada día, según la zona horaria de quien mira. */
+export const groupByDay = (entries: LogEntry[], now: number) => [...Map.groupBy(entries, ({ at }) => formatDayName(at, now))];
 
 type Kinds<K extends string> = Pick<Log<never, K>, "kinds">;
 

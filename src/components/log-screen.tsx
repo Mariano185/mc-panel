@@ -7,8 +7,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useLog } from "@/hooks/use-log";
 import { useLogPlayers } from "@/hooks/use-log-players";
 import { useStillList } from "@/hooks/use-still-list";
-import { formatDayName, formatExactTime } from "@/lib/format";
-import { filtersSearch, type Log, type LogEntry, type LogFilters, readFilters } from "@/lib/logs";
+import { filtersSearch, groupByDay, type Log, type LogEntry, type LogFilters, readFilters } from "@/lib/logs";
 import { cn } from "@/lib/utils";
 import { LogRow } from "./log-row";
 
@@ -92,7 +91,7 @@ function Days<Item extends { id: number }, K extends string>(props: Parameters<t
   const now = useAgentNow(status);
   // El panel no sabe en qué zona horaria está quien mira: los días se arman recién en el navegador.
   const hydrated = useHydrated();
-  const days = Map.groupBy(hydrated && read ? log.describe(read.items) : [], ({ at }) => formatDayName(at, now));
+  const days = groupByDay(hydrated && read ? log.describe(read.items) : [], now);
   return (
     <>
       <p role="status" className={cn("bg-muted rounded-md px-3 py-2", !error && "sr-only")}>{error}</p>
@@ -100,9 +99,9 @@ function Days<Item extends { id: number }, K extends string>(props: Parameters<t
       {read && hydrated && (
         <div aria-busy={loading} className={cn("flex flex-col gap-6", loading && "opacity-60")}>
           <StillList key={read.filters}>
-            {[...days].map(([day, entries]) => <Day key={day} name={day} entries={entries} />)}
+            {days.map(([day, entries]) => <Day key={day} name={day} entries={entries} />)}
           </StillList>
-          {days.size === 0 && <p>{filtersSearch(log, filters) ? "No hay nada con esos filtros." : log.empty}</p>}
+          {days.length === 0 && <p>{filtersSearch(log, filters) ? "No hay nada con esos filtros." : log.empty}</p>}
           {read.more ? (
             <button type="button" aria-disabled={loadingOlder} onClick={loadOlder} className="border-input hover:bg-muted min-h-11 self-start rounded-md border px-4 font-medium">
               {loadingOlder ? "Buscando…" : "Ver más atrás"}
@@ -125,7 +124,7 @@ function Day({ name, entries }: { name: string; entries: LogEntry[] }) {
     <section>
       <h2 className="mb-1 text-xl font-semibold">{name}</h2>
       <ol>
-        {entries.map((entry) => <LogRow key={entry.id} entry={entry} format={formatExactTime} />)}
+        {entries.map((entry) => <LogRow key={entry.id} entry={entry} />)}
       </ol>
     </section>
   );
