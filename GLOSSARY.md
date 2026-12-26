@@ -41,7 +41,7 @@ Lo que el admin le da a alguien para que se cree una cuenta. Sirve una sola vez 
 _Evitar_: token, código
 
 **Admin**:
-La cuenta a cargo de la instalación. Crea las invitaciones y puede ver, apagar o borrar cualquier server, pero no usa su consola si no es miembro.
+La cuenta a cargo de la instalación. Crea las invitaciones y puede ver, apagar o borrar cualquier server. La consola de uno la ve solo si es su dueño o si el dueño se la marcó.
 _Evitar_: superusuario, root
 
 **Dueño**:
@@ -53,7 +53,7 @@ Una cuenta que el dueño sumó a un server, con los permisos que le dio.
 _Evitar_: invitado, colaborador
 
 **Permiso**:
-Lo que un miembro puede hacer en un server: prenderlo, apagarlo y reiniciarlo; echar, banear y manejar la lista blanca; o usar la consola. La consola equivale a ser operador en el juego. Mirar el estado, la actividad y el historial de uso no necesita ningún permiso.
+Lo que el dueño le marca a un miembro. De lo que ve: Jugadores, Gráficos y Consola. De lo que hace: prender, apagar y reiniciar el server; echar, banear y manejar la lista blanca; o mandar comandos, que equivale a ser operador en el juego. El Inicio, la bitácora y el historial de tramposos no necesitan ninguno.
 _Evitar_: rol, privilegio
 
 **Papelera**:
@@ -94,17 +94,21 @@ _Evitar_: error, roto
 El server se cortó sin que nadie lo pidiera, aunque después vuelva solo.
 _Evitar_: apagado
 
-**Actividad**:
-Lo que pasó hace poco: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal. No incluye el chat.
-_Evitar_: eventos, historial
-
 **Bitácora**:
-Lo que se hizo con trampas en un server: quién se puso en creativo o espectador, qué hizo y qué sacó mientras tanto, a quién le dieron o le quitaron op, los comandos que dan cosas o mueven gente y todo lo que se mandó desde la consola del panel, con la cuenta que lo mandó. La ven todos los que tienen acceso al server y no se borra.
-_Evitar_: registro, log, historial
+Lo normal que pasa en un server: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal. Guarda 30 días y no incluye el chat. En el código es `activity`.
+_Evitar_: actividad, eventos, historial
+
+**Trampa**:
+Algo que un jugador hizo con ayuda que los demás no tienen: ponerse en creativo o espectador, lo que sacó o construyó ahí, recibir o perder op, y los comandos que dan cosas, dan efectos o dejan volar. Ir de un lugar a otro con `/tp` no es trampa.
+_Evitar_: infracción, abuso
+
+**Historial de tramposos**:
+Todas las trampas de un server, con quién las hizo y cuándo. Lo ven todos los que tienen acceso al server, nadie queda exceptuado y no se borra nunca.
+_Evitar_: bitácora, registro, denuncias
 
 **Historial de uso**:
 Cómo anduvo el server a lo largo del tiempo: TPS, memoria, procesador y jugadores.
-_Evitar_: actividad, estadísticas
+_Evitar_: bitácora, estadísticas
 
 **Hueco**:
 Un rato del historial de uso sin datos, porque el server estaba apagado o no se lo pudo medir. No cuenta para el promedio.
