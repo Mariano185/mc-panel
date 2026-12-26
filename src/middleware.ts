@@ -4,6 +4,7 @@ import { findServer } from "./lib/servers.ts";
 import { canOpen } from "./lib/permissions.ts";
 import { publicOrigin } from "./lib/public-url.ts";
 import { findSession, markSeen, SESSION_COOKIE } from "./lib/session.ts";
+import { visitorAddress } from "./lib/visitor.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
 const PUBLIC = ["/login", "/login/codigo", "/invitacion/[secret]", "/clave/[secret]"];
@@ -17,6 +18,7 @@ const WITHOUT_CODE = [...PUBLIC, "/cuenta", "/logout"];
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, locals, params, routePattern, url } = context;
+  locals.address = visitorAddress(context.clientAddress, request.headers.get("x-forwarded-for"));
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOrigin(request)) {
     const ours = publicOrigin();
     return new Response(ours ? `Abrí el panel desde ${ours}.` : "El pedido viene de otro sitio.", { status: 403 });

@@ -18,7 +18,7 @@ if (!account) return Astro.redirect("/login", 303);
 let error: string | null = null;
 if (Astro.request.method === "POST") {
   const { code = "" } = await readForm(Astro.request);
-  const blockedMs = loginAttempts.count(Astro.clientAddress, account.name, Date.now());
+  const blockedMs = loginAttempts.count(Astro.locals.address, account.name, Date.now());
   if (blockedMs > 0) error = refuse(Astro.response, blockedMs);
   else if (useCode(db, account.id, code)) {
     loginAttempts.succeed(account.name);

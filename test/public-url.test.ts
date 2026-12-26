@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { networkInterfaces } from "node:os";
 import { test, type TestContext } from "node:test";
 import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
-import { submit } from "./browser.ts";
+import { MAX_FAILURES } from "../src/lib/login-attempts.ts";
+import { type RequestOptions, submit } from "./browser.ts";
 import { runPanel, startPanel } from "./panel.ts";
 import { startProxy } from "./proxy.ts";
 
@@ -44,6 +46,34 @@ test("con una dirección de afuera, las cookies viajan solo por HTTPS", async (t
   // Con el código activado hay otra, entre la contraseña y el código.
   const owner = await submit(`${proxy}/login`, { name: DEMO_OWNER, password: DEMO_PASSWORD }, { headers: { origin: PUBLIC } });
   assert.match(owner.headers["set-cookie"]![0]!, /Path=\/login; .*Secure|Secure.*Path=\/login/i);
+});
+
+/** Falla un intento de entrar, y devuelve qué contestó. Cada uno usa otro nombre, para que no lo frene el límite de la cuenta. */
+let attempts = 0;
+const fail = async (url: string, options: RequestOptions = {}) =>
+  (await submit(`${url}/login`, { name: `Nadie_${++attempts}`, password: "mal" }, { ...options, headers: { origin: PUBLIC, ...options.headers } })).status;
+
+test("cada visitante que llega por el proxy tiene su límite de intentos, y no puede inventarse otra dirección", async (t) => {
+  const { proxy } = await panelBehindProxy(t);
+  for (let i = 0; i < MAX_FAILURES; i++) assert.equal(await fail(proxy, { from: "127.0.0.2", headers: { "x-forwarded-for": `203.0.113.${i}` } }), 401);
+  for (const forged of ["203.0.113.99", "127.0.0.3", "", "203.0.113.98, 203.0.113.97"]) {
+    assert.equal(await fail(proxy, { from: "127.0.0.2", headers: { "x-forwarded-for": forged } }), 429, forged);
+  }
+  for (const [name, value] of [["forwarded", "for=203.0.113.99"], ["x-real-ip", "203.0.113.99"], ["x-client-ip", "203.0.113.99"]] as const) {
+    assert.equal(await fail(proxy, { from: "127.0.0.2", headers: { [name]: value } }), 429, name);
+  }
+  assert.equal(await fail(proxy, { from: "127.0.0.3" }), 401, "otro visitante");
+});
+
+test("a quien llega directo desde otra máquina no se le cree la dirección que dice", async (t) => {
+  // Una dirección de la red hace de otra máquina: no es la del propio panel ni la de adentro.
+  const outside = Object.values(networkInterfaces()).flat().find((address) => address?.family === "IPv4" && !address.internal)?.address;
+  if (!outside) return t.skip("esta máquina no tiene red");
+  const panel = await startPanel({ env: { PANEL_URL: PUBLIC, HOST: "0.0.0.0" } });
+  t.after(panel.close);
+  const direct = `http://${outside}:${new URL(panel.url).port}`;
+  for (let i = 0; i < MAX_FAILURES; i++) assert.equal(await fail(direct, { headers: { "x-forwarded-for": `203.0.113.${i}` } }), 401);
+  assert.equal(await fail(direct, { headers: { "x-forwarded-for": "203.0.113.99" } }), 429);
 });
 
 test("con una dirección de afuera mal escrita, el panel no arranca y dice por qué", async () => {
