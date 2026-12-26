@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Account } from "./account.ts";
-import type { Permission } from "./permissions.ts";
+import type { Sees } from "./members.ts";
 
 /** Un server, para quien puede entrar. */
 export interface Server {
@@ -9,19 +9,24 @@ export interface Server {
   /** Dónde empiezan las direcciones de sus pantallas. */
   path: string;
   /** Por qué puede entrar esta cuenta. */
-  role: "owner" | "admin";
+  role: "owner" | "member" | "admin";
   /** Qué puede ver, además del Inicio. */
-  sees: Record<Permission, boolean>;
+  sees: Sees;
 }
 
 interface ServerRow {
   id: number;
   owner_id: number;
   owner_name: string;
+  /** null si no es miembro. */
+  sees_players: number | null;
+  sees_charts: number | null;
+  sees_console: number | null;
 }
 
-const ACCESSIBLE = `SELECT servers.id, owner_id, accounts.name AS owner_name FROM servers JOIN accounts ON accounts.id = owner_id
-  WHERE (owner_id = :account OR :admin)`;
+const ACCESSIBLE = `SELECT servers.id, owner_id, accounts.name AS owner_name, sees_players, sees_charts, sees_console
+  FROM servers JOIN accounts ON accounts.id = owner_id LEFT JOIN members ON server_id = servers.id AND account_id = :account
+  WHERE (owner_id = :account OR account_id IS NOT NULL OR :admin)`;
 
 /** Registra el server que ya mira el agente, si todavía no hay ninguno. */
 export function registerFirstServer(db: DatabaseSync, ownerId: number) {
@@ -42,10 +47,16 @@ export const listServers = (db: DatabaseSync, account: Account) =>
 const who = ({ id, isAdmin }: Account) => ({ account: id, admin: isAdmin ? 1 : 0 });
 
 function toServer(row: ServerRow, account: Account): Server {
-  const role = row.owner_id === account.id ? "owner" : "admin";
+  const isMember = row.sees_console !== null;
+  const role = row.owner_id === account.id ? "owner" : isMember ? "member" : "admin";
+  const isOwner = role === "owner";
   return {
     id: row.id, name: `El server de ${row.owner_name}`, path: `/servers/${row.id}`, role,
-    // Ser el admin no alcanza para leer la consola: tiene lo que escriben todos.
-    sees: { console: role === "owner" },
+    sees: {
+      players: isOwner || account.isAdmin || row.sees_players === 1,
+      charts: isOwner || account.isAdmin || row.sees_charts === 1,
+      // Ser el admin no alcanza para leer la consola: tiene lo que escriben todos.
+      console: isOwner || row.sees_console === 1,
+    },
   };
 }
