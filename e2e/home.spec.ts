@@ -53,7 +53,7 @@ test("con el server apagado hay una raya, no un cero, y el gráfico queda cortad
 
 test("dice quién juega y desde cuándo, y avisa si no juega nadie", async ({ page, server }) => {
   await page.goto("/servers/1");
-  await expect(playing(page).getByRole("listitem")).toHaveText([/MateAmargo ?Hace 2 h 10 min/, /Lunita22 ?Hace 48 min/, /ElZorro ?Hace 12 min/]);
+  await expect(playing(page).getByRole("listitem")).toHaveText([/MateAmargo ?Hace 2 h 10 min/, /Lunita22 ?Hace 48 min/, /ElZorro en creativo ?Hace 12 min/]);
   for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) await server.kick(name);
   await expect(playing(page)).toContainText("No hay nadie conectado.");
 });
