@@ -35,7 +35,7 @@ test("de invitar a alguien hasta que ve Mis servers vacío", async ({ page, brow
   await guest.getByRole("button", { name: "Crear mi cuenta" }).click();
   await expect(guest.getByRole("heading", { name: "Mis servers" })).toBeVisible();
   await expect(guest.getByText("Todavía no estás en ningún server.")).toBeVisible();
-  await expect(guest.getByRole("navigation").getByRole("link")).toHaveText(["Mis servers"]);
+  await expect(guest.getByRole("navigation").getByRole("link")).toHaveText(["Mis servers", "Mi cuenta"]);
 
   await page.reload();
   await expect(page.getByText("Tincho_7")).toBeVisible();

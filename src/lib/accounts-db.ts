@@ -27,6 +27,9 @@ const STEPS = [
   `CREATE TABLE servers (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES accounts (id), created_at INTEGER NOT NULL) STRICT`,
   // Para quién es la invitación.
   `ALTER TABLE links ADD COLUMN note TEXT`,
+  // Con qué navegador se abrió cada sesión, y cuándo se usó por última vez.
+  `ALTER TABLE sessions ADD COLUMN browser TEXT NOT NULL DEFAULT 'Un navegador'`,
+  `ALTER TABLE sessions ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0; UPDATE sessions SET seen_at = created_at`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */

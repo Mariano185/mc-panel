@@ -40,7 +40,8 @@ const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors 
           </>
         ))
       }
-      <form method="post" action="/logout" class="ml-auto md:mt-auto md:ml-0">
+      <a href="/cuenta" aria-current={Astro.url.pathname === "/cuenta" ? "page" : undefined} class:list={[itemClass, "aria-[current]:bg-muted ml-auto aria-[current]:font-semibold md:mt-auto md:ml-0"]}>Mi cuenta</a>
+      <form method="post" action="/logout">
         <button class:list={[itemClass, "text-muted-foreground w-full"]}>Salir</button>
       </form>
     </nav>
