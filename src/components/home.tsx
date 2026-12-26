@@ -34,7 +34,7 @@ function LiveHome({ snapshot, playersPath }: { snapshot: HomeSnapshot; playersPa
         </Landscape>
       </section>
       <Usage status={status} samples={metrics} now={now} />
-      <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-2">
+      <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-[3fr_2fr]">
         <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={playersPath} now={now} />
         <RecentActivity activity={activity} players={online.length} now={now} />
       </div>
