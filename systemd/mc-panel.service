@@ -13,6 +13,9 @@ EnvironmentFile=/etc/mc-panel/panel.env
 Environment=NODE_ENV=production AGENT_SOCKET=/run/mc-panel/agent.sock PANEL_ACCOUNTS=/var/lib/mc-panel-accounts/accounts.sqlite
 Restart=always
 RestartSec=5
+# Usa menos de la mitad. Si algo sale mal, se reinicia solo en vez de dejar sin memoria al server.
+MemoryMax=512M
+TasksMax=64
 
 User=mc-panel
 Group=mc-panel

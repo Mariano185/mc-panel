@@ -11,6 +11,9 @@ EnvironmentFile=/etc/mc-panel/agent.env
 Environment=NODE_ENV=production AGENT_SOCKET=/run/mc-panel/agent.sock AGENT_HISTORY=/var/lib/mc-panel/history.sqlite
 Restart=always
 RestartSec=5
+# Usa menos de la mitad. Si algo sale mal, se reinicia solo en vez de dejar sin memoria al server.
+MemoryMax=512M
+TasksMax=64
 
 # Un usuario propio, que no puede manejar servicios. El grupo es el del panel, para que los dos lleguen al socket.
 User=mc-panel-agent
