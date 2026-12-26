@@ -20,7 +20,7 @@ const ServerBlock = () => (
 export function LogRow({ entry: { id, at, player, text, detail }, now }: { entry: LogEntry; now?: number }) {
   const hydrated = useHydrated();
   return (
-    <li data-id={id} className="flex min-h-10 items-center gap-3">
+    <li data-id={id} className="flex items-start gap-3 py-2">
       <time dateTime={new Date(at).toISOString()} className={cn("text-muted-foreground shrink-0 tabular-nums", now === undefined ? "w-18" : "w-30")}>{hydrated && (now === undefined ? formatExactTime(at) : formatExactMoment(at, now))}</time>{" "}
       {player ? <WalkerFace name={player} /> : <ServerBlock />}
       <div className="min-w-0 [overflow-wrap:anywhere]">

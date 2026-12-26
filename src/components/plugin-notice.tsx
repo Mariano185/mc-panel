@@ -8,5 +8,6 @@ const NOTICES: Record<Exclude<PluginState, "recording">, string> = {
 
 /** Avisa si el plugin no está anotando: sin eso, una lista vacía parecería que nadie hizo trampa. */
 export function PluginNotice({ plugin }: { plugin: PluginState }) {
-  return <div role="status">{plugin !== "recording" && <p className="border-cheat bg-card border-l-4 px-3 py-2">{NOTICES[plugin]}</p>}</div>;
+  // Vacío no ocupa lugar, pero está: así, si aparece después, los lectores de pantalla lo dicen.
+  return <div role="status" className="empty:absolute">{plugin !== "recording" && <p className="border-cheat bg-card border-l-4 px-3 py-2">{NOTICES[plugin]}</p>}</div>;
 }
