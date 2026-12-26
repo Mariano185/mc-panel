@@ -42,6 +42,7 @@ export class History {
         CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, player TEXT);
         CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
         CREATE TABLE IF NOT EXISTS cheats (id INTEGER PRIMARY KEY, uuid TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, player TEXT NOT NULL, detail TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS plugin_starts (at INTEGER PRIMARY KEY);
       `);
       return new History(db, now);
     } catch (error) {
@@ -114,6 +115,7 @@ export class History {
       const insert = this.#db.prepare("INSERT INTO cheats VALUES (?, ?, ?, ?, ?)");
       let { last } = this.#db.prepare("SELECT COALESCE(MAX(id), 0) AS last FROM cheats").get() as { last: number };
       for (const { uuid, at, cheat } of notes) {
+        if (!cheat) this.#db.prepare("INSERT OR IGNORE INTO plugin_starts VALUES (?)").run(at);
         if (!cheat || known.get(uuid)) continue;
         const { player, ...detail } = cheat;
         insert.run(++last, uuid, at, player, JSON.stringify(detail));
@@ -121,6 +123,11 @@ export class History {
       }
     });
     return added;
+  }
+
+  /** Cuándo arrancó el plugin por última vez, o null si nunca. */
+  pluginStartedAt(): number | null {
+    return this.#read(() => this.#db.prepare("SELECT MAX(at) AS at FROM plugin_starts").get() as { at: number | null }).at;
   }
 
   /** Todas las trampas, de la más nueva a la más vieja. Se leen de a una, a medida que se recorren. */

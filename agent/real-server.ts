@@ -7,7 +7,7 @@ import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, PluginState, ReadOnlyServer, ServerEvent, ServerProblem,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -42,6 +42,8 @@ const RCON_RETRY_MAX = 15 * MINUTE;
 const MB = 1024 * 1024;
 /** El juego se mira cada tanto, y rehace lo que contesta cada 5 segundos; el registro, al instante. Un rato pueden no coincidir en cuántos hay. */
 const MISMATCH_LIMIT = 10 * SECOND;
+/** Lo que se espera a que el plugin anote que arrancó, desde que el juego contesta. */
+const PLUGIN_MARGIN = 10 * SECOND;
 
 interface Sources {
   /** Lo que contesta `systemctl show` sobre el servicio. */
@@ -123,6 +125,8 @@ export class RealServer implements ReadOnlyServer {
   /** Dónde se copian las trampas. Si no se pudo abrir la base, en memoria: se leen de nuevo del archivo del plugin. */
   readonly #cheats: History;
   #latestCheats: Cheat[];
+  #plugin: PluginState = "missing";
+  #cheatsFailing = false;
   /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
   /** Los que nombró el juego desde que está prendido, y cuándo los vio el agente. Solo valen los que el registro no nombra. */
@@ -173,12 +177,36 @@ export class RealServer implements ReadOnlyServer {
 
   /** Copia lo nuevo que anotó el plugin. */
   async readCheats() {
-    await this.#sources.cheatFiles?.read((notes) => {
-      for (const cheat of this.#cheats.addCheats(notes)) {
-        this.#latestCheats = addLatest(this.#latestCheats, cheat);
-        this.#emit({ type: "cheat", item: cheat });
-      }
-    });
+    try {
+      await this.#sources.cheatFiles?.read((notes) => {
+        for (const cheat of this.#cheats.addCheats(notes)) {
+          this.#latestCheats = addLatest(this.#latestCheats, cheat);
+          this.#emit({ type: "cheat", item: cheat });
+        }
+      });
+      this.#cheatsFailing = false;
+    } catch (error) {
+      this.#cheatsFailing = true;
+      throw error;
+    } finally {
+      this.#checkPlugin();
+    }
+  }
+
+  /** Mira si el plugin está anotando, y avisa si cambió. */
+  #checkPlugin() {
+    const before = this.#plugin;
+    this.#plugin = this.#judgePlugin();
+    if (this.#plugin !== before && this.#situation) this.#emit({ type: "status", status: this.#status() });
+  }
+
+  #judgePlugin(): PluginState {
+    if (this.#cheatsFailing) return "failing";
+    const startedAt = this.#cheats.pluginStartedAt();
+    if (startedAt === null) return "missing";
+    const { activeAt, since } = this.#run ?? { activeAt: null, since: 0 };
+    // Anota que arrancó antes de que el juego conteste, pero escribirlo puede tardar un instante.
+    return activeAt !== null && startedAt < activeAt && this.#now() - since > PLUGIN_MARGIN ? "not_loaded" : "recording";
   }
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
@@ -386,6 +414,7 @@ export class RealServer implements ReadOnlyServer {
       stopLimitMs: this.#stopLimitMs,
       simulated: false,
       readOnly: true,
+      plugin: this.#plugin,
     };
   }
 

@@ -122,7 +122,14 @@ export interface ServerStatus {
   simulated: boolean;
   /** true si el agente rechaza todo lo que cambie algo. */
   readOnly: boolean;
+  plugin: PluginState;
 }
+
+/**
+ * Si el plugin está anotando, nunca anotó nada en este server, el server arrancó sin él, o el agente no puede leer o guardar
+ * lo que anota. Si no está anotando, que no haya trampas no quiere decir nada.
+ */
+export type PluginState = "recording" | "missing" | "not_loaded" | "failing";
 
 /** Las de RCON son las de las consultas automáticas: se guardan aparte para que no tapen las demás. */
 export type ConsoleLineKind = "command" | "chat" | "join" | "leave" | "warning" | "rcon" | "info";

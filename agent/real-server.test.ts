@@ -48,7 +48,7 @@ test("un server que ya estaba prendido", async (t) => {
   const { status, activity } = await watch(t, running);
   assert.deepEqual(await status(), {
     state: "running", now: T0, since: T0 - 60 * MIN, problem: null, crashedAt: null, shutdown: null,
-    version: "Paper 26.4", playersOnline: 2, unnamedOnline: 0, maxPlayers: 20, memoryLimitMb: null, stopLimitMs: 3 * MIN, simulated: false, readOnly: true,
+    version: "Paper 26.4", playersOnline: 2, unnamedOnline: 0, maxPlayers: 20, memoryLimitMb: null, stopLimitMs: 3 * MIN, simulated: false, readOnly: true, plugin: "missing",
   });
   assert.deepEqual(await activity(), []);
 });
