@@ -3,7 +3,7 @@ import { activityPage } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
   type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
-  type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
+  type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { isCheatMode, MODE_NAMES } from "./game-modes.ts";
@@ -16,7 +16,7 @@ import { hideAddresses } from "./server-log.ts";
 import { describeOp } from "./op-text.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
-  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, inventedWork, INVENTED_OPS, LAG_WARNING,
+  CHAT, inventedActivity, inventedAddress, inventedCheats, inventedCommand, inventedConsole, inventedLastHour, inventedLoot, inventedMinutes, inventedPlayers, inventedSample, inventedWork, INVENTED_OPS, LAG_WARNING,
   RCON_EVERY_SECONDS, RCON_QUERY, seededRandom,
 } from "./simulated-world.ts";
 import { addToMinute, summarizeUsage } from "./usage-history.ts";
@@ -252,6 +252,11 @@ export class SimulatedServer implements MinecraftServer {
     this.#print("info", `${player} ${describeOp(player, op)}`);
   }
 
+  /** Alguien que tiene op usa un comando de trampa. */
+  useCommand(name: string, used: UsedCommand) {
+    if (this.#plugin === "recording" && this.#ops.has(name) && this.#find(name).status === "online") this.#noteCheat(name, { kind: "command", ...used });
+  }
+
   #noteWork(name: string) {
     const work = this.#work.get(name);
     if (work) this.#noteCheat(name, { kind: "blocks", ...work });
@@ -467,6 +472,7 @@ export class SimulatedServer implements MinecraftServer {
       const cheating = this.#cheating.has(name);
       if (this.#cheatRandom() < (cheating ? 1 / 240 : 1 / 900)) this.setMode(name, cheating ? "survival" : "creative");
       if (cheating && this.#cheatRandom() < 1 / 60) this.take(name, inventedLoot(this.#cheatRandom));
+      if (this.#ops.has(name) && this.#cheatRandom() < 1 / 900) this.useCommand(name, inventedCommand(this.#cheatRandom));
       if (cheating && this.#cheatRandom() < 1 / 60) this.build(name, inventedWork(this.#cheatRandom));
     }
     if (this.#cheatRandom() < 1 / 1800) {

@@ -79,6 +79,21 @@ test("los bloques que alguien puso y rompió están solo en la pantalla completa
   await expect(detail).toBeVisible();
 });
 
+test("el op y los comandos se ven juntos, y se encuentran por quien los recibió", async ({ page, server }) => {
+  await page.goto("/servers/1/tramposos");
+  await page.getByRole("button", { name: "Op y comandos" }).click();
+  await expect(page).toHaveURL("/servers/1/tramposos?ver=comandos");
+  await expect(rows(page).first()).toContainText(" usó /");
+  await server.sendCommand("op Cactus_7");
+  await expect(rows(page).first()).toContainText("Cactus_7 recibió op desde la consola");
+  server.setOp("Cactus_7", false, "MateAmargo");
+  server.useCommand("MateAmargo", { command: "give", args: "@s golden_apple 3" });
+  await expect(rows(page).first()).toContainText("MateAmargo usó /give para darse 3 manzanas doradas");
+  await page.getByRole("combobox", { name: "Jugador" }).selectOption("Cactus_7");
+  await expect(rows(page).first()).toContainText("MateAmargo le sacó el op a Cactus_7");
+  await expect(rows(page)).toHaveCount(2);
+});
+
 test("sin el plugin, la lista vacía no parece que nadie hizo trampa", async ({ page, server }) => {
   await page.goto("/servers/1/tramposos");
   const notice = page.getByRole("status").filter({ hasText: "plugin" });
