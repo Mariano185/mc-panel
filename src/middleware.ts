@@ -1,4 +1,4 @@
-import { defineMiddleware } from "astro:middleware";
+import { defineMiddleware, sequence } from "astro:middleware";
 import { accountsDb } from "./lib/accounts-db.ts";
 import { readCookie, SESSION_COOKIE } from "./lib/cookies.ts";
 import { findServer } from "./lib/servers.ts";
@@ -16,8 +16,26 @@ const ADMIN_ONLY = ["/cuentas"];
 /** Lo que el admin puede abrir antes de activar el código. */
 const WITHOUT_CODE = [...PUBLIC, "/cuenta", "/logout"];
 
+/** La política de contenido la pone Astro, porque depende de cada página: está en astro.config.mjs. */
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  // Con `no-referrer`, los formularios llegarían sin origen y el control de abajo los rechazaría.
+  "Referrer-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+};
+
+const secureHeaders = defineMiddleware(async (_context, next) => {
+  const response = await next();
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
+  // Solo si se entra por HTTPS. Vale un año, y solo para ese nombre.
+  if (publicOrigin()) response.headers.set("Strict-Transport-Security", "max-age=31536000");
+  return response;
+});
+
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
-export const onRequest = defineMiddleware(async (context, next) => {
+const guard = defineMiddleware(async (context, next) => {
   const { request, cookies, locals, params, routePattern, url } = context;
   locals.visitorIp = visitorIp(context.clientAddress, request.headers.get("x-forwarded-for"));
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOrigin(request)) {
@@ -57,6 +75,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   response.headers.set("Cache-Control", "no-store");
   return response;
 });
+
+export const onRequest = sequence(secureHeaders, guard);
 
 /**
  * Si hay una dirección de afuera, vale solo esa. Si no, compara con el nombre que usó el navegador para abrir el panel. El control que trae Astro
