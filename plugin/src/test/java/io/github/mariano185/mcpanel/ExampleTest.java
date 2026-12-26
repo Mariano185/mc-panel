@@ -38,6 +38,9 @@ class ExampleTest {
       cactus.put(36, Material.TOTEM_OF_UNDYING, 1);
       cactus.put(37, Material.GUNPOWDER, 64);
       game.after(3);
+      cactus.place(Material.GLASS, 12);
+      cactus.dig(Material.STONE, 30);
+      cactus.dig(Material.DIRT, 4);
       cactus.play(40);
       after(20);
       cactus.changeMode(GameMode.SURVIVAL);

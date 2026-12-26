@@ -3,6 +3,7 @@ package io.github.mariano185.mcpanel;
 import com.google.gson.JsonObject;
 import java.time.Instant;
 import java.util.UUID;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Anota quién hace trampa y lo avisa en el chat. No tiene comandos ni configuración, y nadie queda exceptuado. */
@@ -11,6 +12,7 @@ public final class McPanelPlugin extends JavaPlugin {
 
   private CheatFile file;
   private TakeWatch takes;
+  private BuildWatch builds;
 
   @Override
   public void onEnable() {
@@ -19,15 +21,24 @@ public final class McPanelPlugin extends JavaPlugin {
     file.add("started", null, new JsonObject());
     var log = new CheatLog(file::add, getServer()::broadcast);
     takes = new TakeWatch(log);
+    builds = new BuildWatch(log);
     var events = getServer().getPluginManager();
     events.registerEvents(takes, this);
-    events.registerEvents(new ModeWatch(log, takes::finish), this);
+    events.registerEvents(builds, this);
+    events.registerEvents(new ModeWatch(log, this::finish), this);
     getServer().getScheduler().runTaskTimer(this, takes::everySecond, TICKS_PER_SECOND, TICKS_PER_SECOND);
+  }
+
+  /** Anota lo que hizo uno en creativo y todavía no se dijo. */
+  private void finish(Player player) {
+    takes.finish(player);
+    builds.finish(player);
   }
 
   @Override
   public void onDisable() {
     if (takes != null) takes.finishAll();
+    if (builds != null) builds.finishAll();
     if (file != null) file.close();
   }
 }

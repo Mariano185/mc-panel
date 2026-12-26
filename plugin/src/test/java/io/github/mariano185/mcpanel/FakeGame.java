@@ -19,7 +19,11 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -29,6 +33,7 @@ import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -42,6 +47,7 @@ final class FakeGame {
   private final List<String> notes = new ArrayList<>();
   private final CheatLog log;
   private TakeWatch takes;
+  private BuildWatch builds;
   private ModeWatch modes;
 
   FakeGame() {
@@ -68,7 +74,11 @@ final class FakeGame {
   /** Como al reiniciar el server: el plugin arranca de cero. */
   void restart() {
     takes = new TakeWatch(log);
-    modes = new ModeWatch(log, takes::finish);
+    builds = new BuildWatch(log);
+    modes = new ModeWatch(log, player -> {
+      takes.finish(player);
+      builds.finish(player);
+    });
   }
 
   void after(int seconds) {
@@ -78,6 +88,7 @@ final class FakeGame {
   /** Se apaga con los jugadores adentro. */
   void stop() {
     takes.finishAll();
+    builds.finishAll();
   }
 
   private static ItemStack stack(Material type, int amount) {
@@ -93,6 +104,16 @@ final class FakeGame {
   void forget() {
     chat.clear();
     notes.clear();
+  }
+
+  /** Una antorcha en la pared es el único que se llama distinto que su ítem. */
+  private static Block block(Material type) {
+    var block = mock(Block.class);
+    var data = mock(BlockData.class);
+    when(block.getBlockData()).thenReturn(data);
+    when(data.getMaterial()).thenReturn(type);
+    when(data.getPlacementMaterial()).thenReturn(type == Material.WALL_TORCH ? Material.TORCH : type);
+    return block;
   }
 
   void expectChat(String... expected) {
@@ -167,12 +188,22 @@ final class FakeGame {
       takes.onPick(new PlayerPickBlockEvent(player, mock(Block.class), stack(type, 1), false, 0, from));
     }
 
+    void place(Material type, int times) {
+      for (var i = 0; i < times; i++) builds.onPlace(new BlockPlaceEvent(block(type), mock(BlockState.class), mock(Block.class), stack(type, 1), player, true, EquipmentSlot.HAND));
+    }
+
+    void dig(Material type, int times) {
+      for (var i = 0; i < times; i++) builds.onBreak(new BlockBreakEvent(block(type), player));
+    }
+
     void closeInventory() {
       takes.onClose(new InventoryCloseEvent(view));
     }
 
     void quit() {
-      takes.onQuit(new PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+      var event = new PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED);
+      takes.onQuit(event);
+      builds.onQuit(event);
     }
 
     void play(int seconds) {
