@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { connect } from "node:net";
 import { test, type TestContext } from "node:test";
 import { ActionError } from "../agent/action-error.ts";
@@ -178,6 +179,30 @@ test("tampoco quedan conexiones si el navegador se va antes de la respuesta", as
   for (let round = 0; round < 5; round++) await Promise.all(Array.from({ length: 40 }, leaveAtOnce));
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(server.listeners, 0);
+});
+
+test("a quien no lee lo que le llega se lo corta, y no junta datos en memoria sin fin", async (t) => {
+  const server = new CountingServer({ seed: 1 });
+  const panel = await panelWith(t, server);
+  const { hostname, port } = new URL(panel.url);
+  const socket = connect(Number(port), hostname);
+  t.after(() => socket.destroy());
+  socket.on("error", () => {});
+  socket.write(`GET /api/servers/1/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${panel.cookie()}\r\n\r\n`);
+  // Lee el principio y después nada más.
+  await once(socket, "readable");
+  const reader = await openTab(t, panel);
+  await reader.next("snapshot");
+  assert.equal(server.listeners, 2);
+  // 30 MB, más de lo que guarda la red por su cuenta. Se espera al que sí lee, para que no sea el agente el que corta por apuro.
+  for (let i = 0; i < 100; i++) {
+    for (let j = 0; j < 30; j++) await server.sendCommand(`say ${i}-${j} ${"x".repeat(10_000)}`);
+    await reader.next("console", ({ line }) => line.text.startsWith(`[Server] ${i}-29 `), 5000);
+  }
+  await eventually(() => server.listeners === 1, "cortado", 10_000);
+  // Si hubiera sido el agente, el panel ya lo estaría siguiendo de nuevo.
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  assert.deepEqual([server.listeners, reader.ended], [1, false]);
 });
 
 test("si falla una parte de la foto, la vuelve a pedir", async (t) => {
