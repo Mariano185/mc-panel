@@ -12,24 +12,27 @@ class ModeWatchTest {
   void avisaYAnotaElPaseACreativoYLaVuelta() {
     var zorro = game.join("ElZorro", GameMode.SURVIVAL);
     zorro.changeMode(GameMode.CREATIVE);
+    zorro.play(12);
     zorro.changeMode(GameMode.SURVIVAL);
     game.expectChat("ElZorro se pasó a creativo", "ElZorro volvió a supervivencia");
     game.expectNotes(
         "mode ElZorro {\"mode\":\"creative\"}",
-        "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\"}");
+        "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\",\"seconds\":12}");
   }
 
   @Test
   void espectadorTambienCuentaYPasarDeUnoAOtroSeAnota() {
     var zorro = game.join("ElZorro", GameMode.SURVIVAL);
     zorro.changeMode(GameMode.SPECTATOR);
+    zorro.play(40);
     zorro.changeMode(GameMode.CREATIVE);
+    zorro.play(3);
     zorro.changeMode(GameMode.ADVENTURE);
     game.expectChat("ElZorro se pasó a espectador", "ElZorro se pasó a creativo", "ElZorro volvió a aventura");
     game.expectNotes(
         "mode ElZorro {\"mode\":\"spectator\"}",
-        "mode ElZorro {\"mode\":\"creative\",\"from\":\"spectator\"}",
-        "mode ElZorro {\"mode\":\"adventure\",\"from\":\"creative\"}");
+        "mode ElZorro {\"mode\":\"creative\",\"from\":\"spectator\",\"seconds\":40}",
+        "mode ElZorro {\"mode\":\"adventure\",\"from\":\"creative\",\"seconds\":3}");
   }
 
   @Test
