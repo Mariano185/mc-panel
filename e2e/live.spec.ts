@@ -1,6 +1,5 @@
 import { SimulatedServer } from "../agent/simulated-server.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
-import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
+import { SESSION_SECONDS } from "../src/lib/session.ts";
 import { stopServer, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -62,9 +61,8 @@ test("si el agente no estaba al abrir la página, aparece cuando vuelve", async 
   await expect(page.getByText("Modo demo")).toBeVisible();
 });
 
-test("cuando vence la sesión, la pantalla vuelve al login", async ({ page, context, panel }) => {
-  const value = createSession(DEMO_PASSWORD_HASH, Date.now() - SESSION_SECONDS * 1000 + 2000);
-  await context.addCookies([{ name: SESSION_COOKIE, value, url: panel.url }]);
+test("cuando vence la sesión, la pantalla vuelve al login", async ({ page, logIn }) => {
+  await logIn(Date.now() - SESSION_SECONDS * 1000 + 2000);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
   await expect(page).toHaveURL("/login", { timeout: 10_000 });

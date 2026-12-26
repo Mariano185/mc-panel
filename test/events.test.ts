@@ -4,8 +4,7 @@ import { test, type TestContext } from "node:test";
 import { ActionError } from "../agent/action-error.ts";
 import type { ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
-import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../src/lib/session.ts";
+import { SESSION_SECONDS } from "../src/lib/session.ts";
 import { startPanel, stopServer, wait } from "./panel.ts";
 
 /** Cuenta cuántos lo están escuchando. */
@@ -21,8 +20,6 @@ class CountingServer extends SimulatedServer {
   }
 }
 
-const cookieAt = (now: number) => `${SESSION_COOKIE}=${createSession(DEMO_PASSWORD_HASH, now)}`;
-
 async function eventually(check: () => boolean, what: string, timeoutMs = 1000) {
   for (const limit = Date.now() + timeoutMs; Date.now() < limit; ) {
     if (check()) return;
@@ -32,7 +29,7 @@ async function eventually(check: () => boolean, what: string, timeoutMs = 1000) 
 }
 
 /** Abre los eventos como una pestaña y los va juntando. */
-async function openTab(t: TestContext, url: string, cookie = cookieAt(Date.now())) {
+async function openTab(t: TestContext, { url, cookie: logIn }: { url: string; cookie: () => string }, cookie = logIn()) {
   const connection = new AbortController();
   t.after(() => connection.abort());
   const response = await fetch(`${url}/api/events`, { headers: { cookie }, signal: connection.signal });
@@ -72,9 +69,9 @@ async function panelWith<S extends SimulatedServer>(t: TestContext, server: S) {
 }
 
 test("manda primero la foto completa y después los cambios", async (t) => {
-  const { url, server } = await panelWith(t, new SimulatedServer({ seed: 1 }));
+  const { server, ...panel } = await panelWith(t, new SimulatedServer({ seed: 1 }));
   await server.sendCommand("say antes");
-  const tab = await openTab(t, url);
+  const tab = await openTab(t, panel);
   assert.match(tab.contentType!, /^text\/event-stream/);
   await tab.next("snapshot");
   const { snapshot } = tab.events[0];
@@ -97,8 +94,8 @@ test("manda primero la foto completa y después los cambios", async (t) => {
 });
 
 test("una caída y un arranque fallido no parecen un apagado pedido", async (t) => {
-  const { url, server } = await panelWith(t, new SimulatedServer({ seed: 1 }));
-  const tab = await openTab(t, url);
+  const { server, ...panel } = await panelWith(t, new SimulatedServer({ seed: 1 }));
+  const tab = await openTab(t, panel);
   await tab.next("snapshot");
 
   server.crash();
@@ -121,7 +118,7 @@ test("una caída y un arranque fallido no parecen un apagado pedido", async (t) 
 });
 
 test("no se pierden ni se repiten líneas al conectarse mientras pasan cosas", async (t) => {
-  const { url, server } = await panelWith(t, new SimulatedServer({ seed: 1 }));
+  const { server, ...panel } = await panelWith(t, new SimulatedServer({ seed: 1 }));
   let writing = true;
   t.after(() => (writing = false));
   let last = 0;
@@ -131,7 +128,7 @@ test("no se pierden ni se repiten líneas al conectarse mientras pasan cosas", a
       await new Promise((resolve) => setImmediate(resolve));
     }
   })();
-  const tabs = await Promise.all(Array.from({ length: 8 }, () => openTab(t, url)));
+  const tabs = await Promise.all(Array.from({ length: 8 }, () => openTab(t, panel)));
   for (const tab of tabs) await tab.next("snapshot");
   writing = false;
   await writer;
@@ -163,8 +160,8 @@ test("no se pierden ni se repiten líneas al conectarse mientras pasan cosas", a
 });
 
 test("si el agente se reinicia, avisa y manda otra foto", async (t) => {
-  const { url, stopAgent, startAgent } = await panelWith(t, new SimulatedServer({ seed: 1 }));
-  const tab = await openTab(t, url);
+  const { stopAgent, startAgent, ...panel } = await panelWith(t, new SimulatedServer({ seed: 1 }));
+  const tab = await openTab(t, panel);
   await tab.next("snapshot");
   await stopAgent();
   await tab.next("agent_down");
@@ -181,24 +178,24 @@ test("si el agente se reinicia, avisa y manda otra foto", async (t) => {
 });
 
 test("al cerrar las pestañas se liberan las conexiones con el agente", async (t) => {
-  const { url, server } = await panelWith(t, new CountingServer({ seed: 1 }));
-  const tabs = await Promise.all(Array.from({ length: 5 }, () => openTab(t, url)));
+  const { server, ...panel } = await panelWith(t, new CountingServer({ seed: 1 }));
+  const tabs = await Promise.all(Array.from({ length: 5 }, () => openTab(t, panel)));
   for (const tab of tabs) await tab.next("snapshot");
   assert.equal(server.listeners, 5);
   for (const tab of tabs.slice(1)) tab.close();
   await eventually(() => server.listeners === 1, "cuatro conexiones cerradas");
-  await fetch(`${url}/api/events`, { method: "HEAD", headers: { cookie: cookieAt(Date.now()) } });
+  await fetch(`${panel.url}/api/events`, { method: "HEAD", headers: { cookie: panel.cookie() } });
   assert.equal(server.listeners, 1);
   tabs[0]!.close();
   await eventually(() => server.listeners === 0, "todas cerradas");
 });
 
 test("tampoco quedan conexiones si el navegador se va antes de la respuesta", async (t) => {
-  const { url, server } = await panelWith(t, new CountingServer({ seed: 1 }));
-  const { hostname, port } = new URL(url);
+  const { server, ...panel } = await panelWith(t, new CountingServer({ seed: 1 }));
+  const { hostname, port } = new URL(panel.url);
   const leaveAtOnce = () => new Promise<void>((resolve) => {
     const socket = connect(Number(port), hostname, () => {
-      const request = `GET /api/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${cookieAt(Date.now())}\r\n\r\n`;
+      const request = `GET /api/events HTTP/1.1\r\nHost: ${hostname}:${port}\r\nCookie: ${panel.cookie()}\r\n\r\n`;
       socket.write(request, () => socket.destroy());
     });
     socket.on("close", () => resolve());
@@ -216,8 +213,8 @@ test("si falla una parte de la foto, la vuelve a pedir", async (t) => {
       return super.recentMetrics();
     }
   }
-  const { url } = await panelWith(t, new FlakyServer({ seed: 1 }));
-  const tab = await openTab(t, url);
+  const panel = await panelWith(t, new FlakyServer({ seed: 1 }));
+  const tab = await openTab(t, panel);
   await tab.next("agent_down");
   await tab.next("snapshot", undefined, 3000);
 });
@@ -229,8 +226,8 @@ test("si el agente deja de contestar sin cortarse, también avisa", async (t) =>
       return this.frozen ? new Promise<never>(() => {}) : super.status();
     }
   }
-  const { url, server } = await panelWith(t, new FreezableServer({ seed: 1 }));
-  const tab = await openTab(t, url);
+  const { server, ...panel } = await panelWith(t, new FreezableServer({ seed: 1 }));
+  const tab = await openTab(t, panel);
   await tab.next("snapshot");
   server.frozen = true;
   await tab.next("agent_down", undefined, 20_000);
@@ -240,20 +237,20 @@ test("si el agente deja de contestar sin cortarse, también avisa", async (t) =>
 });
 
 test("cuando vence la sesión se cortan los eventos", async (t) => {
-  const { url, server } = await panelWith(t, new CountingServer({ seed: 1 }));
-  const almostExpired = cookieAt(Date.now() - SESSION_SECONDS * 1000 + 1000);
-  const tab = await openTab(t, url, almostExpired);
-  const fresh = await openTab(t, url);
+  const { server, ...panel } = await panelWith(t, new CountingServer({ seed: 1 }));
+  const almostExpired = panel.cookie(Date.now() - SESSION_SECONDS * 1000 + 1000);
+  const tab = await openTab(t, panel, almostExpired);
+  const fresh = await openTab(t, panel);
   await tab.next("snapshot");
   await eventually(() => tab.ended, "el corte", 2000);
-  assert.equal((await openTab(t, url, almostExpired)).status, 401);
+  assert.equal((await openTab(t, panel, almostExpired)).status, 401);
   assert.equal(fresh.ended, false);
   assert.equal(server.listeners, 1);
 });
 
 test("manda un latido cada 20 segundos", async (t) => {
-  const { url } = await panelWith(t, new SimulatedServer({ seed: 1 }));
-  const tab = await openTab(t, url);
+  const panel = await panelWith(t, new SimulatedServer({ seed: 1 }));
+  const tab = await openTab(t, panel);
   const start = Date.now();
   await tab.next("ping", undefined, 22_000);
   assert.ok(Date.now() - start > 18_000);
