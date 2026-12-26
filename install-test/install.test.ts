@@ -101,7 +101,8 @@ async function login() {
 
 /** El primer aviso en vivo de ese tipo. */
 async function nextEvent(type: string) {
-  const response = await fetch(`http://127.0.0.1:${panelPort}/api/events`, { headers: { cookie: await login() }, signal: AbortSignal.timeout(20_000) });
+  const path = `v${versionInUse()}` === BEFORE_ACCOUNTS ? "/api/events" : "/api/servers/1/events";
+  const response = await fetch(`http://127.0.0.1:${panelPort}${path}`, { headers: { cookie: await login() }, signal: AbortSignal.timeout(20_000) });
   let text = "";
   for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
     text += chunk;

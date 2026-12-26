@@ -36,7 +36,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`los cinco estados se distinguen (movimiento: ${reducedMotion})`, async ({ page, server, logIn }, testInfo) => {
     await page.emulateMedia({ reducedMotion });
     await logIn();
-    await page.goto("/");
+    await page.goto("/servers/1");
     const seen = new Set<string>();
     await throughStates(page, server, async (state) => {
       if (reducedMotion === "no-preference") await page.waitForTimeout(2000);
@@ -50,7 +50,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 test("con movimiento reducido el paisaje queda quieto y completo", async ({ page, logIn }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
   const before = await drawing(page);
   await page.waitForTimeout(700);
@@ -64,7 +64,7 @@ test("con movimiento reducido el paisaje queda quieto y completo", async ({ page
 
 test("solo se animan transform y opacity, y con la pestaña oculta se detiene todo", async ({ page, server, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
   const animated = () =>
     page.evaluate(() => {
@@ -92,7 +92,7 @@ test("solo se animan transform y opacity, y con la pestaña oculta se detiene to
 test("el texto se lee sobre cualquier cielo", async ({ page, server, logIn }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await throughStates(page, server, async (state) => {
     const contrast = await texts(page).evaluate((element) => {
       const channels = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
@@ -111,7 +111,7 @@ test("el texto se lee sobre cualquier cielo", async ({ page, server, logIn }) =>
 
 test("mientras cambia el cielo, el título se sigue leyendo", async ({ page, server, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await throughStates(page, server, async (state) => {
     const lowest = await texts(page).evaluate(async (element) => {
       const channels = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
@@ -146,7 +146,7 @@ for (const width of [360, 768, 1024, 1360, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await logIn();
-    await page.goto("/");
+    await page.goto("/servers/1");
     await throughStates(page, server, async (state) => {
       await landscape(page).screenshot({ path: testInfo.outputPath(`${state}-${width}.png`) });
       const text = (await texts(page).boundingBox())!;
@@ -172,7 +172,7 @@ for (const width of [360, 768, 1024, 1360, 1920]) {
 
 test("dice desde cuándo está así, y lo actualiza", async ({ page, server, logIn }) => {
   await logIn();
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(landscape(page)).toContainText("Hace 4 h 56 min");
   await stopServer(server);
   await expect(landscape(page)).toContainText("Hace 1 s", { timeout: 3000 });

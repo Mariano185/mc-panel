@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
-import type { ActionName } from "../../../agent/actions.ts";
-import { AgentError, askAgent } from "../../lib/agent.ts";
+import type { ActionName } from "../../../../../agent/actions.ts";
+import { AgentError, askAgent } from "../../../../lib/agent.ts";
 
 const HTTP_STATUS: Record<AgentError["code"], number> = {
   invalid_request: 400,

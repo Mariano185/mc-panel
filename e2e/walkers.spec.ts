@@ -12,7 +12,7 @@ const list = (page: Page) => page.getByRole("region", { name: "Jugando ahora" })
 test.beforeEach(async ({ logIn }) => logIn());
 
 test("hay un muñequito por cada conectado, con su nombre, y también una lista", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   for (const name of ["MateAmargo", "Lunita22", "ElZorro"]) {
     await expect(walker(page, name)).toBeVisible();
@@ -22,7 +22,7 @@ test("hay un muñequito por cada conectado, con su nombre, y también una lista"
 });
 
 test("entran y salen junto con los jugadores", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   server.join("Cactus_7");
   await expect(walker(page, "Cactus_7")).toBeVisible();
@@ -36,7 +36,7 @@ test("entran y salen junto con los jugadores", async ({ page, server }) => {
 });
 
 test("solo cae del cielo el que entra, y no aparece el cartel si hay lugar", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   const falling = () => page.evaluate(() => document.getAnimations().filter((animation) => (animation as CSSAnimation).animationName === "walker-arrives").length);
   expect(await falling()).toBe(0);
@@ -54,7 +54,7 @@ test("solo cae del cielo el que entra, y no aparece el cartel si hay lugar", asy
 test("caminan sin pisarse ni salirse de la pantalla", async ({ page, server }) => {
   server.join("Cactus_7");
   server.join("PampaDev");
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(5);
   const { left: floorLeft, right: floorRight } = await page.locator(".landscape").evaluate((element) => element.getBoundingClientRect());
   // Uno solo puede pasarse casi todo este rato descansando: se mira entre todos.
@@ -77,14 +77,14 @@ test("si no entran todos, un cartel dice cuántos faltan", async ({ page, server
   await page.setViewportSize({ width: 360, height: 800 });
   server.join("Cactus_7");
   server.join("PampaDev");
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   await expect(page.getByText("y 2 más")).toBeVisible();
   await expect(list(page).getByRole("listitem")).toHaveCount(5);
 });
 
 test("el globito muestra el chat como texto, y corta lo largo", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   server.chat("Lunita22", "<img src=x onerror=alert(1)> <b>hola</b> 🧉👩‍🚀");
   const bubble = page.getByText("<b>hola</b>");
@@ -101,7 +101,7 @@ test("el globito muestra el chat como texto, y corta lo largo", async ({ page, s
 });
 
 test("al hacerles clic, saltan", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   const button = walker(page, "MateAmargo");
   await expect(button).toBeVisible();
   await settle(page);
@@ -119,7 +119,7 @@ test("al hacerles clic, saltan", async ({ page }) => {
 
 test("con movimiento reducido están todos, quietos", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   const before = await positions(page);
   await page.waitForTimeout(3000);
@@ -134,7 +134,7 @@ function setHidden(page: Page, hidden: boolean) {
 }
 
 test("con la pestaña oculta dejan de caminar, y al volver nadie salta de lugar", async ({ page, server }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await expect(walkers(page)).toHaveCount(3);
   await page.waitForTimeout(2500);
   await setHidden(page, true);

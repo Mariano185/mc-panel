@@ -100,7 +100,7 @@ test("entra con la contraseña y sale", async (t) => {
   assert.match(attributes, /SameSite=Lax/i);
   assert.match(attributes, /Max-Age=2592000/i);
   assert.doesNotMatch(attributes, /Secure/i);
-  assert.equal((await get("/", right.cookie)).status, 200);
+  assert.equal((await get("/servers/1", right.cookie)).status, 200);
   assert.equal((await get("/login", right.cookie)).headers.location, "/");
 
   const out = await post("/logout", { headers: { cookie: right.cookie! } });
@@ -111,26 +111,26 @@ test("entra con la contraseña y sale", async (t) => {
 test("una cookie vencida, modificada o inventada no sirve", async (t) => {
   const { get, cookie } = await panelWith(t);
   const valid = cookie();
-  assert.equal((await get("/", valid)).status, 200);
-  assert.equal((await get("/", cookie(Date.now() - 30 * DAY + 60_000))).status, 200);
+  assert.equal((await get("/servers/1", valid)).status, 200);
+  assert.equal((await get("/servers/1", cookie(Date.now() - 30 * DAY + 60_000))).status, 200);
   const invalid = {
     vencida: cookie(Date.now() - 30 * DAY),
     "con una letra cambiada": valid.replace(/.$/, (last) => (last === "A" ? "B" : "A")),
     vacía: `${SESSION_COOKIE}=`,
     basura: `${SESSION_COOKIE}=hola.chau`,
   };
-  for (const [name, value] of Object.entries(invalid)) assert.equal((await get("/", value)).status, 303, name);
+  for (const [name, value] of Object.entries(invalid)) assert.equal((await get("/servers/1", value)).status, 303, name);
 });
 
 test("la sesión sigue después de reiniciar el panel, y al salir deja de servir", async (t) => {
   const panel = await panelWith(t);
   const { cookie } = await panel.logIn("demo");
   await panel.restart();
-  assert.equal((await panel.get("/", cookie)).status, 200);
+  assert.equal((await panel.get("/servers/1", cookie)).status, 200);
   const other = (await panel.logIn("demo")).cookie!;
   await panel.post("/logout", { headers: { cookie: cookie! } });
-  assert.equal((await panel.get("/", cookie)).status, 303);
-  assert.equal((await panel.get("/", other)).status, 200);
+  assert.equal((await panel.get("/servers/1", cookie)).status, 303);
+  assert.equal((await panel.get("/servers/1", other)).status, 200);
 });
 
 test("con lo que hay en la base no se puede entrar", async (t) => {
@@ -140,7 +140,7 @@ test("con lo que hay en la base no se puede entrar", async (t) => {
   assert.match(saved, /MateAmargo/);
   assert.ok(!saved.includes(cookie!.split("=")[1]!));
   const hash = /"hash":"([^"]+)"/.exec(saved)![1];
-  assert.equal((await get("/", `${SESSION_COOKIE}=${hash}`)).status, 303);
+  assert.equal((await get("/servers/1", `${SESSION_COOKIE}=${hash}`)).status, 303);
 });
 
 test("después de 5 fallos bloquea esa IP, aunque la contraseña esté bien", async (t) => {
@@ -178,7 +178,7 @@ test("después de 20 fallos bloquea la cuenta, vengan de donde vengan, y no cier
   const blocked = await logIn("demo", { from: "127.0.0.9" });
   assert.deepEqual([blocked.status, blocked.cookie], [429, undefined]);
   assert.match(blocked.body, /Probá de nuevo en 15 minutos/);
-  assert.equal((await get("/", cookie)).status, 200);
+  assert.equal((await get("/servers/1", cookie)).status, 200);
 });
 
 test("un nombre que no existe se bloquea igual, y no molesta a los demás", async (t) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Player } from "../agent/minecraft-server.ts";
-import { banText, emptyMessage, formatPlayed, playersAddress, playerStats, readAddress, statusText, unnamedWarning, visiblePlayers } from "../src/lib/players.ts";
+import { banText, emptyMessage, formatPlayed, playersSearch, playerStats, readAddress, statusText, unnamedWarning, visiblePlayers } from "../src/lib/players.ts";
 
 const H = 3_600_000;
 const NOW = 100 * H;
@@ -74,12 +74,12 @@ test("el jugador elegido, el orden y el filtro salen de la dirección de la pág
 });
 
 test("la dirección solo lleva lo que no es de entrada, y se vuelve a leer igual", () => {
-  assert.equal(playersAddress({}), "/jugadores");
-  assert.equal(playersAddress({ player: "MateAmargo" }), "/jugadores?jugador=MateAmargo");
-  const address = playersAddress({ player: "Cactus_7", order: "deaths", filter: "offline" });
-  assert.equal(address, "/jugadores?jugador=Cactus_7&orden=muertes&filtro=desconectados");
+  assert.equal(playersSearch({}), "");
+  assert.equal(playersSearch({ player: "MateAmargo" }), "?jugador=MateAmargo");
+  const address = playersSearch({ player: "Cactus_7", order: "deaths", filter: "offline" });
+  assert.equal(address, "?jugador=Cactus_7&orden=muertes&filtro=desconectados");
   assert.deepEqual(readAddress(new URL(address, "http://panel").search), { player: "Cactus_7", order: "deaths", filter: "offline" });
-  assert.equal(playersAddress({ player: null, order: "status", filter: "all" }), "/jugadores");
+  assert.equal(playersSearch({ player: null, order: "status", filter: "all" }), "");
 });
 
 test("el tiempo jugado va en horas y minutos", () => {

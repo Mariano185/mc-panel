@@ -19,8 +19,9 @@ export function useAddressSearch(initial: string): string {
   return useSyncExternalStore(subscribe, () => location.search, () => initial);
 }
 
-/** Cambia la dirección sin recargar la página. Con `push` queda un paso más para volver atrás; si no, se reemplaza el actual. */
-export function goTo(url: string, { push }: { push: boolean }) {
+/** Cambia lo que sigue a la dirección, sin recargar la página. Con `push` queda un paso más para volver atrás; si no, se reemplaza el actual. */
+export function goTo(search: string, { push }: { push: boolean }) {
+  const url = location.pathname + search;
   if (push) history.pushState(null, "", url);
   else history.replaceState(null, "", url);
   for (const listener of listeners) listener();

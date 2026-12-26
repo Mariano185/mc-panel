@@ -1,0 +1,11 @@
+---
+import { Home } from "../../../components/home";
+import Panel from "../../../layouts/panel.astro";
+import { takeSnapshot } from "../../../lib/snapshot";
+
+const snapshot = await takeSnapshot();
+---
+
+<Panel title="Inicio">
+  <Home client:load initial={snapshot} serverPath={Astro.locals.server!.path} />
+</Panel>

@@ -10,12 +10,13 @@ import { Usage } from "./usage";
 import { Walkers } from "./walkers";
 
 /** `initial` es lo que se sabía al armar la página, para no mostrarla vacía. */
-export function Home({ initial }: { initial: Snapshot | null }) {
+export function Home({ initial, serverPath }: { initial: Snapshot | null; serverPath: string }) {
   const snapshot = useLive().snapshot ?? initial;
-  return snapshot && <LiveHome snapshot={snapshot} />;
+  return snapshot && <LiveHome snapshot={snapshot} serverPath={serverPath} />;
 }
 
-function LiveHome({ snapshot: { status, players, console: lines, activity, metrics } }: { snapshot: Snapshot }) {
+function LiveHome({ snapshot, serverPath }: { snapshot: Snapshot; serverPath: string }) {
+  const { status, players, console: lines, activity, metrics } = snapshot;
   const now = useAgentNow(status);
   const online = players.filter((player) => player.status === "online").sort((a, b) => a.since - b.since);
   return (
@@ -34,7 +35,7 @@ function LiveHome({ snapshot: { status, players, console: lines, activity, metri
       </section>
       <Usage status={status} samples={metrics} now={now} />
       <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-2">
-        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} now={now} />
+        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} serverPath={serverPath} now={now} />
         <RecentActivity activity={activity} players={online.length} now={now} />
       </div>
     </>

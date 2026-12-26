@@ -27,7 +27,7 @@ async function send(page: Page, command: string) {
 function sentCommands(page: Page): string[] {
   const sent: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/action") sent.push(request.postDataJSON().params.command);
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/servers/1/action") sent.push(request.postDataJSON().params.command);
   });
   return sent;
 }
@@ -42,7 +42,7 @@ async function paste(page: Page, text: string) {
 test.beforeEach(async ({ page, context, logIn }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await logIn();
-  await page.goto("/consola");
+  await page.goto("/servers/1/consola");
   // Hidratar, abrir los datos en vivo y dibujar unas 500 líneas puede pasar de los 5 s de un expect con la máquina cargada.
   await lines(page).first().waitFor();
   await expect(field(page)).toBeEnabled();
@@ -113,7 +113,7 @@ test("las flechas recorren lo que se mandó, y el historial vive solo mientras l
 
   // Otra pestaña empieza sin historial.
   const other = await context.newPage();
-  await other.goto("/consola");
+  await other.goto("/servers/1/consola");
   await expect(field(other)).toBeEnabled();
   await field(other).press("ArrowUp");
   await expect(field(other)).toHaveValue("");
@@ -153,7 +153,7 @@ test("lo que no se puede mandar dice por qué y queda en el campo para corregirl
 });
 
 test("si el agente lo rechaza, se ve el motivo", async ({ page, server }) => {
-  await page.route("**/api/action", async (route) => {
+  await page.route("**/api/servers/1/action", async (route) => {
     // Justo antes de que llegue, el server se cae.
     server.crash();
     await route.continue();

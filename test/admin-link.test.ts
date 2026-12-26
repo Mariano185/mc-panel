@@ -50,11 +50,11 @@ test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesion
   for (let i = 0; i < 3; i++) assert.match((await send(link)).body, /Contraseña nueva para Ada_1/);
   const short = await submit(link, { password: "corta" });
   assert.deepEqual([short.status, /Faltan 7 letras/.test(short.body)], [400, true]);
-  assert.equal((await send(url, { headers: { cookie: cookie! } })).status, 200);
+  assert.equal((await send(`${url}/servers/1`, { headers: { cookie: cookie! } })).status, 200);
 
   const changed = await submit(link, { password: "otra clave bien larga" });
   assert.deepEqual([changed.status, changed.headers.location], [303, "/login"]);
-  assert.equal((await send(url, { headers: { cookie: cookie! } })).status, 303);
+  assert.equal((await send(`${url}/servers/1`, { headers: { cookie: cookie! } })).status, 303);
   assert.deepEqual([(await enter(ADA.password)).status, (await enter("otra clave bien larga")).status], [401, 303]);
 
   const again = await submit(link, { password: "y otra clave más larga" });
@@ -71,7 +71,7 @@ test("quien está entrando con la contraseña vieja mientras se la cambia no se 
     await new Promise((resolve) => setTimeout(resolve, 20));
     const { cookie } = await submit(`${url}/login`, { name: ADA.name, password: passwords[i]! });
     assert.equal((await change).status, 303);
-    if (cookie) assert.equal((await send(url, { headers: { cookie } })).status, 303);
+    if (cookie) assert.equal((await send(`${url}/servers/1`, { headers: { cookie } })).status, 303);
   }
 });
 

@@ -9,7 +9,7 @@ async function panelWith(t: TestContext) {
   t.after(panel.close);
   /** Hace el pedido como el navegador, con sesión y desde el mismo sitio. */
   const post = async (body: unknown, headers: Record<string, string> = {}) => {
-    const response = await fetch(`${panel.url}/api/action`, {
+    const response = await fetch(`${panel.url}/api/servers/1/action`, {
       method: "POST",
       headers: { "Content-Type": "application/json", origin: panel.url, cookie: panel.cookie(), ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),

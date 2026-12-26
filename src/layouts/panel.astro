@@ -7,12 +7,13 @@ interface Props {
   title: string;
 }
 
+const { path } = Astro.locals.server!;
 /** Solo las pantallas que existen. */
 const SECTIONS = [
-  { href: "/", label: "Inicio" },
-  { href: "/consola", label: "Consola" },
-  { href: "/jugadores", label: "Jugadores" },
-  { href: "/graficos", label: "Gráficos" },
+  { href: path, label: "Inicio" },
+  { href: `${path}/consola`, label: "Consola" },
+  { href: `${path}/jugadores`, label: "Jugadores" },
+  { href: `${path}/graficos`, label: "Gráficos" },
 ];
 
 const status = await askAgent("server.status", {}).catch(() => null);

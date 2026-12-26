@@ -1,5 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { accountsDb } from "./lib/accounts-db.ts";
+import { findServer } from "./lib/servers.ts";
 import { findSession, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
@@ -7,7 +8,7 @@ const PUBLIC = ["/login", "/invitacion/[secret]", "/clave/[secret]"];
 
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 export const onRequest = defineMiddleware(async (context, next) => {
-  const { request, cookies, locals, routePattern, url } = context;
+  const { request, cookies, locals, params, routePattern, url } = context;
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOrigin(request)) {
     return new Response("El pedido viene de otro sitio.", { status: 403 });
   }
@@ -18,6 +19,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return Response.json({ error: "Tenés que entrar con tu cuenta." }, { status: 401 });
     }
     return context.redirect("/login", 303);
+  }
+
+  // A quien no puede entrar a un server se le contesta lo mismo que si no existiera.
+  locals.server = locals.session && params.server ? findServer(accountsDb(), locals.session.account, params.server) : null;
+  if (params.server && !locals.server) {
+    if (url.pathname.startsWith("/api/")) return Response.json({ error: "Acá no hay nada." }, { status: 404 });
+    return context.rewrite("/404");
   }
 
   const response = await next();

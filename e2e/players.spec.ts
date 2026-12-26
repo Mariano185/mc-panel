@@ -23,22 +23,22 @@ const IN_ORDER = ["MateAmargo", "Lunita22", "ElZorro", "Cactus_7", "PampaDev", "
 test.beforeEach(async ({ logIn }) => logIn());
 
 test("están todos: primero los conectados, después los desconectados del más reciente al más viejo, y al final los baneados", async ({ page }, testInfo) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await expect(names(page)).toHaveText(IN_ORDER);
   await expect(row(page, "MateAmargo").getByRole("cell")).toHaveText(["Conectado hace 2 h 10 min", "62 h", "41"]);
   await expect(row(page, "Cactus_7").getByRole("cell")).toHaveText(["Desconectado hace 1 h", "27 h", "65"]);
   await expect(row(page, "RompeTodo99").getByRole("cell")).toHaveText(["Baneado hace 2 días", "1 h", "2"]);
   await expect(detail(page)).toContainText("Elegí a alguien de la lista para ver sus números.");
   await expect(page.getByText(LATE_NUMBERS)).toBeVisible();
-  await page.goto("/jugadores?jugador=Cactus_7");
+  await page.goto("/servers/1/jugadores?jugador=Cactus_7");
   await expect(detail(page).getByRole("heading")).toHaveText("Cactus_7");
   await page.screenshot({ path: testInfo.outputPath("escritorio.png") });
 });
 
 test("se elige un jugador, se recarga y se vuelve atrás sin perder nada", async ({ page }) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await names(page).filter({ hasText: "Lunita22" }).click();
-  await expect(page).toHaveURL("/jugadores?jugador=Lunita22");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Lunita22");
   await expect(detail(page).getByRole("heading")).toHaveText("Lunita22");
   await expect(detail(page)).toContainText("Conectado hace 48 min");
   await expect(names(page).filter({ hasText: "Lunita22" })).toHaveAttribute("aria-current", "true");
@@ -46,7 +46,7 @@ test("se elige un jugador, se recarga y se vuelve atrás sin perder nada", async
   await names(page).filter({ hasText: "Cactus_7" }).click();
   await order(page).selectOption({ label: "Nombre" });
   await filter(page, "Desconectados").click();
-  await expect(page).toHaveURL("/jugadores?jugador=Cactus_7&orden=nombre&filtro=desconectados");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Cactus_7&orden=nombre&filtro=desconectados");
   await expect(names(page)).toHaveText(["Cactus_7", "PampaDev"]);
 
   await page.reload();
@@ -58,18 +58,18 @@ test("se elige un jugador, se recarga y se vuelve atrás sin perder nada", async
 
   // Después de recargar, volver atrás arma la página de nuevo. Sin recargar, ver la prueba que sigue.
   await page.goBack();
-  await expect(page).toHaveURL("/jugadores?jugador=Lunita22");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Lunita22");
   await expect(detail(page).getByRole("heading")).toHaveText("Lunita22");
   await expect(names(page)).toHaveText(IN_ORDER);
   await page.goBack();
-  await expect(page).toHaveURL("/jugadores");
+  await expect(page).toHaveURL("/servers/1/jugadores");
   await expect(detail(page)).toContainText("Elegí a alguien de la lista para ver sus números.");
   await page.goForward();
   await expect(detail(page).getByRole("heading")).toHaveText("Lunita22");
 });
 
 test("se vuelve atrás y adelante entre los elegidos sin recargar la página, y el orden y el filtro no dejan pasos", async ({ page }) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   // Hasta que la pantalla responde, los controles están deshabilitados: después, los clics ya no recargan.
   await expect(filter(page, "Todos")).toBeEnabled();
   await page.evaluate(() => Object.assign(window, { sinRecargar: true }));
@@ -77,20 +77,20 @@ test("se vuelve atrás y adelante entre los elegidos sin recargar la página, y 
   await names(page).filter({ hasText: "Cactus_7" }).click();
   await filter(page, "Desconectados").click();
   await order(page).selectOption({ label: "Nombre" });
-  await expect(page).toHaveURL("/jugadores?jugador=Cactus_7&orden=nombre&filtro=desconectados");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Cactus_7&orden=nombre&filtro=desconectados");
 
   await page.goBack();
-  await expect(page).toHaveURL("/jugadores?jugador=Lunita22");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Lunita22");
   await expect(detail(page).getByRole("heading")).toHaveText("Lunita22");
   await expect(names(page)).toHaveText(IN_ORDER);
   await expect(filter(page, "Todos")).toHaveAttribute("aria-pressed", "true");
   await expect(order(page)).toHaveValue("status");
   await page.goBack();
-  await expect(page).toHaveURL("/jugadores");
+  await expect(page).toHaveURL("/servers/1/jugadores");
   await expect(detail(page)).toContainText("Elegí a alguien de la lista para ver sus números.");
   await page.goForward();
   await page.goForward();
-  await expect(page).toHaveURL("/jugadores?jugador=Cactus_7&orden=nombre&filtro=desconectados");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Cactus_7&orden=nombre&filtro=desconectados");
   await expect(detail(page).getByRole("heading")).toHaveText("Cactus_7");
   await expect(names(page)).toHaveText(["Cactus_7", "PampaDev"]);
   await expect(filter(page, "Desconectados")).toHaveAttribute("aria-pressed", "true");
@@ -99,7 +99,7 @@ test("se vuelve atrás y adelante entre los elegidos sin recargar la página, y 
 });
 
 test("la lista sigue a los que entran y salen, sin perder el orden ni la selección", async ({ page, server }) => {
-  await page.goto("/jugadores?jugador=ElZorro");
+  await page.goto("/servers/1/jugadores?jugador=ElZorro");
   await expect(names(page)).toHaveText(IN_ORDER);
   // Entra el que se fue hace más: pasa al final de los conectados.
   server.join("PampaDev");
@@ -115,11 +115,11 @@ test("la lista sigue a los que entran y salen, sin perder el orden ni la selecci
   await expect(detail(page)).toContainText(/Desconectado hace \d+ s/);
   await expect(names(page)).toHaveText(["Cactus_7", "MateAmargo", "ElZorro", "Lunita22", "PampaDev", "RompeTodo99"]);
   await expect(detail(page).getByRole("heading")).toHaveText("ElZorro");
-  await expect(page).toHaveURL("/jugadores?jugador=ElZorro&orden=muertes");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=ElZorro&orden=muertes");
 });
 
 test("el filtro y la búsqueda se combinan, y si no queda nadie lo dice", async ({ page, server }) => {
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   await filter(page, "Conectados").click();
   await expect(filter(page, "Conectados")).toHaveAttribute("aria-pressed", "true");
   await expect(names(page)).toHaveText(["MateAmargo", "Lunita22", "ElZorro"]);
@@ -141,14 +141,14 @@ test("el filtro y la búsqueda se combinan, y si no queda nadie lo dice", async 
 });
 
 test("un nombre que no está en la lista no rompe la pantalla", async ({ page }) => {
-  await page.goto("/jugadores?jugador=Nadie&orden=cualquiera");
+  await page.goto("/servers/1/jugadores?jugador=Nadie&orden=cualquiera");
   await expect(names(page)).toHaveText(IN_ORDER);
   await expect(detail(page).getByRole("heading")).toHaveText("Nadie");
   await expect(detail(page)).toContainText("No hay ningún jugador con ese nombre.");
 });
 
 test("en el detalle están sus números", async ({ page }) => {
-  await page.goto("/jugadores?jugador=MateAmargo");
+  await page.goto("/servers/1/jugadores?jugador=MateAmargo");
   await expect(detail(page).getByRole("heading")).toHaveText("MateAmargo");
   await expect(detail(page)).toContainText("Conectado hace 2 h 10 min");
   await expect(detail(page).getByRole("term")).toHaveText(["Tiempo jugado", "Muertes", "Distancia recorrida", "Criaturas matadas"]);
@@ -157,7 +157,7 @@ test("en el detalle están sus números", async ({ page }) => {
 
 test("el muñequito saluda si está conectado, duerme si no está y tiene una reja si lo banearon, y con movimiento reducido queda quieto", async ({ page, server }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/jugadores?jugador=Lunita22");
+  await page.goto("/servers/1/jugadores?jugador=Lunita22");
   const landscape = detail(page).locator(".player-landscape");
   const looks = new Set<string>();
   for (const [pose, change] of [
@@ -180,22 +180,22 @@ test("el muñequito saluda si está conectado, duerme si no está y tiene una re
 test("con movimiento, el muñequito saluda y los que duermen roncan", async ({ page }) => {
   const animations = () =>
     page.evaluate(() => document.getAnimations().map((animation) => (animation as CSSAnimation).animationName).filter((name) => ["greet", "snore"].includes(name)));
-  await page.goto("/jugadores?jugador=MateAmargo");
+  await page.goto("/servers/1/jugadores?jugador=MateAmargo");
   await expect.poll(animations).toEqual(["greet"]);
-  await page.goto("/jugadores?jugador=PampaDev");
+  await page.goto("/servers/1/jugadores?jugador=PampaDev");
   await expect.poll(animations).toEqual(["snore", "snore"]);
 });
 
 test('desde el Inicio, "Ver" abre el detalle de ese jugador', async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/servers/1");
   await page.getByRole("region", { name: "Jugando ahora" }).getByRole("link", { name: "Ver a Lunita22" }).click();
-  await expect(page).toHaveURL("/jugadores?jugador=Lunita22");
+  await expect(page).toHaveURL("/servers/1/jugadores?jugador=Lunita22");
   await expect(detail(page).getByRole("heading")).toHaveText("Lunita22");
 });
 
 test("en el celular la tabla se lee entera, sin correrla de costado", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/jugadores?jugador=Cactus_7");
+  await page.goto("/servers/1/jugadores?jugador=Cactus_7");
   await expect(names(page)).toHaveText(IN_ORDER);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   for (const name of IN_ORDER) {
@@ -232,7 +232,7 @@ test("con un server de verdad se ven todos los que jugaron, con sus números, lo
   await panel.stopAgent();
   await panel.startAgent(server);
 
-  await page.goto("/jugadores?jugador=MateAmargo");
+  await page.goto("/servers/1/jugadores?jugador=MateAmargo");
   await expect(names(page)).toHaveText(["MateAmargo", "Lunita22", "Cactus_7", "ElZorro", "PampaDev", "RompeTodo99"]);
   await expect(row(page, "MateAmargo").getByRole("cell")).toHaveText([/^Conectado hace 1 min$/, "62 h 6 min", "41"]);
   await expect(row(page, "Lunita22").getByRole("cell")).toHaveText([/^Desconectado hace 2 h$/, "40 h 59 min", "0"]);
@@ -280,7 +280,7 @@ test("si hay conectados que no se sabe quiénes son, lo dice en vez de darlos po
   await server.readPlayers();
   await panel.stopAgent();
   await panel.startAgent(server);
-  await page.goto("/jugadores");
+  await page.goto("/servers/1/jugadores");
   const warning = page.getByText("Hay 1 conectado que no se sabe quién es: en la lista puede figurar como desconectado.");
   // El registro empezó con gente jugando: el juego nombra a uno solo de los dos.
   await expect(row(page, "MateAmargo").getByRole("cell").first()).toHaveText(/^Conectado hace/);
@@ -304,7 +304,7 @@ test("con un server de verdad que todavía no conoce a nadie, lo dice", async ({
   await server.look();
   await panel.stopAgent();
   await panel.startAgent(server);
-  await page.goto("/jugadores?filtro=baneados");
+  await page.goto("/servers/1/jugadores?filtro=baneados");
   await expect(names(page)).toHaveCount(0);
   await expect(empty(page)).toHaveText("Todavía no hay jugadores para mostrar.");
 });
