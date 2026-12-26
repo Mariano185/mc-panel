@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import { test, type TestContext } from "node:test";
+import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
 import { MAX_FAILURES } from "../src/lib/login-attempts.ts";
 import { type RequestOptions, submit } from "./browser.ts";
 import { runPanel, startPanel } from "./panel.ts";
-import { startProxy } from "./proxy.ts";
+import { PROXY_IDLE_MS, startProxy } from "./proxy.ts";
+import { openTab } from "./tab.ts";
 
 const PUBLIC = "https://panel.example.com";
 
@@ -74,6 +76,21 @@ test("a quien llega directo desde otra máquina no se le cree la dirección que 
   const direct = `http://${outside}:${new URL(panel.url).port}`;
   for (let i = 0; i < MAX_FAILURES; i++) assert.equal(await fail(direct, { headers: { "x-forwarded-for": `203.0.113.${i}` } }), 401);
   assert.equal(await fail(direct, { headers: { "x-forwarded-for": "203.0.113.99" } }), 429);
+});
+
+test("los datos en vivo pasan por el proxy en el momento, y no se cortan aunque no pase nada", async (t) => {
+  const server = new SimulatedServer({ seed: 1 });
+  const panel = await startPanel({ server, env: { PANEL_URL: PUBLIC } });
+  t.after(panel.close);
+  const tab = await openTab(t, { url: await startProxy(t, panel.url), cookie: panel.cookie });
+  await tab.next("snapshot");
+  assert.equal(tab.buffering, "no");
+  await server.sendCommand("say hola");
+  await tab.next("console", ({ line }) => line.text === "[Server] hola");
+  await new Promise((resolve) => setTimeout(resolve, PROXY_IDLE_MS + 2000));
+  assert.equal(tab.ended, false);
+  await server.sendCommand("say sigo acá");
+  await tab.next("console", ({ line }) => line.text === "[Server] sigo acá");
 });
 
 test("con una dirección de afuera mal escrita, el panel no arranca y dice por qué", async () => {
