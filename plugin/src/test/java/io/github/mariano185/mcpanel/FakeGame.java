@@ -106,7 +106,7 @@ final class FakeGame {
     notes.clear();
   }
 
-  /** Una antorcha en la pared es el único que se llama distinto que su ítem. */
+  /** Acá, una antorcha en la pared es el único que se llama distinto que su ítem. */
   private static Block block(Material type) {
     var block = mock(Block.class);
     var data = mock(BlockData.class);
@@ -189,7 +189,12 @@ final class FakeGame {
     }
 
     void place(Material type, int times) {
-      for (var i = 0; i < times; i++) builds.onPlace(new BlockPlaceEvent(block(type), mock(BlockState.class), mock(Block.class), stack(type, 1), player, true, EquipmentSlot.HAND));
+      for (var i = 0; i < times; i++) useOnBlock(type == Material.WALL_TORCH ? Material.TORCH : type, type);
+    }
+
+    /** Usa algo que deja un bloque distinto, como una azada. */
+    void useOnBlock(Material tool, Material result) {
+      builds.onPlace(new BlockPlaceEvent(block(result), mock(BlockState.class), mock(Block.class), stack(tool, 1), player, true, EquipmentSlot.HAND));
     }
 
     void dig(Material type, int times) {
