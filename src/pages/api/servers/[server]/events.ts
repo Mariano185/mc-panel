@@ -4,6 +4,7 @@ import { accountsDb } from "../../../../lib/accounts-db.ts";
 import { followAgent } from "../../../../lib/follow-agent.ts";
 import type { LiveEvent } from "../../../../lib/live.ts";
 import { accessTo } from "../../../../lib/permissions.ts";
+import { Quota, TOO_MANY } from "../../../../lib/quota.ts";
 import { findServer } from "../../../../lib/servers.ts";
 import { isOpen, markSeen } from "../../../../lib/session.ts";
 import { visibleEvent } from "../../../../lib/visible.ts";
@@ -14,9 +15,13 @@ const HEARTBEAT_MS = 20_000;
 const RECONNECT_MS = 1000;
 /** setTimeout no acepta esperas más largas: son casi 25 días, y la sesión dura 30. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+/** Las pestañas que cada cuenta puede tener abiertas a la vez. Al navegador que se pasa le toca reintentar. */
+const tabs = new Quota(20);
 
 /** Los datos en vivo, por SSE. Cada pestaña tiene su propia conexión con el agente. */
 export const GET: APIRoute = ({ locals, params, request }) => {
+  const closeTab = tabs.take(locals.session!.account.id);
+  if (!closeTab) return Response.json({ error: TOO_MANY }, { status: 429 });
   const encoder = new TextEncoder();
   let release = () => {};
 
@@ -45,6 +50,7 @@ export const GET: APIRoute = ({ locals, params, request }) => {
         if (!latest || accessTo(latest) !== accessTo(server)) cut();
       });
       release = () => {
+        closeTab();
         unfollow();
         clearInterval(heartbeat);
         clearTimeout(expiry);

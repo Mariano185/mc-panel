@@ -5,6 +5,7 @@ import { ActionError } from "../agent/action-error.ts";
 import type { ServerEvent } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { openAccounts } from "../src/lib/accounts-db.ts";
+import { DEMO_MEMBER } from "../src/lib/demo.ts";
 import { createPasswordLink } from "../src/lib/links.ts";
 import { SESSION_SECONDS } from "../src/lib/session.ts";
 import { send, submit } from "./browser.ts";
@@ -150,6 +151,18 @@ test("al cerrar las pestañas se liberan las conexiones con el agente", async (t
   assert.equal(server.listeners, 1);
   tabs[0]!.close();
   await eventually(() => server.listeners === 0, "todas cerradas");
+});
+
+test("cada cuenta tiene un tope de pestañas, y al cerrar una entra otra", async (t) => {
+  const { server, ...panel } = await panelWith(t, new CountingServer({ seed: 1 }));
+  const cookie = panel.cookie();
+  const tabs = await Promise.all(Array.from({ length: 20 }, () => openTab(t, panel, cookie)));
+  // Con otra sesión de la misma cuenta, es el mismo tope.
+  for (const other of [cookie, panel.cookie()]) assert.equal((await openTab(t, panel, other)).status, 429);
+  assert.equal((await openTab(t, panel, panel.cookie(undefined, DEMO_MEMBER))).status, 200);
+  tabs[0]!.close();
+  await eventually(() => server.listeners === 20, "una menos");
+  assert.equal((await openTab(t, panel, cookie)).status, 200);
 });
 
 test("tampoco quedan conexiones si el navegador se va antes de la respuesta", async (t) => {
