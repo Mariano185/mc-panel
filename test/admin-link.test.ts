@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { openAccounts } from "../src/lib/accounts-db.ts";
+import { createAdminLink } from "../src/lib/links.ts";
 import { send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 
@@ -75,4 +77,15 @@ test("un enlace inventado o anulado por otro más nuevo no sirve", async (t) => 
   assert.match((await submit(old, ADA)).body, /Este enlace se anuló/);
   for (const made of [`${url}/invitacion/no-existe`, `${old}a`]) assert.equal((await submit(made, ADA)).status, 404);
   assert.equal((await submit(current, ADA)).status, 303);
+});
+
+test("el enlace del admin vence a las 24 horas", async (t) => {
+  const { url, accounts } = await panelWith(t);
+  const db = openAccounts(accounts);
+  t.after(() => db.close());
+  const HOUR = 3_600_000;
+  const late = createAdminLink(db, Date.now() - 24 * HOUR);
+  assert.match((await submit(url + late, ADA)).body, /Este enlace venció/);
+  const inTime = createAdminLink(db, Date.now() - 24 * HOUR + 60_000);
+  assert.equal((await submit(url + inTime, ADA)).status, 303);
 });
