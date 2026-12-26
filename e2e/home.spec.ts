@@ -82,7 +82,7 @@ test("las últimas trampas están abajo a la derecha, por día, y las nuevas apa
   await page.goto("/servers/1");
   const items = cheats(page).getByRole("listitem");
   await expect(items).toHaveCount(5);
-  await expect(items.first()).toContainText("ElZorro se pasó a creativo");
+  await expect(items.first()).toContainText("ElZorro sacó 10 bloques de diamante del creativo");
   await expect(cheats(page).getByRole("heading", { level: 3 }).first()).toContainText(/^(Hoy|Ayer), /);
   const [here, log, now] = await Promise.all([cheats(page), activity(page), playing(page)].map((section) => section.boundingBox()));
   expect(here!.x).toBeGreaterThan(log!.x + log!.width);
