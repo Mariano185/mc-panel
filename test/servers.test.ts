@@ -5,7 +5,7 @@ import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { send } from "./browser.ts";
 import { kickEveryone, startPanel, wait } from "./panel.ts";
 
-const SCREENS = ["", "/consola", "/jugadores", "/graficos"];
+const SCREENS = ["", "/bitacora", "/consola", "/jugadores", "/graficos"];
 
 async function panelWith(t: TestContext, server = new SimulatedServer({ seed: 1 })) {
   const panel = await startPanel({ server });
@@ -28,10 +28,10 @@ async function panelWith(t: TestContext, server = new SimulatedServer({ seed: 1 
 
 test("las direcciones dicen de qué server son, y uno que no existe contesta 404 en todas", async (t) => {
   const { visit, cookie } = await panelWith(t);
-  assert.deepEqual((await visit("1", cookie())).map(({ status }) => status), [200, 200, 200, 200, 200, 405]);
+  assert.deepEqual((await visit("1", cookie())).map(({ status }) => status), [200, 200, 200, 200, 200, 200, 405]);
   for (const id of ["2", "0", "01x", "1%20OR%201", "99999999999999999999"]) {
     const replies = await visit(id, cookie());
-    assert.deepEqual(replies.map(({ status }) => status), Array(6).fill(404), id);
+    assert.deepEqual(replies.map(({ status }) => status), Array(7).fill(404), id);
     assert.match(replies[0]!.body, /Acá no hay nada/);
   }
 });
@@ -40,7 +40,7 @@ test("a quien no está en el server se le contesta lo mismo que si no existiera"
   const { visit, cookie } = await panelWith(t);
   const outsider = cookie(undefined, DEMO_NEWCOMER);
   const [real, missing] = [await visit("1", outsider), await visit("2", outsider)];
-  assert.deepEqual(real.map(({ status }) => status), Array(6).fill(404));
+  assert.deepEqual(real.map(({ status }) => status), Array(7).fill(404));
   assert.deepEqual(real, missing);
 });
 

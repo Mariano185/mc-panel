@@ -8,5 +8,5 @@ const snapshot = await takeSnapshot(server);
 ---
 
 <Panel title="Inicio">
-  <Home client:load initial={snapshot} playersPath={server.sees.players ? `${server.path}/jugadores` : null} />
+  <Home client:load initial={snapshot} path={server.path} seesPlayers={server.sees.players} />
 </Panel>

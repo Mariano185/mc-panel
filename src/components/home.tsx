@@ -9,13 +9,13 @@ import { ServerState } from "./server-state";
 import { Usage } from "./usage";
 import { Walkers } from "./walkers";
 
-/** `initial` es lo que se sabía al armar la página, para no mostrarla vacía. `playersPath` es null si esta cuenta no puede ver Jugadores. */
-export function Home({ initial, playersPath }: { initial: HomeSnapshot | null; playersPath: string | null }) {
+/** `initial` es lo que se sabía al armar la página, para no mostrarla vacía. `path` es la dirección del server, y `seesPlayers` si esta cuenta puede ver Jugadores. */
+export function Home({ initial, ...props }: { initial: HomeSnapshot | null; path: string; seesPlayers: boolean }) {
   const snapshot = useLive().snapshot ?? initial;
-  return snapshot && <LiveHome snapshot={snapshot} playersPath={playersPath} />;
+  return snapshot && <LiveHome snapshot={snapshot} {...props} />;
 }
 
-function LiveHome({ snapshot, playersPath }: { snapshot: HomeSnapshot; playersPath: string | null }) {
+function LiveHome({ snapshot, path, seesPlayers }: { snapshot: HomeSnapshot; path: string; seesPlayers: boolean }) {
   const { status, players, console: lines, activity, metrics } = snapshot;
   const now = useAgentNow(status);
   const online = players.filter((player) => player.status === "online").sort((a, b) => a.since - b.since);
@@ -35,8 +35,8 @@ function LiveHome({ snapshot, playersPath }: { snapshot: HomeSnapshot; playersPa
       </section>
       <Usage status={status} samples={metrics} now={now} />
       <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-[3fr_2fr]">
-        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={playersPath} now={now} />
-        <RecentActivity activity={activity} players={online.length} now={now} />
+        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={seesPlayers ? `${path}/jugadores` : null} now={now} />
+        <RecentActivity activity={activity} players={online.length} now={now} path={`${path}/bitacora`} />
       </div>
     </>
   );

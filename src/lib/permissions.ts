@@ -24,6 +24,7 @@ export const accessTo = ({ role, sees }: Server) => [role, ...Object.keys(PERMIS
 /** Las pantallas de un server, en el orden del menú, y qué piden. */
 const SCREENS: { path: string; label: string; needs: Permission | "owner" | null }[] = [
   { path: "", label: "Inicio", needs: null },
+  { path: "/bitacora", label: "Bitácora", needs: null },
   { path: "/consola", label: "Consola", needs: "console" },
   { path: "/jugadores", label: "Jugadores", needs: "players" },
   { path: "/graficos", label: "Gráficos", needs: "charts" },
