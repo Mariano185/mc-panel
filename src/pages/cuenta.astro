@@ -1,4 +1,5 @@
 ---
+import CodePassword from "../components/code-password.astro";
 import CodeSetup from "../components/code-setup.astro";
 import NewPasswordField from "../components/new-password-field.astro";
 import PasswordField from "../components/password-field.astro";
@@ -88,8 +89,7 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
           <>
             <p class="mb-3.5">Está activado. Si perdés el celular, pedile ayuda al admin.</p>
             <form method="post" class="bg-paper text-paper-foreground flex flex-col items-start gap-4 rounded-md p-6">
-              <div class="w-full max-w-90"><PasswordField id="code-password" name="current" label="Tu contraseña, para desactivarlo" autocomplete="current-password" describedBy={errors.codePassword ? "code-error" : undefined} invalid={!!errors.codePassword} /></div>
-              {errors.codePassword && <p id="code-error" role="alert" class="text-destructive font-semibold">{errors.codePassword}</p>}
+              <CodePassword purpose="para desactivarlo" error={errors.codePassword} />
               <button name="accion" value="desactivar-codigo" class="border-paper-border min-h-13 rounded-md border px-4.5 font-semibold">Desactivar</button>
             </form>
           </>
@@ -100,8 +100,7 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
         <form method="post" action="/cuenta" class="bg-paper text-paper-foreground flex flex-col items-start gap-4 rounded-md p-6">
           <p>Además de la contraseña, te pide un código de tu celular. Así, si alguien te la adivina, igual no entra.</p>
           {account.isAdmin && <p><strong>Sos el admin, así que es obligatorio:</strong> activalo para poder usar el panel.</p>}
-          <div class="w-full max-w-90"><PasswordField id="code-password" name="current" label="Tu contraseña, para activarlo" autocomplete="current-password" describedBy={errors.codePassword ? "code-error" : undefined} invalid={!!errors.codePassword} /></div>
-          {errors.codePassword && <p id="code-error" role="alert" class="text-destructive font-semibold">{errors.codePassword}</p>}
+          <CodePassword purpose="para activarlo" error={errors.codePassword} />
           <BlockButton name="accion" value="empezar-codigo">Activar</BlockButton>
         </form>
       )}
