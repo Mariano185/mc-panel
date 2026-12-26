@@ -4,6 +4,7 @@ import { openAccounts } from "../src/lib/accounts-db.ts";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
+import { eventually, openTab } from "./tab.ts";
 
 async function panelWith(t: TestContext) {
   const panel = await startPanel();
@@ -87,4 +88,25 @@ test("no se puede sumar al dueño ni a una cuenta que no existe", async (t) => {
     assert.equal((await press({ accion: "guardar", id, players: "on" })).status, 400, id);
     assert.doesNotMatch(await members(`?sumar=${id}`), /Sumar al server/);
   }
+});
+
+test("cambiarle lo que ve o sacarlo corta sus datos en vivo en el momento, y los de los demás no", async (t) => {
+  const panel = await panelWith(t);
+  const { press, link, owner, newcomer } = panel;
+  const id = idIn(await link("Sumar a TintaRoja"));
+  await press({ accion: "guardar", id, players: "on" });
+  const tab = await openTab(t, panel, newcomer.cookie);
+  const mine = await openTab(t, panel, owner.cookie);
+  const { access } = await tab.next("access");
+
+  // Guardar lo mismo no molesta a nadie.
+  await press({ accion: "guardar", id, players: "on" });
+  await press({ accion: "guardar", id });
+  await eventually(() => tab.ended, "el corte al cambiarle lo que ve");
+  const again = await openTab(t, panel, newcomer.cookie);
+  assert.notEqual((await again.next("access")).access, access, "el navegador se entera de que cambió");
+  await press({ accion: "sacar", id });
+  await eventually(() => again.ended, "el corte al sacarlo");
+  assert.equal((await openTab(t, panel, newcomer.cookie)).status, 404);
+  assert.equal(mine.ended, false);
 });

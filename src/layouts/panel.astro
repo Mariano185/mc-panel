@@ -1,7 +1,7 @@
 ---
 import { LiveNotice } from "../components/live-notice";
 import { askAgent } from "../lib/agent";
-import { screensOf } from "../lib/permissions";
+import { accessTo, screensOf } from "../lib/permissions";
 import { visibleStatus } from "../lib/visible";
 import Document from "./document.astro";
 
@@ -42,7 +42,7 @@ const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors 
         <button class:list={[itemClass, "text-muted-foreground w-full"]}>Salir</button>
       </form>
     </nav>
-    <main class="min-w-0 flex-1">
+    <main class="min-w-0 flex-1" data-access={server && accessTo(server)}>
       {server && <LiveNotice client:load initialMode={status && { simulated: status.simulated, readOnly: status.readOnly }} />}
       <slot />
     </main>
