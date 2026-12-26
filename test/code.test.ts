@@ -123,3 +123,27 @@ test("la demo dice el código, también si se entra varias veces seguidas", asyn
     assert.equal((await enterCode(pending, code)).status, 303);
   }
 });
+
+test("se desactiva con la contraseña, que cuenta para los límites", async (t) => {
+  const { cookie, press, begin, myAccount, url } = await panelWith(t);
+  const me = cookie(undefined, DEMO_NEWCOMER);
+  await press(me, { accion: "activar-codigo", code: appCode(writtenKey(await begin(me))) });
+  for (let i = 0; i < 4; i++) {
+    const wrong = await press(me, { accion: "desactivar-codigo", current: "otra" });
+    assert.deepEqual([wrong.status, /La contraseña no es esa/.test(wrong.body)], [400, true]);
+  }
+  assert.equal((await press(me, { accion: "desactivar-codigo", current: "otra" })).status, 400);
+  assert.equal((await press(me, { accion: "desactivar-codigo", current: "demo" })).status, 429);
+  assert.match(await myAccount(me), /Está activado/);
+  assert.equal((await press(me, { accion: "desactivar-codigo", current: "demo" }, { from: "127.0.0.8" })).status, 303);
+  assert.doesNotMatch(await myAccount(me), /Está activado/);
+  assert.equal((await submit(`${url}/login`, { name: DEMO_NEWCOMER, password: "demo" })).headers.location, "/");
+});
+
+test("el admin no puede desactivarlo", async (t) => {
+  const { cookie, press, myAccount } = await panelWith(t);
+  const owner = cookie();
+  assert.doesNotMatch(await myAccount(owner), /Desactivar/);
+  assert.equal((await press(owner, { accion: "desactivar-codigo", current: "demo" })).status, 400);
+  assert.match(await myAccount(owner), /Está activado/);
+});

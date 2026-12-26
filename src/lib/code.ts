@@ -27,3 +27,8 @@ export function useCode(db: DatabaseSync, accountId: number, code: string, now =
   if (!step) return false;
   return db.prepare("UPDATE accounts SET code_on = 1, code_step = ? WHERE id = ? AND code_key = ? AND code_step < ?").run(step, accountId, code_key, step).changes === 1;
 }
+
+/** Deja de pedirlo al entrar y olvida la clave. */
+export function turnOffCode(db: DatabaseSync, accountId: number) {
+  db.prepare("UPDATE accounts SET code_key = NULL, code_on = 0 WHERE id = ?").run(accountId);
+}
