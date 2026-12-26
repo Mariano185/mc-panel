@@ -67,6 +67,8 @@ interface Entry extends Source {
 }
 
 const SECRET = Symbol("una línea que puede traer una contraseña");
+/** Cuántos de los que se fueron se recuerdan: en un server abierto, cualquiera puede entrar con miles de nombres inventados. */
+const MAX_GONE = 500;
 /** Un error enorme no puede ocupar la memoria del agente. */
 const MAX_TEXT = 10_000;
 
@@ -145,6 +147,16 @@ export class ServerLog {
     if (player && (kind === "join" || kind === "leave")) {
       this.#players.delete(player);
       this.#players.set(player, { name: player, online: kind === "join", since: at });
+      this.#forgetGone();
+    }
+  }
+
+  /** El mapa está ordenado por lo último que hizo cada uno: se van primero los que se fueron hace más. */
+  #forgetGone() {
+    const gone = [...this.#players.values()].filter(({ online }) => !online);
+    for (const { name } of gone.slice(0, -MAX_GONE)) {
+      this.#players.delete(name);
+      this.#addresses.delete(nameKey(name));
     }
   }
 

@@ -455,3 +455,13 @@ test("las entradas y salidas que ve pasar quedan en la bitácora; las de antes d
   const activity = (await ask(socketPath, "activity.list")).data.map(({ kind, at: when, player }: { kind: string; at: number; player: string }) => [kind, player, when]);
   assert.deepEqual(activity, [["join", "MateAmargo", at("20:59:03")], ["leave", "MateAmargo", at("21:05:44")]]);
 });
+
+test("si entran miles de cuentas inventadas, se olvida a los que se fueron hace más, y nunca a los conectados", async (t) => {
+  const { socketPath, write, read, onlineNames } = await watchLog(t);
+  const visit = (name: string) => `[20:57:00] [Server thread/INFO]: ${name} joined the game\n[20:57:01] [Server thread/INFO]: ${name} left the game\n`;
+  write("[20:56:00] [Server thread/INFO]: MateAmargo joined the game\n" + Array.from({ length: 2000 }, (_, i) => visit(`Bot_${i}`)).join(""), at("20:57:02"));
+  await read();
+  const names = (await ask(socketPath, "players.list")).data.map(({ name }: Player) => name);
+  assert.deepEqual([names.length, names.includes("Bot_1999"), names.includes("Bot_0")], [501, true, false]);
+  assert.deepEqual(await onlineNames(), ["MateAmargo"]);
+});
