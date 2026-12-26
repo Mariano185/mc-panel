@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { send } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 
@@ -32,4 +33,12 @@ test("las direcciones dicen de qué server son, y uno que no existe contesta 404
     assert.deepEqual(replies.map(({ status }) => status), Array(6).fill(404), id);
     assert.match(replies[0]!.body, /Acá no hay nada/);
   }
+});
+
+test("a quien no está en el server se le contesta lo mismo que si no existiera", async (t) => {
+  const { visit, cookie } = await panelWith(t);
+  const outsider = cookie(undefined, DEMO_NEWCOMER);
+  const [real, missing] = [await visit("1", outsider), await visit("2", outsider)];
+  assert.deepEqual(real.map(({ status }) => status), Array(6).fill(404));
+  assert.deepEqual(real, missing);
 });
