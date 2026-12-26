@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { actions } from "./actions.ts";
 import { startAgent } from "./agent.ts";
-import type { ConsoleLine, MetricsSample, UsageHistory } from "./minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, MetricsSample, UsageHistory } from "./minecraft-server.ts";
 import { ask, raw, serve, statusOf } from "../test/agent.ts";
 import { kickEveryone } from "../test/panel.ts";
 import { SimulatedServer } from "./simulated-server.ts";
@@ -223,7 +223,7 @@ test("si se cae durante la espera, igual termina como se pidió", async (t) => {
     wait(server, 20);
     assert.equal(await stateOf(socketPath), state);
     const kinds = (await ask(socketPath, "activity.list")).data.map((item: any) => item.kind);
-    assert.equal(kinds[kinds.indexOf("crashed") + 1], state === "running" ? "started" : "stopped");
+    assert.equal(kinds[kinds.lastIndexOf("crashed") + 1], state === "running" ? "started" : "stopped");
   }
 });
 
@@ -1063,6 +1063,34 @@ test("el historial simulado sigue con lo que va pasando: si se apaga, queda un h
   assert.ok(Math.abs(from - off) <= MIN && Math.abs(to - on) <= MIN, `${from - off} ${to - on}`);
 });
 
+test("la bitácora simulada tiene 30 días que cierran con lo demás", async (t) => {
+  const now = Date.UTC(2026, 0, 31, 12, 0, 40);
+  const { server, socketPath } = await agentWith(t, new SimulatedServer({ seed: 1, now }));
+  const items: ActivityItem[] = [];
+  for (let more = true; more; ) {
+    const { data } = await ask(socketPath, "activity.page", items[0] && { before: items[0].id });
+    items.unshift(...data.items);
+    more = data.more;
+  }
+  assert.ok(items.length > 100 && items[0]!.at > now - 30 * 24 * HOUR && items[0]!.at < now - 28 * 24 * HOUR, `${items.length} desde ${items[0]!.at}`);
+  items.reduce((previous, item) => (assert.ok(item.at >= previous.at), item));
+  // Estuvo apagado cuando los gráficos muestran un hueco, y ahí no juega nadie.
+  const off = holes((await ask(socketPath, "metrics.history", { range: "30d" })).data);
+  const stops = items.filter(({ kind }) => kind === "stopped");
+  assert.equal(stops.length, off.length);
+  for (const [i, { from, to }] of off.entries()) {
+    assert.ok(Math.abs(stops[i]!.at - from) <= MIN);
+    assert.ok(items.every(({ at, player }) => !player || at < from || at >= to));
+  }
+  assert.ok(items.some(({ kind }) => kind === "crashed"));
+  // Cada uno entra y sale, una vez cada una, y termina como lo muestra Jugadores.
+  for (const { name, status, since } of await server.players()) {
+    const own = items.filter(({ player }) => player === name);
+    own.forEach(({ kind }, i) => assert.equal(kind, i % 2 ? "leave" : "join", name));
+    assert.deepEqual([own.at(-1)!.kind, own.at(-1)!.at], [status === "online" ? "join" : "leave", since], name);
+  }
+});
+
 test("lleva la actividad, sin el chat", async (t) => {
   const { server, socketPath } = await agentWith(t);
   const list = async () => (await ask(socketPath, "activity.list")).data as { id: number; at: number; kind: string; player?: string }[];
@@ -1083,7 +1111,7 @@ test("lleva la actividad, sin el chat", async (t) => {
   server.failNextStart();
   await ask(socketPath, "server.start");
   wait(server, 6);
-  const news = (await list()).slice(before.length);
+  const news = (await list()).filter(({ id }) => id > before.at(-1)!.id);
   assert.deepEqual(news.slice(0, 2).map(({ kind, player }) => [kind, player]), [["join", "Cactus_7"], ["leave", "ElZorro"]]);
   assert.deepEqual(news.map(({ kind }) => kind).filter((kind) => kind !== "join" && kind !== "leave"), ["crashed", "started", "stopped", "start_failed"]);
   const ids = (await list()).map(({ id }) => id);

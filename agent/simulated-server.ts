@@ -109,11 +109,11 @@ export class SimulatedServer implements MinecraftServer {
     this.#players = inventedPlayers(this.#now);
     // Del registro sale la IP de los que entraron desde que arrancó.
     for (const player of this.#players) if (player.status === "online" || (player.status === "offline" && player.since > this.#since)) this.#learnAddress(player);
-    this.#activity = inventedActivity(this.#since, this.#players);
+    this.#activity = inventedActivity(this.#since, this.#players, this.#seed);
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
     for (const sample of this.#samples) this.#addToMinutes(sample);
     this.#inventedUntil = this.#minutes[0]!.at;
-    for (const line of inventedConsole(this.#since, this.#now, this.#activity, this.#seed)) {
+    for (const line of inventedConsole(this.#since, this.#now, this.#activity.filter(({ at }) => at >= this.#since), this.#seed)) {
       this.#console = addConsoleLine(this.#console, { id: this.#nextLineId++, ...line });
     }
   }

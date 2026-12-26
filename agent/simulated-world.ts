@@ -25,13 +25,26 @@ export function inventedPlayers(now: number): Player[] {
 /** De dónde entra el jugador que está en ese lugar de la lista. Son IPs reservadas para ejemplos: no son de nadie. */
 export const inventedAddress = (index: number) => `203.0.113.${10 + index}`;
 
-/** Cómo llegaron a estar así esos jugadores. */
-export function inventedActivity(startedAt: number, players: Player[]): ActivityItem[] {
-  const past: Omit<ActivityItem, "id">[] = [
-    { at: startedAt, kind: "started" },
-    ...players.filter(({ since }) => since > startedAt).flatMap(({ name: player, status, since }): Omit<ActivityItem, "id">[] =>
-      status === "online" ? [{ at: since, kind: "join", player }] : [{ at: since - 2 * HOUR, kind: "join", player }, { at: since, kind: "leave", player }]),
-  ];
+/** Lo que pasó en los últimos 30 días, hasta que esos jugadores quedaron como están. */
+export function inventedActivity(startedAt: number, players: Player[], seed: number): ActivityItem[] {
+  const random = seededRandom(seed);
+  const off = timesOff(startedAt);
+  const past: Omit<ActivityItem, "id">[] = off.flatMap(({ from, to }): Omit<ActivityItem, "id">[] => [{ at: from, kind: "stopped" }, { at: to, kind: "started" }]);
+  // Una caída, a una hora en la que no jugaba nadie.
+  const crashedAt = startedAt - 5 * DAY - 6 * HOUR;
+  past.push({ at: crashedAt, kind: "crashed" }, { at: crashedAt + 45 * SECOND, kind: "started" });
+  for (const { name: player, status, since } of players) {
+    const lastJoin = status === "online" ? since : since - 2 * HOUR;
+    past.push({ at: lastJoin, kind: "join", player });
+    if (status !== "online") past.push({ at: since, kind: "leave", player });
+    // Antes, algunos días, un rato.
+    for (let day = 1; day <= 29; day++) {
+      const join = startedAt - day * DAY + Math.floor(random() * 6 * HOUR);
+      const leave = join + Math.floor((0.2 + random() * 2.3) * HOUR);
+      const wasOff = off.some(({ from, to }) => leave >= from && join <= to);
+      if (random() < 0.4 && leave < lastJoin && !wasOff) past.push({ at: join, kind: "join", player }, { at: leave, kind: "leave", player });
+    }
+  }
   return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
 }
 
