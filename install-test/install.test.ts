@@ -215,6 +215,7 @@ test("con algo mal no se instala, y no queda nada a medias", async () => {
     [{}, ["v0.0.0"], /404/],
     [{}, ["../v1"], /no es una versión/],
     [{}, [TAMPERED], /no coincide con su suma/],
+    [{ url: "https://panel.example.com" }, [BEFORE_ACCOUNTS], /no tiene cuentas/],
     // Pasa todos los controles, y recién al arrancar se ve que no anda.
     [{}, [BROKEN], /mc-panel-agent no quedó andando/],
   ] as [Record<string, string>, string[], RegExp][]) {
