@@ -107,3 +107,30 @@ test("borrar el archivo del plugin no borra lo que ya se copió", async (t) => {
   rmSync(where.plugin, { recursive: true });
   assert.deepEqual(who(await (await startAgent(t, where)).all()), ["ElZorro", "Lunita22"]);
 });
+
+test("una línea dañada, enorme o de un tipo desconocido se saltea con un aviso, y lo demás sigue", async (t) => {
+  const { write, path, ...where } = files(t);
+  const bad: (object | string)[] = [
+    "esto no es JSON", "[]", "null", '{"id":"', { id: "corto" }, { id: undefined }, { at: "hoy" }, { at: -1 }, { player: undefined }, { player: "@a" }, { player: "<b>hola</b>" },
+    { type: "vuela" }, { type: "constructor" }, { type: 3 }, { detail: null }, { detail: {} }, { detail: { mode: "dios" } }, { detail: { mode: "survival", from: "creative" } },
+    { detail: { mode: "survival", from: "creative", seconds: -3 } }, `{"id":"${"x".repeat(700_000)}"}`,
+  ];
+  write({ player: "ElZorro" });
+  for (const line of bad) write(line);
+  // Lo que no se conoce de una línea buena no pasa.
+  write({ player: "Lunita22", detail: { mode: "creative", extra: "<script>" }, otro: 1 });
+  const { server, all, warnings } = await startAgent(t, where);
+  assert.deepEqual(who(await all()), ["ElZorro", "Lunita22"]);
+  assert.doesNotMatch(JSON.stringify(await all()), /script/);
+  assert.deepEqual(warnings, [`En cheats-2026-12.jsonl hay ${bad.length} líneas que no se entienden: se saltean.`]);
+
+  // Una a medio escribir se espera, y no se avisa de nuevo por las de antes.
+  const half = JSON.stringify({ id: "20000000-0000-4000-8000-000000000001", at: T0, type: "mode", player: "PampaDev", detail: { mode: "creative" } });
+  appendFileSync(path("2026-12"), half.slice(0, 60));
+  await server.readCheats();
+  assert.equal((await all()).length, 2);
+  appendFileSync(path("2026-12"), `${half.slice(60)}\n`);
+  await server.readCheats();
+  assert.deepEqual(who(await all()), ["ElZorro", "Lunita22", "PampaDev"]);
+  assert.equal(warnings.length, 1);
+});
