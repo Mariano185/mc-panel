@@ -5,6 +5,7 @@ import { Landscape } from "./landscape";
 import { PlayersOnline } from "./players-online";
 import { PowerControls } from "./power-controls";
 import { RecentActivity } from "./recent-activity";
+import { RecentCheats } from "./recent-cheats";
 import { ServerState } from "./server-state";
 import { Usage } from "./usage";
 import { Walkers } from "./walkers";
@@ -16,7 +17,7 @@ export function Home({ initial, ...props }: { initial: HomeSnapshot | null; path
 }
 
 function LiveHome({ snapshot, path, seesPlayers }: { snapshot: HomeSnapshot; path: string; seesPlayers: boolean }) {
-  const { status, players, console: lines, activity, metrics } = snapshot;
+  const { status, players, console: lines, activity, cheats, metrics } = snapshot;
   const now = useAgentNow(status);
   const online = players.filter((player) => player.status === "online").sort((a, b) => a.since - b.since);
   return (
@@ -35,8 +36,11 @@ function LiveHome({ snapshot, path, seesPlayers }: { snapshot: HomeSnapshot; pat
       </section>
       <Usage status={status} samples={metrics} now={now} />
       <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-[3fr_2fr]">
-        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={seesPlayers ? `${path}/jugadores` : null} now={now} />
-        <RecentActivity activity={activity} players={online.length} now={now} path={`${path}/bitacora`} />
+        <div className="flex min-w-0 flex-col gap-8 lg:order-1">
+          <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={seesPlayers ? `${path}/jugadores` : null} now={now} />
+          <RecentCheats cheats={cheats} plugin={status.plugin} players={online.length} now={now} path={`${path}/tramposos`} />
+        </div>
+        <RecentActivity activity={activity} above={`${online.length} ${cheats.at(-1)?.id}`} now={now} path={`${path}/bitacora`} />
       </div>
     </>
   );

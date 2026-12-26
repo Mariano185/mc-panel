@@ -19,7 +19,7 @@ interface Props {
 /** Los conectados, por escrito: el paisaje no lo ve todo el mundo. `count` es cuántos dice el juego que hay, y `now` la hora del agente. */
 export function PlayersOnline({ players, count, running, playersPath, now }: Props) {
   return (
-    <section aria-labelledby="players-online" className="lg:order-1">
+    <section aria-labelledby="players-online">
       <h2 id="players-online" className="mb-2 text-xl font-semibold">Jugando ahora</h2>
       {players.length === 0 ? (
         <p className="text-muted-foreground">{running ? withoutNames(count) : "El server no está prendido, así que no hay nadie."}</p>

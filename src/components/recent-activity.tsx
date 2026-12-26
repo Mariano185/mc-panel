@@ -7,11 +7,11 @@ const SHOWN = 10;
 
 /**
  * La bitácora: lo último que pasó, con lo más nuevo arriba. `now` es la hora del agente y `path`, la dirección de la bitácora entera.
- * En pantallas angostas va abajo de los jugadores, y `players` es cuántos hay: al cambiar, todo se corre.
+ * En pantallas angostas va abajo de los jugadores y de los tramposos, y `above` cambia cuando cambian: ahí todo se corre.
  */
-export function RecentActivity({ activity, players, now, path }: { activity: ActivityItem[]; players: number; now: number; path: string }) {
+export function RecentActivity({ activity, above, now, path }: { activity: ActivityItem[]; above: string; now: number; path: string }) {
   const entries = describeActivity(activity).slice(0, SHOWN);
-  const section = useGlide<HTMLElement>(players);
+  const section = useGlide<HTMLElement>(above);
   const list = useGlidingList<HTMLOListElement>(entries[0]?.id);
   return (
     <section ref={section} aria-labelledby="recent-activity">
