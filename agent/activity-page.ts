@@ -1,5 +1,5 @@
 import type { ActivityItem, ActivityPage, ActivityQuery } from "./minecraft-server.ts";
-import { sameName } from "./params.ts";
+import { nameKey, sameName } from "./params.ts";
 
 /** Lo que entra en una página de la bitácora. */
 const PAGE_ITEMS = 50;
@@ -19,4 +19,11 @@ export function activityPage(newestFirst: Iterable<ActivityItem>, { before = Inf
     items.push(item);
   }
   return { items: items.reverse(), more: false };
+}
+
+/** Los nombres que aparecen, por orden alfabético. Si uno está escrito de dos maneras, queda la última. */
+export function activityPlayers(newestFirst: Iterable<ActivityItem>): string[] {
+  const names = new Map<string, string>();
+  for (const { player } of newestFirst) if (player !== undefined && !names.has(nameKey(player))) names.set(nameKey(player), player);
+  return [...names.keys()].sort().map((key) => names.get(key)!);
 }

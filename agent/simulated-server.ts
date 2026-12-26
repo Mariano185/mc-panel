@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { activityPage } from "./activity-page.ts";
+import { activityPage, activityPlayers } from "./activity-page.ts";
 import {
   type ActivityItem, type ActivityKind, type ActivityQuery, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
   type MinecraftServer, type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
@@ -309,6 +309,10 @@ export class SimulatedServer implements MinecraftServer {
 
   async activityPage(query: ActivityQuery) {
     return activityPage(this.#activity.toReversed(), query);
+  }
+
+  async activityPlayers() {
+    return activityPlayers(this.#activity.toReversed());
   }
 
   async recentMetrics() {

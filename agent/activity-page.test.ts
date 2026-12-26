@@ -25,6 +25,7 @@ async function agentWith(t: TestContext, past: [ActivityKind, string?][], { save
   const { socketPath } = await serve(t, server);
   return {
     page: async (params: object = {}) => (await ask(socketPath, "activity.page", params)).data as ActivityPage,
+    players: async () => (await ask(socketPath, "activity.players")).data as string[],
     ask: (params: object) => ask(socketPath, "activity.page", params),
     /** El server se apaga: una cosa más en la bitácora. */
     stop: async () => {
@@ -83,4 +84,9 @@ test("la bitácora se puede filtrar por jugador, y por la gente o el server", as
   assert.deepEqual(await seen({ player: "NuncaEntro" }), [[], false]);
   assert.deepEqual(await seen({ player: "ElZorro", about: "server" }), [[], false]);
   for (const bad of [{ player: "@a" }, { player: 1 }, { about: "todo" }, { about: null }]) assert.equal((await ask(bad)).error?.code, "invalid_params");
+});
+
+test("dice quiénes aparecen en la bitácora, en orden y sin repetir", async (t) => {
+  const { players } = await agentWith(t, [["started"], ["join", "elzorro"], ["join", "Lunita22"], ["join", "Cactus_7"], ["join", "ElZorro"], ["leave", "Lunita22"]]);
+  assert.deepEqual(await players(), ["Cactus_7", "ElZorro", "Lunita22"]);
 });

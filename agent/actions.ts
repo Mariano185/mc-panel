@@ -59,6 +59,7 @@ export const actions = {
 
   "activity.list": reads(params({}), (server) => server.activity()),
   "activity.page": reads(params({ before: optional(itemId), player: optional(playerName), about: optional(oneOf(ACTIVITY_ABOUT)) }), (server, query) => server.activityPage(query)),
+  "activity.players": reads(params({}), (server) => server.activityPlayers()),
 
   "metrics.recent": reads(params({}), (server) => server.recentMetrics()),
   "metrics.history": reads(params({ range: oneOf(HISTORY_RANGES) }), (server, { range }) => server.metricsHistory(range)),

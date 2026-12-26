@@ -20,6 +20,9 @@ export interface ReadableServer {
   /** Una página de la bitácora, para ir hacia atrás en lo que se guarda. */
   activityPage(query: ActivityQuery): Promise<ActivityPage>;
 
+  /** Los que aparecen en la bitácora, por orden alfabético. */
+  activityPlayers(): Promise<string[]>;
+
   /** Las muestras de uso de la última hora, de la más vieja a la más nueva. */
   recentMetrics(): Promise<MetricsSample[]>;
 
