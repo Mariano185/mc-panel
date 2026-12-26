@@ -1,3 +1,5 @@
+import type { Page } from "./pages.ts";
+
 /** Lo que el agente puede mirar de un server de Minecraft, sea real o simulado. */
 export interface ReadableServer {
   /** Si es true, el agente rechaza todo lo que cambie algo. */
@@ -170,14 +172,7 @@ export interface ActivityQuery {
   about?: (typeof ACTIVITY_ABOUT)[number];
 }
 
-export interface ActivityPage {
-  /** De lo más viejo a lo más nuevo. */
-  items: ActivityItem[];
-  /** Si más atrás hay más. */
-  more: boolean;
-  /** El número de lo último que pasó, entre o no en los filtros: así se sabe desde dónde seguir. 0 si no pasó nada. */
-  newest: number;
-}
+export type ActivityPage = Page<ActivityItem>;
 
 /** Quiénes pueden entrar cuando está prendida. Es opcional: el panel nunca la prende solo. */
 export interface Whitelist {
