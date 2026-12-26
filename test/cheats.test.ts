@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Amounts, type Cheat, CHEAT_KINDS, type CheatCommand, type CheatDetail } from "../agent/minecraft-server.ts";
+import { type Amounts, type Cheat, CHEAT_FILTERS, type CheatCommand, type CheatDetail } from "../agent/minecraft-server.ts";
 import { CHEAT_LOG, describeCheats } from "../src/lib/cheats.ts";
 import { filtersSearch, type LogEntry, readFilters } from "../src/lib/logs.ts";
 
@@ -58,7 +58,7 @@ test("de un comando se dice para qué lo usó, o se muestra como lo escribió", 
 });
 
 test("cada tipo de trampa tiene su filtro en la dirección", () => {
-  for (const kind of CHEAT_KINDS) assert.deepEqual(readFilters(CHEAT_LOG, filtersSearch(CHEAT_LOG, { kind })), { kind });
+  for (const kind of CHEAT_FILTERS) assert.deepEqual(readFilters(CHEAT_LOG, filtersSearch(CHEAT_LOG, { kind })), { kind });
 });
 
 test("los bloques se cuentan en total, y por tipo en el detalle", () => {

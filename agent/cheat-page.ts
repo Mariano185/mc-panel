@@ -1,9 +1,9 @@
-import type { Cheat, CheatKind, CheatPage, CheatQuery } from "./minecraft-server.ts";
+import type { Cheat, CheatFilter, CheatPage, CheatQuery } from "./minecraft-server.ts";
 import { involved, takePage } from "./pages.ts";
 import { sameName } from "./params.ts";
 
 /** Con qué filtro se ve cada trampa. */
-const FILTERS: Record<Cheat["kind"], CheatKind> = { mode: "mode", take: "take", blocks: "blocks", op: "commands", command: "commands" };
+const FILTERS: Record<Cheat["kind"], CheatFilter> = { mode: "mode", take: "take", blocks: "blocks", op: "commands", command: "commands" };
 
 /** Si una trampa entra en lo que se está mirando. */
 export const matchesCheat = (cheat: Cheat, { player, kind }: Pick<CheatQuery, "player" | "kind">) =>
