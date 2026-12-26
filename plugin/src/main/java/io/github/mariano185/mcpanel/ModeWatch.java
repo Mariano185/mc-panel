@@ -16,7 +16,8 @@ import org.bukkit.persistence.PersistentDataType;
 /** Quién se pone en creativo o espectador, y cuándo vuelve. */
 final class ModeWatch implements Listener {
   private static final int TICKS_PER_SECOND = 20;
-  /** Cuánto llevaba jugado al ponerse en ese modo. El juego lo guarda con el jugador, así que sobrevive a un reinicio. */
+  /** En qué modo está y cuánto llevaba jugado al ponerse. El juego lo guarda con el jugador, así que sobrevive a un reinicio. */
+  private static final NamespacedKey MODE = new NamespacedKey("mc_panel", "cheat_mode");
   private static final NamespacedKey SINCE = new NamespacedKey("mc_panel", "cheat_mode_since");
 
   private final CheatLog log;
@@ -29,10 +30,30 @@ final class ModeWatch implements Listener {
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onChange(PlayerGameModeChangeEvent event) {
     var player = event.getPlayer();
-    var from = player.getGameMode();
-    var to = event.getNewGameMode();
-    if (from == to || (!isCheat(from) && !isCheat(to))) return;
+    // Si es igual, el juego se lo cambió mientras lo cargaba: eso se ve al entrar.
+    if (player.getGameMode() != event.getNewGameMode()) change(player, player.getGameMode(), event.getNewGameMode());
+  }
 
+  @EventHandler(priority = EventPriority.MONITOR)
+  void onJoin(PlayerJoinEvent event) {
+    var player = event.getPlayer();
+    var mode = player.getGameMode();
+    var before = savedMode(player);
+    if (!isCheat(mode)) {
+      // Salió en creativo y el server no lo dejó entrar así.
+      if (before != null) change(player, before, mode);
+      return;
+    }
+    if (before != mode) start(player, mode);
+    var detail = new JsonObject();
+    detail.addProperty("mode", nameOf(mode));
+    detail.addProperty("joined", true);
+    log.note("mode", player.getName(), detail);
+    log.announce(player.getName() + " entró en " + inSpanish(mode));
+  }
+
+  private void change(Player player, GameMode from, GameMode to) {
+    if (!isCheat(from) && !isCheat(to)) return;
     var detail = new JsonObject();
     detail.addProperty("mode", nameOf(to));
     if (isCheat(from)) {
@@ -42,25 +63,24 @@ final class ModeWatch implements Listener {
     log.note("mode", player.getName(), detail);
     log.announce(player.getName() + (isCheat(to) ? " se pasó a " : " volvió a ") + inSpanish(to));
 
-    if (isCheat(to)) start(player);
-    else player.getPersistentDataContainer().remove(SINCE);
+    if (isCheat(to)) start(player, to);
+    else forget(player);
   }
 
-  @EventHandler(priority = EventPriority.MONITOR)
-  void onJoin(PlayerJoinEvent event) {
-    var player = event.getPlayer();
-    var mode = player.getGameMode();
-    if (!isCheat(mode)) return;
-    if (player.getPersistentDataContainer().get(SINCE, PersistentDataType.INTEGER) == null) start(player);
-    var detail = new JsonObject();
-    detail.addProperty("mode", nameOf(mode));
-    detail.addProperty("joined", true);
-    log.note("mode", player.getName(), detail);
-    log.announce(player.getName() + " entró en " + inSpanish(mode));
-  }
-
-  private static void start(Player player) {
+  private static void start(Player player, GameMode mode) {
+    player.getPersistentDataContainer().set(MODE, PersistentDataType.STRING, mode.name());
     player.getPersistentDataContainer().set(SINCE, PersistentDataType.INTEGER, ticksPlayed(player));
+  }
+
+  private static void forget(Player player) {
+    player.getPersistentDataContainer().remove(MODE);
+    player.getPersistentDataContainer().remove(SINCE);
+  }
+
+  /** En qué modo de trampa estaba la última vez que se lo vio, o null si en ninguno. */
+  private static GameMode savedMode(Player player) {
+    var name = player.getPersistentDataContainer().get(MODE, PersistentDataType.STRING);
+    return name == null ? null : GameMode.valueOf(name);
   }
 
   /** Cuenta solo lo jugado: si salió y volvió otro día, ese tiempo no estuvo en creativo. */
