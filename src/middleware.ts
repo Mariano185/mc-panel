@@ -1,6 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
-import { configuredPasswordHash } from "./lib/password.ts";
-import { SESSION_COOKIE, sessionExpiry } from "./lib/session.ts";
+import { accountsDb } from "./lib/accounts-db.ts";
+import { findSession, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
 const PUBLIC = ["/login", "/invitacion/[secret]"];
@@ -12,10 +12,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response("El pedido viene de otro sitio.", { status: 403 });
   }
 
-  locals.sessionExpiresAt = sessionExpiry(cookies.get(SESSION_COOKIE)?.value, configuredPasswordHash(), Date.now());
-  if (locals.sessionExpiresAt === null && !PUBLIC.includes(routePattern)) {
+  locals.session = findSession(accountsDb(), cookies.get(SESSION_COOKIE)?.value);
+  if (!locals.session && !PUBLIC.includes(routePattern)) {
     if (url.pathname.startsWith("/api/")) {
-      return Response.json({ error: "Tenés que entrar con la contraseña." }, { status: 401 });
+      return Response.json({ error: "Tenés que entrar con tu cuenta." }, { status: 401 });
     }
     return context.redirect("/login", 303);
   }

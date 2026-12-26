@@ -7,11 +7,10 @@ import { findByPassword, hasAdmin } from "../lib/accounts";
 import { accountsDb } from "../lib/accounts-db";
 import { DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../lib/demo";
 import { readForm } from "../lib/form";
-import { configuredPasswordHash } from "../lib/password";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../lib/session";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
 
-if (Astro.locals.sessionExpiresAt !== null) return Astro.redirect("/", 303);
+if (Astro.locals.session) return Astro.redirect("/", 303);
 
 let name = "";
 let error: string | null = null;
@@ -22,9 +21,10 @@ if (Astro.request.method === "POST") {
   name = form.name ?? "";
   blockedMs = loginAttempts.count(Astro.clientAddress, Date.now());
   if (blockedMs === 0) {
-    if (await findByPassword(accountsDb(), name, form.password ?? "")) {
+    const account = await findByPassword(accountsDb(), name, form.password ?? "");
+    if (account) {
       loginAttempts.succeed(Astro.clientAddress);
-      Astro.cookies.set(SESSION_COOKIE, createSession(configuredPasswordHash(), Date.now()), {
+      Astro.cookies.set(SESSION_COOKIE, createSession(accountsDb(), account.id), {
         path: "/", httpOnly: true, sameSite: "strict", secure: Astro.url.protocol === "https:", maxAge: SESSION_SECONDS,
       });
       return Astro.redirect("/", 303);

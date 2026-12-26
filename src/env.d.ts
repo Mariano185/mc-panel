@@ -1,6 +1,6 @@
 declare namespace App {
   interface Locals {
-    /** Cuándo vence la sesión, en milisegundos. null si no hay una válida. */
-    sessionExpiresAt: number | null;
+    /** Quién entró. null si no entró nadie. */
+    session: import("./lib/session.ts").Session | null;
   }
 }
