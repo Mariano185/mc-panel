@@ -217,7 +217,9 @@ export class RealServer implements ReadOnlyServer {
     if (startedAt === null) return "missing";
     const { activeAt, since } = this.#run ?? { activeAt: null, since: 0 };
     // Anota que arrancó antes de que el juego conteste, pero escribirlo puede tardar un instante.
-    return activeAt !== null && startedAt < activeAt && this.#now() - since > PLUGIN_MARGIN ? "not_loaded" : "recording";
+    if (activeAt !== null && startedAt < activeAt && this.#now() - since > PLUGIN_MARGIN) return "not_loaded";
+    // Apagado, o recién prendido, vale lo de la última vez hasta que el plugin arranque.
+    return this.#plugin === "not_loaded" && (activeAt === null || startedAt < activeAt) ? "not_loaded" : "recording";
   }
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */

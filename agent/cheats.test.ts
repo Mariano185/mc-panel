@@ -239,9 +239,18 @@ test("dice si el plugin anota, si no está o si el server arrancó sin él", asy
   assert.equal(await plugin(), "not_loaded");
   assert.equal(events.filter((event) => event.type === "status").at(-1)!.status.plugin, "not_loaded");
 
+  // Apagarlo no arregla nada, ni volver a prenderlo sin el plugin.
+  await after(1000, systemctlShow("apagado"));
+  assert.equal(await plugin(), "not_loaded");
+  await after(1000, on(T0 + 45_000));
+  assert.equal(await plugin(), "not_loaded");
+  write(started(T0 + 46_000));
+  await after(1000);
+  assert.equal(await plugin(), "recording");
+
   // Al reiniciarse el agente se acuerda.
   const again = await startAgent(t, where);
-  await again.after(13_000, on(T0 + 12_000));
+  await again.after(61_000, on(T0 + 60_000));
   await again.after(30_000);
   assert.equal(await again.plugin(), "not_loaded");
   await again.after(1000, on(T0));
