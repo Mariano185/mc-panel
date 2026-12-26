@@ -75,6 +75,20 @@ test("cada visitante que llega por el proxy tiene su límite de intentos, y no p
   assert.equal(await fail(proxy, { from: "127.0.0.3" }), 401, "otro visitante");
 });
 
+test("en IPv6 el límite es de toda la red de quien prueba, que tiene direcciones de sobra", async (t) => {
+  const { panel } = await panelBehindProxy(t);
+  // Le habla al panel como el proxy.
+  const from = (ip: string) => fail(panel.url, { headers: { "x-forwarded-for": ip } });
+  const same = ["2001:db8:1:2::1", "2001:db8:1:2:ffff::9", "2001:0DB8:0001:0002:0:0:0:3", "2001:db8:1:2:a:b:c:d", "2001:db8:1:2::"];
+  for (const ip of same) assert.equal(await from(ip), 401, ip);
+  assert.equal(await from("2001:db8:1:2::ffff"), 429);
+  assert.equal(await from("2001:db8:1:3::1"), 401, "otra red");
+  // Una de IPv4 escrita como IPv6 es una sola.
+  for (let i = 0; i < MAX_FAILURES; i++) assert.equal(await from("::ffff:203.0.113.5"), 401);
+  assert.equal(await from("203.0.113.5"), 429);
+  assert.equal(await from("::ffff:203.0.113.6"), 401);
+});
+
 test("a quien llega directo desde otra máquina no se le cree la dirección que dice", async (t) => {
   // Una dirección de la red hace de otra máquina: no es la del propio panel ni la de adentro.
   const outside = Object.values(networkInterfaces()).flat().find((address) => address?.family === "IPv4" && !address.internal)?.address;
