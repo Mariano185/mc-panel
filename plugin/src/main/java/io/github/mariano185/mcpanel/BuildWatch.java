@@ -40,7 +40,9 @@ final class BuildWatch implements Listener {
 
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onPlace(BlockPlaceEvent event) {
-    if (isCreative(event.getPlayer())) workOf(event.getPlayer()).placed.add(itemOf(event.getBlockPlaced().getBlockData()), 1);
+    var item = itemOf(event.getBlockPlaced().getBlockData());
+    // Arar la tierra o prender fuego también avisa como si pusiera un bloque.
+    if (isCreative(event.getPlayer()) && item == event.getItemInHand().getType()) workOf(event.getPlayer()).placed.add(item, 1);
   }
 
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

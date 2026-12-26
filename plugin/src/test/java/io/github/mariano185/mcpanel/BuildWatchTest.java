@@ -14,6 +14,7 @@ class BuildWatchTest {
     zorro.place(Material.GLASS, 5000);
     zorro.place(Material.WALL_TORCH, 2);
     zorro.place(Material.TORCH, 1);
+    zorro.useOnBlock(Material.DIAMOND_HOE, Material.FARMLAND);
     zorro.dig(Material.DIRT, 4);
     zorro.dig(Material.STONE, 30);
     game.after(3600);
