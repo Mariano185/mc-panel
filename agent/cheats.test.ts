@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { ask, serve } from "../test/agent.ts";
+import { systemctlShow } from "../test/systemctl.ts";
+import { CheatFiles } from "./cheat-files.ts";
+import { History } from "./history.ts";
+import type { Cheat, CheatPage } from "./minecraft-server.ts";
+import { RealServer } from "./real-server.ts";
+
+const HOUR = 3_600_000;
+const T0 = Date.UTC(2026, 11, 26, 18);
+const EXAMPLE = new URL("../plugin/example/cheats-2026-12.jsonl", import.meta.url);
+
+/** Una carpeta donde escribe el plugin, y la base del agente. Sobreviven a los reinicios del agente dentro de un test. */
+function files(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "mc-panel-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const plugin = join(dir, "McPanel");
+  mkdirSync(plugin);
+  let count = 0;
+  return {
+    plugin,
+    database: join(dir, "history.sqlite"),
+    path: (month: string) => join(plugin, `cheats-${month}.jsonl`),
+    /** Anota como el plugin. `line` es lo que cambia de un pase a creativo de ElZorro, o una línea entera. */
+    write: (line: object | string, month = "2026-12") => {
+      const id = `10000000-0000-4000-8000-${String(++count).padStart(12, "0")}`;
+      const text = typeof line === "string" ? line : JSON.stringify({ id, at: T0 + count, type: "mode", player: "ElZorro", detail: { mode: "creative" }, ...line });
+      appendFileSync(join(plugin, `cheats-${month}.jsonl`), `${text}\n`);
+    },
+  };
+}
+
+/** Un agente que copia lo que anota el plugin. */
+async function startAgent(t: TestContext, { plugin, database }: { plugin: string; database: string }) {
+  const history = History.open(database, () => T0);
+  const warnings: string[] = [];
+  const warn = (message: string) => warnings.push(message);
+  const server = new RealServer({
+    showService: async () => systemctlShow("prendido", { startedAt: T0 - HOUR, activeAt: T0 - HOUR }),
+    askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] }),
+    cheatFiles: new CheatFiles(plugin, { warn }),
+    history,
+    warn,
+    now: () => T0,
+  });
+  await server.look();
+  await server.readCheats();
+  const { socketPath } = await serve(t, server);
+  t.after(() => history.close());
+  return {
+    server,
+    warnings,
+    page: async (params: object = {}) => (await ask(socketPath, "cheats.page", params)).data as CheatPage,
+    all: async () => ((await ask(socketPath, "cheats.page")).data as CheatPage).items,
+    close: () => history.close(),
+  };
+}
+
+const who = (cheats: Cheat[]) => cheats.map(({ player }) => player);
+
+test("copia lo que anota el plugin", async (t) => {
+  const { plugin, database, path } = files(t);
+  copyFileSync(EXAMPLE, path("2026-12"));
+  const { all, warnings } = await startAgent(t, { plugin, database });
+  assert.deepEqual(await all(), [
+    { id: 1, at: 1797994257408, player: "Cactus_7", kind: "mode", mode: "creative" },
+    { id: 2, at: 1797994297408, player: "Cactus_7", kind: "mode", mode: "survival", from: "creative", seconds: 40 },
+    { id: 3, at: 1798304297408, player: "Lunita22", kind: "mode", mode: "spectator", joined: true },
+    { id: 4, at: 1798304309408, player: "Lunita22", kind: "mode", mode: "survival", from: "spectator", seconds: 12 },
+    { id: 5, at: 1798304909408, player: "ElZorro", kind: "mode", mode: "creative" },
+  ]);
+  assert.deepEqual(warnings, []);
+});
+
+test("si el agente estuvo apagado, al volver se pone al día sin repetir ni perder nada", async (t) => {
+  const { write, ...where } = files(t);
+  write({ player: "Cactus_7" }, "2026-11");
+  write({ player: "ElZorro" });
+  const first = await startAgent(t, where);
+  write({ player: "Lunita22" });
+  await first.server.readCheats();
+  await first.server.readCheats();
+  assert.deepEqual(who(await first.all()), ["Cactus_7", "ElZorro", "Lunita22"]);
+  first.close();
+
+  write({ player: "MateAmargo" });
+  write({ player: "PampaDev" }, "2027-01");
+  const second = await startAgent(t, where);
+  assert.deepEqual(who(await second.all()), ["Cactus_7", "ElZorro", "Lunita22", "MateAmargo", "PampaDev"]);
+});
+
+test("borrar el archivo del plugin no borra lo que ya se copió", async (t) => {
+  const { write, path, ...where } = files(t);
+  write({ player: "ElZorro" });
+  const first = await startAgent(t, where);
+  rmSync(path("2026-12"));
+  await first.server.readCheats();
+  // El plugin empieza otro archivo, que es más corto.
+  write({ player: "Lunita22" });
+  await first.server.readCheats();
+  assert.deepEqual(who(await first.all()), ["ElZorro", "Lunita22"]);
+  first.close();
+  rmSync(where.plugin, { recursive: true });
+  assert.deepEqual(who(await (await startAgent(t, where)).all()), ["ElZorro", "Lunita22"]);
+});

@@ -25,6 +25,9 @@ export interface ReadableServer {
   /** Los que aparecen en la bitácora, por orden alfabético. */
   activityPlayers(): Promise<string[]>;
 
+  /** Una página del historial de tramposos, que no se borra nunca. */
+  cheatPage(query: CheatQuery): Promise<CheatPage>;
+
   /** Las muestras de uso de la última hora, de la más vieja a la más nueva. */
   recentMetrics(): Promise<MetricsSample[]>;
 
@@ -173,6 +176,25 @@ export interface ActivityQuery {
 }
 
 export type ActivityPage = Page<ActivityItem>;
+
+export type GameMode = "creative" | "spectator" | "survival" | "adventure";
+
+/** Qué hizo: por ahora, cambiar de modo de juego. */
+export type CheatDetail =
+  /** Se pasó a creativo o espectador, o entró al server estando ya así. */
+  | { kind: "mode"; mode: GameMode; joined?: true }
+  /** Dejó de estarlo, después de unos segundos. */
+  | { kind: "mode"; mode: GameMode; from: GameMode; seconds: number };
+
+/** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
+export type Cheat = { id: number; at: number; player: string } & CheatDetail;
+
+export interface CheatQuery {
+  /** Solo lo anterior al renglón con este número. Si falta, lo último. */
+  before?: number;
+}
+
+export type CheatPage = Page<Cheat>;
 
 /** Quiénes pueden entrar cuando está prendida. Es opcional: el panel nunca la prende solo. */
 export interface Whitelist {

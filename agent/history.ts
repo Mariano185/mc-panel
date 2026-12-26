@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
-import type { ActivityItem, ActivityKind, MetricsSample } from "./minecraft-server.ts";
+import type { CheatNote } from "./cheat-notes.ts";
+import type { ActivityItem, ActivityKind, Cheat, CheatDetail, MetricsSample } from "./minecraft-server.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
 
 const MINUTE = 60_000;
@@ -40,6 +41,7 @@ export class History {
         CREATE TABLE IF NOT EXISTS samples (at INTEGER PRIMARY KEY, tps REAL, memory_mb INTEGER NOT NULL, cpu_percent REAL NOT NULL, players INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, player TEXT);
         CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
+        CREATE TABLE IF NOT EXISTS cheats (id INTEGER PRIMARY KEY, uuid TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, player TEXT NOT NULL, detail TEXT NOT NULL);
       `);
       return new History(db, now);
     } catch (error) {
@@ -99,6 +101,33 @@ export class History {
         id: number; at: number; kind: ActivityKind; player: string | null;
       }>;
       for (const { player, ...item } of rows) yield { ...item, ...(player !== null && { player }) };
+    } catch (error) {
+      throw readError(error);
+    }
+  }
+
+  /** Copia lo que anotó el plugin, si no lo tenía. Las trampas no se borran nunca. Devuelve las nuevas. */
+  addCheats(notes: CheatNote[]): Cheat[] {
+    const added: Cheat[] = [];
+    this.#write(() => {
+      const known = this.#db.prepare("SELECT 1 FROM cheats WHERE uuid = ?");
+      const insert = this.#db.prepare("INSERT INTO cheats VALUES (?, ?, ?, ?, ?)");
+      let { last } = this.#db.prepare("SELECT COALESCE(MAX(id), 0) AS last FROM cheats").get() as { last: number };
+      for (const { uuid, at, cheat } of notes) {
+        if (!cheat || known.get(uuid)) continue;
+        const { player, ...detail } = cheat;
+        insert.run(++last, uuid, at, player, JSON.stringify(detail));
+        added.push({ id: last, at, ...cheat });
+      }
+    });
+    return added;
+  }
+
+  /** Todas las trampas, de la más nueva a la más vieja. Se leen de a una, a medida que se recorren. */
+  *cheats(): Generator<Cheat, void> {
+    try {
+      const rows = this.#db.prepare("SELECT id, at, player, detail FROM cheats ORDER BY id DESC").iterate() as Iterable<{ id: number; at: number; player: string; detail: string }>;
+      for (const { detail, ...cheat } of rows) yield { ...cheat, ...(JSON.parse(detail) as CheatDetail) };
     } catch (error) {
       throw readError(error);
     }
