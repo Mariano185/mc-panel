@@ -1,7 +1,7 @@
 import type { ActionName } from "../../agent/actions.ts";
 import type { Server } from "./servers.ts";
 
-/** Lo que una cuenta puede ver de un server o no. El Inicio y la bitácora los ven todos los que entran. */
+/** Lo que una cuenta puede ver de un server o no. El Inicio, el historial de tramposos y la bitácora los ven todos los que entran. */
 export const PERMISSIONS = { players: "Jugadores", charts: "Gráficos", console: "Consola" };
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -24,6 +24,7 @@ export const accessTo = ({ role, sees }: Server) => [role, ...Object.keys(PERMIS
 /** Las pantallas de un server, en el orden del menú, y qué piden. */
 const SCREENS: { path: string; label: string; needs: Permission | "owner" | null }[] = [
   { path: "", label: "Inicio", needs: null },
+  { path: "/tramposos", label: "Tramposos", needs: null },
   { path: "/bitacora", label: "Bitácora", needs: null },
   { path: "/consola", label: "Consola", needs: "console" },
   { path: "/jugadores", label: "Jugadores", needs: "players" },

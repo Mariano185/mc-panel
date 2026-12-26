@@ -22,6 +22,8 @@
   /* Los enlaces sobre fondo oscuro, y la marca de un jugador baneado. */
   --link-light: #9fd0ea;
   --banned: #ff8a75;
+  /* El historial de tramposos, y el cartel de quien está haciendo trampa. */
+  --cheat: #ffd95e;
   /* La consola: un fondo más oscuro, y un color por cada tipo de línea. */
   --log: #141613;
   --log-faint: #969a8d;
@@ -56,6 +58,7 @@
   --color-chart: var(--chart);
   --color-link-light: var(--link-light);
   --color-banned: var(--banned);
+  --color-cheat: var(--cheat);
   --color-log: var(--log);
   --color-log-faint: var(--log-faint);
   --color-line-chat: var(--line-chat);

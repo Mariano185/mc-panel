@@ -44,7 +44,7 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Prendido" })).toBeVisible();
 
-  for (const name of ["Mis servers", "Inicio", "Bitácora", "Consola", "Jugadores", "Gráficos", "Miembros", "Cuentas", "Mi cuenta", "Salir"]) {
+  for (const name of ["Mis servers", "Inicio", "Tramposos", "Bitácora", "Consola", "Jugadores", "Gráficos", "Miembros", "Cuentas", "Mi cuenta", "Salir"]) {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name, visible: true });
   }
@@ -55,9 +55,9 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
 test("el menú solo tiene pantallas que existen y marca la actual", async ({ page, logIn }) => {
   await logIn();
   const links = page.getByRole("navigation", { name: "Secciones" }).getByRole("link");
-  for (const [path, current] of [["/servers/1", "Inicio"], ["/servers/1/bitacora", "Bitácora"], ["/servers/1/consola", "Consola"], ["/servers/1/jugadores?jugador=ElZorro", "Jugadores"], ["/servers/1/graficos?periodo=7d", "Gráficos"]] as const) {
+  for (const [path, current] of [["/servers/1", "Inicio"], ["/servers/1/tramposos", "Tramposos"], ["/servers/1/bitacora", "Bitácora"], ["/servers/1/consola", "Consola"], ["/servers/1/jugadores?jugador=ElZorro", "Jugadores"], ["/servers/1/graficos?periodo=7d", "Gráficos"]] as const) {
     await page.goto(path);
-    await expect(links).toHaveText(["Mis servers", "Inicio", "Bitácora", "Consola", "Jugadores", "Gráficos", "Miembros", "Cuentas", "Mi cuenta"]);
+    await expect(links).toHaveText(["Mis servers", "Inicio", "Tramposos", "Bitácora", "Consola", "Jugadores", "Gráficos", "Miembros", "Cuentas", "Mi cuenta"]);
     await expect(page.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
     await expect(links.and(page.locator("[aria-current]"))).toHaveCount(1);
   }

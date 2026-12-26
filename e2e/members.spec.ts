@@ -27,7 +27,7 @@ test("sumar a alguien, cambiarle lo que ve y sacarlo, con su panel abierto", asy
 
   await friend.reload();
   await friend.getByRole("link", { name: "El server de MateAmargo" }).click();
-  await expect(menu).toHaveText(["Mis servers", "Inicio", "Bitácora", "Jugadores", "Gráficos", "Mi cuenta"]);
+  await expect(menu).toHaveText(["Mis servers", "Inicio", "Tramposos", "Bitácora", "Jugadores", "Gráficos", "Mi cuenta"]);
   await expect(friend.getByText("Solo lectura")).toBeVisible();
   await friend.getByRole("link", { name: "Ver a ElZorro" }).click();
   await expect(friend.getByRole("heading", { name: "Jugadores", exact: true })).toBeVisible();
@@ -39,7 +39,7 @@ test("sumar a alguien, cambiarle lo que ve y sacarlo, con su panel abierto", asy
   await expect(row).toContainText("Ve Gráficos");
   await expect(friend.getByText("Acá no hay nada")).toBeVisible();
   await friend.goto("/servers/1");
-  await expect(menu).toHaveText(["Mis servers", "Inicio", "Bitácora", "Gráficos", "Mi cuenta"]);
+  await expect(menu).toHaveText(["Mis servers", "Inicio", "Tramposos", "Bitácora", "Gráficos", "Mi cuenta"]);
   await expect(friend.getByText("ElZorro").first()).toBeVisible();
   await expect(friend.getByRole("link", { name: "Ver a ElZorro" })).toHaveCount(0);
 
