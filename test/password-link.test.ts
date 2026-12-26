@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { openAccounts } from "../src/lib/accounts-db.ts";
-import { DEMO_NEWCOMER, DEMO_PASSWORD } from "../src/lib/demo.ts";
+import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
 import { createPasswordLink } from "../src/lib/links.ts";
 import { send, submit } from "./browser.ts";
 import { everythingIn, startPanel, turnOnCode } from "./panel.ts";
@@ -70,6 +70,16 @@ test("un enlace usado, vencido o anulado lo explica y no cambia la contraseña",
   db.close();
   assert.equal((await send(inTime)).status, 200);
   assert.equal((await enter(NEXT)).status, 303);
+});
+
+test("el login dice a quién pedírselo", async (t) => {
+  const { url, cookie } = await panelWith(t);
+  assert.match((await send(`${url}/login`)).body, /¿Te olvidaste la contraseña\? Pedile al admin un enlace para cambiarla\./);
+  for (const [name, reason] of [[DEMO_OWNER, /Corré <code>mc-panel admin/], [DEMO_NEWCOMER, /Pedile al admin un enlace/]] as const) {
+    if (name === DEMO_NEWCOMER) await turnOnCode(url, cookie(undefined, name));
+    const { cookie: pending } = await submit(`${url}/login`, { name, password: DEMO_PASSWORD });
+    assert.match((await send(`${url}/login/codigo`, { headers: { cookie: pending! } })).body, reason);
+  }
 });
 
 test("el admin no se puede crear uno a sí mismo, ni a una cuenta que no existe", async (t) => {

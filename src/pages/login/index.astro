@@ -50,7 +50,11 @@ if (blockedMs > 0) {
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <BlockButton className="text-lg">Entrar</BlockButton>
     {isDemo() && <p>Es la demo. Entrá como <strong>{DEMO_OWNER}</strong>, con la contraseña <strong>{DEMO_PASSWORD}</strong>. Después te pide el código, y ahí te lo dice. <strong>{DEMO_NEWCOMER}</strong> tiene la misma contraseña, entra sin código y todavía no está en ningún server.</p>}
-    {findAdmin(accountsDb()) === undefined && <p>Todavía no hay ninguna cuenta. Para crear la del admin, corré <code>mc-panel admin</code> en la máquina del panel.</p>}
+    {findAdmin(accountsDb()) === undefined ? (
+      <p>Todavía no hay ninguna cuenta. Para crear la del admin, corré <code>mc-panel admin</code> en la máquina del panel.</p>
+    ) : (
+      <p class="text-paper-muted text-sm">¿Te olvidaste la contraseña? Pedile al admin un enlace para cambiarla. Si el admin sos vos, corré <code>mc-panel admin</code> en la máquina del panel.</p>
+    )}
     <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos hay que esperar {BLOCK_MINUTES} minutos.</p>
   </form>
 </Paper>
