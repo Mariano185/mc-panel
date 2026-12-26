@@ -1,11 +1,15 @@
 import type { APIRoute } from "astro";
 import type { ActionName } from "../../../../../agent/actions.ts";
+import type { ServerStatus } from "../../../../../agent/minecraft-server.ts";
 import { AgentError, askAgent } from "../../../../lib/agent.ts";
+import { canAsk } from "../../../../lib/permissions.ts";
+import { visibleStatus } from "../../../../lib/visible.ts";
 
 const HTTP_STATUS: Record<AgentError["code"], number> = {
   invalid_request: 400,
   invalid_params: 400,
   read_only: 403,
+  forbidden: 403,
   unknown_action: 404,
   not_found: 404,
   invalid_state: 409,
@@ -14,11 +18,14 @@ const HTTP_STATUS: Record<AgentError["code"], number> = {
   unreachable: 503,
 };
 
-/** Le pasa la acción al agente, que es el que sabe cuáles existen y cuándo se pueden hacer. */
-export const POST: APIRoute = async ({ request }) => {
+/** Se fija si esta cuenta la puede pedir, y se la pasa al agente, que es el que sabe cuáles existen y cuándo se pueden hacer. */
+export const POST: APIRoute = async ({ request, locals }) => {
+  const server = locals.server!;
   try {
     const { action, params = {} } = await readBody(request);
-    return Response.json({ data: await askAgent(action as ActionName, params as never) });
+    if (!canAsk(server, action)) throw new AgentError("forbidden", "Eso lo puede hacer solo el dueño del server.");
+    const data = await askAgent(action as ActionName, params as never);
+    return Response.json({ data: action === "server.status" ? visibleStatus(server, data as ServerStatus) : data });
   } catch (error) {
     if (!(error instanceof AgentError)) throw error;
     return Response.json({ code: error.code, error: error.message }, { status: HTTP_STATUS[error.code] });

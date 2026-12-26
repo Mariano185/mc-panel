@@ -7,7 +7,7 @@ const TIMEOUT_MS = 5000;
 export const agentSocketPath = () => process.env.AGENT_SOCKET ?? "data/agent.sock";
 
 export class AgentError extends Error {
-  readonly code: ActionErrorCode | "unreachable";
+  readonly code: ActionErrorCode | "unreachable" | "forbidden";
 
   constructor(code: AgentError["code"], message: string) {
     super(message);
