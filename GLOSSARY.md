@@ -40,6 +40,10 @@ _Evitar_: usuario, perfil
 Lo que el admin le da a alguien para que se cree una cuenta. Sirve una sola vez y vence.
 _Evitar_: token, código
 
+**Enlace para volver a entrar**:
+Lo que el admin le da a quien se olvidó la contraseña o perdió el celular, para que elija otra. Sirve una sola vez, vence en 24 horas y apaga su código.
+_Evitar_: invitación, recuperación, reseteo
+
 **Código**:
 Los 6 números que muestra la app del celular y que se piden al entrar, después de la contraseña. Cambian cada 30 segundos.
 _Evitar_: PIN, token, segundo factor
