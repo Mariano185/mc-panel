@@ -8,6 +8,7 @@ import { findServer } from "../../../../lib/servers.ts";
 import { isOpen, markSeen } from "../../../../lib/session.ts";
 import { visibleEvent } from "../../../../lib/visible.ts";
 
+/** Un proxy suele cortar lo que pasa un minuto sin mandar nada. */
 const HEARTBEAT_MS = 20_000;
 /** Lo que el navegador espera antes de volver a conectarse. */
 const RECONNECT_MS = 1000;
@@ -55,7 +56,8 @@ export const GET: APIRoute = ({ locals, params, request }) => {
   // Si el navegador se fue antes de recibir la respuesta, nadie llega a leer el stream ni a cancelarlo.
   if (request.signal.aborted) release();
   else request.signal.addEventListener("abort", () => release());
-  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+  // Lo segundo es para nginx, que si no junta lo que manda el panel y lo entrega de a mucho.
+  return new Response(body, { headers: { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" } });
 };
 
 /** Sin esto, Astro usaría GET y abriría una conexión con el agente que nadie cierra. */

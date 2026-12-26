@@ -15,6 +15,8 @@ export async function openTab(t: TestContext, { url, cookie: logIn }: { url: str
   const response = await fetch(`${url}/api/servers/1/events`, { headers: { cookie }, signal: connection.signal });
   const tab = {
     status: response.status,
+    /** Si le pide a los proxies que no junten lo que manda. */
+    buffering: response.headers.get("x-accel-buffering"),
     contentType: response.headers.get("content-type"),
     events: [] as any[],
     ended: false,
