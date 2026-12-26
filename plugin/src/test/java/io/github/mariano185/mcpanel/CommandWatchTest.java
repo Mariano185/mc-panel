@@ -53,6 +53,15 @@ class CommandWatchTest {
   }
 
   @Test
+  void otroRunAdentroDeExecuteNoLoEsconde() {
+    var note = "command MateAmargo {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true}";
+    amargo.type("/execute if entity @s[name=!\"x run say y\"] run give @s diamond");
+    amargo.type("/execute if entity @s[nbt={a:'\\' run say ]'}] run give @s diamond");
+    amargo.type("/execute store result storage a:b run int 1 run give @s diamond");
+    game.expectNotes(note, note, note);
+  }
+
+  @Test
   void sinPermisoNoSeAnota() {
     var lunita = game.join("Lunita22", GameMode.SURVIVAL);
     lunita.type("/give @s diamond 3");
