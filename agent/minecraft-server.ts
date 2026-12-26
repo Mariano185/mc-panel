@@ -179,7 +179,7 @@ export interface ActivityItem {
   player?: string;
 }
 
-export const ACTIVITY_ABOUT = ["players", "server"] as const;
+export const ACTIVITY_FILTERS = ["players", "server"] as const;
 
 export interface ActivityQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */
@@ -187,7 +187,7 @@ export interface ActivityQuery {
   /** Solo lo de este jugador. */
   player?: string;
   /** Solo las entradas y salidas, o solo lo del server. Si falta, todo. */
-  about?: (typeof ACTIVITY_ABOUT)[number];
+  kind?: (typeof ACTIVITY_FILTERS)[number];
 }
 
 export type ActivityPage = Page<ActivityItem>;

@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { ACTIVITY_ABOUT, type AnyServer, CHEAT_KINDS, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
+import { ACTIVITY_FILTERS, type AnyServer, CHEAT_KINDS, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
 import { flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
 
@@ -58,7 +58,7 @@ export const actions = {
   "whitelist.remove": changes(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name)),
 
   "activity.list": reads(params({}), (server) => server.activity()),
-  "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), about: optional(oneOf(ACTIVITY_ABOUT)) }), (server, query) => server.activityPage(query)),
+  "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(ACTIVITY_FILTERS)) }), (server, query) => server.activityPage(query)),
   "activity.players": reads(params({}), (server) => server.activityPlayers()),
 
   "cheats.list": reads(params({}), (server) => server.cheats()),

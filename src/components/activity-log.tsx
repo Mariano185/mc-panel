@@ -39,12 +39,12 @@ export function ActivityLog({ initial, search }: Props) {
   );
 }
 
-const ABOUT: [ActivityFilters["about"], string][] = [[undefined, "Todo"], ["players", "Entradas y salidas"], ["server", "El server"]];
+const KINDS: [ActivityFilters["kind"], string][] = [[undefined, "Todo"], ["players", "Entradas y salidas"], ["server", "El server"]];
 
 function Filters({ filters, players }: { filters: ActivityFilters; players: string[] }) {
   const hydrated = useHydrated();
   const change = (changes: ActivityFilters) => goTo(filtersSearch({ ...filters, ...changes }), { push: false });
-  const { player = "", about } = filters;
+  const { player = "", kind } = filters;
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
       <label className="flex flex-col gap-1">
@@ -55,13 +55,13 @@ function Filters({ filters, players }: { filters: ActivityFilters; players: stri
         </select>
       </label>
       <div role="group" aria-label="Qué ver" className="flex flex-wrap gap-1">
-        {ABOUT.map(([key, label]) => (
+        {KINDS.map(([key, label]) => (
           <button
             key={label}
             type="button"
             disabled={!hydrated}
-            aria-pressed={key === about}
-            onClick={() => change({ about: key })}
+            aria-pressed={key === kind}
+            onClick={() => change({ kind: key })}
             className="hover:bg-muted aria-pressed:bg-muted min-h-11 rounded-md px-3 font-medium aria-pressed:font-semibold"
           >
             {label}

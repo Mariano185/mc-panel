@@ -34,6 +34,6 @@ test("lo que sale mal también se cuenta", () => {
 });
 
 test("los filtros van y vuelven de la dirección, y lo que no se entiende no filtra", () => {
-  for (const filters of [{}, { player: "ElZorro" }, { player: ".Pepe", about: "server" }, { about: "players" }] as const) assert.deepEqual(readFilters(filtersSearch(filters)), filters);
+  for (const filters of [{}, { player: "ElZorro" }, { player: ".Pepe", kind: "server" }, { kind: "players" }] as const) assert.deepEqual(readFilters(filtersSearch(filters)), filters);
   assert.deepEqual(readFilters("?jugador=%40a&ver=cualquiera"), {});
 });

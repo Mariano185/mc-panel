@@ -9,9 +9,9 @@ const LOOK_AHEAD = 30;
 export const isAboutServer = ({ player }: ActivityItem) => player === undefined;
 
 /** Si algo que pasó entra en lo que se está mirando. */
-export function matchesActivity(item: ActivityItem, { player, about }: Pick<ActivityQuery, "player" | "about">): boolean {
+export function matchesActivity(item: ActivityItem, { player, kind }: Pick<ActivityQuery, "player" | "kind">): boolean {
   if (player !== undefined && (item.player === undefined || !sameName(item.player, player))) return false;
-  return about === undefined || (about === "server") === isAboutServer(item);
+  return kind === undefined || (kind === "server") === isAboutServer(item);
 }
 
 /** Arma la página pedida. Una caída y el arranque que le sigue no quedan en páginas distintas: se cuentan como una sola cosa. */
