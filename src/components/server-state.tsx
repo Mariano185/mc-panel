@@ -1,13 +1,6 @@
 import type { ServerProblem, ServerState as State, ServerStatus } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "@/lib/format";
-
-const TITLES: Record<State, string> = {
-  running: "Prendido",
-  stopped: "Apagado",
-  starting: "Prendiendo…",
-  stopping: "Guardando el mundo…",
-  problem: "Con problemas",
-};
+import { STATE_NAMES } from "@/lib/server-state";
 
 const PROBLEMS: Record<ServerProblem, string> = {
   start_failed: "El server no logra arrancar.",
@@ -44,7 +37,7 @@ export function ServerState({ status, now }: { status: ServerStatus; now: number
   return (
     <div>
       <h1 aria-live="polite" className="font-display text-4xl leading-none font-semibold lg:text-5xl">
-        {TITLES[status.state]}
+        {STATE_NAMES[status.state]}
       </h1>
       <p className="mt-2 font-medium lg:text-lg">
         Hace {formatDuration(now - status.since)}. {NOTES[status.state](status)}
