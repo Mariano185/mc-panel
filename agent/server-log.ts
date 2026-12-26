@@ -39,11 +39,13 @@ const SECRET_IN_CHAT = /^[^\p{L}]*(?:login|l|register|reg|changepassword|changep
 
 /** Una IPv4 o IPv6, con el puerto si lo tiene. Paper les pone una barra adelante, y a las IPv6 a veces corchetes. */
 const HEX = "[0-9a-f]{1,4}";
-const IPV4 = String.raw`(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])`;
-const IPV6_FULL = `(?<![0-9a-f:])(?:${HEX}:){7}${HEX}(?![0-9a-f])`;
-const IPV6_SHORT = `(?<![0-9a-f:])(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*)?(?![0-9a-f])`;
+const IPV4 = String.raw`(?<!\d|\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)`;
+/** Que no empiece en el medio de otra. Atrás de una palabra con dos puntos, como `IP:`, sí empieza. */
+const NOT_INSIDE = "(?<![0-9a-f]|[0-9a-f:]:)";
+const IPV6_FULL = `${NOT_INSIDE}(?:${HEX}:){7}${HEX}(?![0-9a-f])`;
+const IPV6_SHORT = `${NOT_INSIDE}(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*)?(?![0-9a-f])`;
 /** Una IPv4 escrita como IPv6: `::ffff:203.0.113.8`. */
-const IPV6_WITH_IPV4 = `(?<![0-9a-f:])(?:${HEX}(?::${HEX})*)?::(?:${HEX}:)*${IPV4}`;
+const IPV6_WITH_IPV4 = `${NOT_INSIDE}(?:${HEX}(?::${HEX})*)?::(?:${HEX}:)*${IPV4}`;
 const IPV6 = `${IPV6_WITH_IPV4}|${IPV6_FULL}|${IPV6_SHORT}`;
 const ADDRESS = new RegExp(String.raw`/?(?:\[(?:${IPV6})\]|${IPV6_WITH_IPV4}|${IPV4}|${IPV6_FULL}|${IPV6_SHORT})(?::\d{1,5}(?!\d))?`, "gi");
 /** Lo que queda en lugar de una IP. */
