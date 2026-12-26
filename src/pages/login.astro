@@ -23,7 +23,7 @@ if (Astro.request.method === "POST") {
   if (blockedMs === 0) {
     const account = await findByPassword(accountsDb(), name, form.password ?? "");
     if (account) {
-      loginAttempts.succeed(Astro.clientAddress, name);
+      loginAttempts.succeed(name);
       Astro.cookies.set(SESSION_COOKIE, createSession(accountsDb(), account.id), {
         // "lax" reconoce a quien llega desde un enlace. Lo que cambia algo lo protege el control de origen de src/middleware.ts.
         path: "/", httpOnly: true, sameSite: "lax", secure: Astro.url.protocol === "https:", maxAge: SESSION_SECONDS,
@@ -51,6 +51,6 @@ if (blockedMs > 0) {
     <BlockButton className="text-lg">Entrar</BlockButton>
     {isDemo() && <p>Es la demo. Entrá como <strong>{DEMO_OWNER}</strong>, con la contraseña <strong>{DEMO_PASSWORD}</strong>.</p>}
     {findAdmin(accountsDb()) === undefined && <p>Todavía no hay ninguna cuenta. Para crear la del admin, corré <code>mc-panel admin</code> en la máquina del panel.</p>}
-    <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
+    <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos hay que esperar {BLOCK_MINUTES} minutos.</p>
   </form>
 </Paper>

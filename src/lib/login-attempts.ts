@@ -1,44 +1,26 @@
-import { isAccountName } from "./account-rules.ts";
-
 export const MAX_FAILURES = 5;
 const MAX_ACCOUNT_FAILURES = 20;
 export const BLOCK_MINUTES = 15;
+const WINDOW_MS = BLOCK_MINUTES * 60_000;
 
-/** Cuenta los fallos de cada quién. Vive en memoria: reiniciar el panel los borra. */
-class Failures {
-  readonly #max: number;
-  readonly #failures = new Map<string, { count: number; forgetAt: number }>();
-
-  constructor(max: number) {
-    this.#max = max;
-  }
-
-  blockedFor(who: string, now: number): number {
-    const failures = this.#failures.get(who);
-    return failures && failures.count >= this.#max ? Math.max(0, failures.forgetAt - now) : 0;
-  }
-
-  add(who: string, now: number) {
-    for (const [other, { forgetAt }] of this.#failures) if (forgetAt <= now) this.#failures.delete(other);
-    this.#failures.set(who, { count: (this.#failures.get(who)?.count ?? 0) + 1, forgetAt: now + BLOCK_MINUTES * 60_000 });
-  }
-
-  forget(who: string) {
-    this.#failures.delete(who);
-  }
+interface Failure {
+  ip: string;
+  /** El nombre que se escribió, exista o no: si no se contaran los que no existen, el bloqueo diría quién tiene cuenta. */
+  name: string;
+  at: number;
 }
 
 /**
- * Los intentos fallidos de cada IP, y los de cada cuenta vengan de donde vengan.
- * También se cuentan los de un nombre que no existe: si no, el bloqueo diría quién tiene cuenta.
+ * Los intentos fallidos de los últimos 15 minutos. Hay un límite para cada IP y otro para cada cuenta, vengan de donde vengan.
+ * Vive en memoria: reiniciar el panel lo borra.
  */
 export class LoginAttempts {
-  readonly #addresses = new Failures(MAX_FAILURES);
-  readonly #accounts = new Failures(MAX_ACCOUNT_FAILURES);
+  /** Del más viejo al más nuevo. */
+  #failures: Failure[] = [];
 
   /** Cuánto falta para que esta IP pueda probar de nuevo, en milisegundos. 0 si ya puede. */
   blockedFor(ip: string, now: number): number {
-    return this.#addresses.blockedFor(ip, now);
+    return this.#wait((failure) => failure.ip === ip, MAX_FAILURES, now);
   }
 
   /**
@@ -46,21 +28,26 @@ export class LoginAttempts {
    * a la vez no esquivan el límite. Devuelve cuánto falta para poder probar, o 0 si ya se puede.
    */
   count(ip: string, name: string, now: number): number {
-    const account = name.toLowerCase();
-    const blocked = Math.max(this.#addresses.blockedFor(ip, now), this.#accounts.blockedFor(account, now));
-    if (blocked === 0) {
-      this.#addresses.add(ip, now);
-      // Lo que no puede ser el nombre de una cuenta no hace falta recordarlo.
-      if (isAccountName(name)) this.#accounts.add(account, now);
-    }
+    const key = accountKey(name);
+    const blocked = Math.max(this.blockedFor(ip, now), this.#wait((failure) => failure.name === key, MAX_ACCOUNT_FAILURES, now));
+    if (blocked === 0) this.#failures = [...this.#failures.filter(({ at }) => at > now - WINDOW_MS), { ip, name: key, at: now }];
     return blocked;
   }
 
-  succeed(ip: string, name: string) {
-    this.#addresses.forget(ip);
-    this.#accounts.forget(name.toLowerCase());
+  /** Olvida los fallos con esa cuenta. Los que esa IP tuvo con otras siguen contando. */
+  succeed(name: string) {
+    this.#failures = this.#failures.filter((failure) => failure.name !== accountKey(name));
+  }
+
+  /** Cuánto falta para que queden menos de `max`. */
+  #wait(matches: (failure: Failure) => boolean, max: number, now: number): number {
+    const oldest = this.#failures.filter((failure) => matches(failure) && failure.at > now - WINDOW_MS).at(-max);
+    return oldest ? oldest.at + WINDOW_MS - now : 0;
   }
 }
+
+/** Mayúsculas y minúsculas son lo mismo. Se corta porque es texto de cualquiera, y ningún nombre es tan largo. */
+const accountKey = (name: string) => name.slice(0, 20).toLowerCase();
 
 /** Los de este proceso. */
 export const loginAttempts = new LoginAttempts();
