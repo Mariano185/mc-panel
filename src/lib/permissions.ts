@@ -1,7 +1,7 @@
 import type { ActionName } from "../../agent/actions.ts";
 import type { Server } from "./servers.ts";
 
-/** Lo que una cuenta puede ver de un server o no. El Inicio lo ven todos los que entran. */
+/** Lo que una cuenta puede ver de un server o no. El Inicio y la bitácora los ven todos los que entran. */
 export const PERMISSIONS = { players: "Jugadores", charts: "Gráficos", console: "Consola" };
 export type Permission = keyof typeof PERMISSIONS;
 

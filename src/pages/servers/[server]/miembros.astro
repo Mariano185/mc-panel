@@ -33,7 +33,7 @@ const members = people.filter(({ sees }) => sees);
 const others = people.filter(({ sees }) => !sees);
 const describe = (sees: Sees) => {
   const names = permissions.filter(([key]) => sees[key]).map(([, label]) => label);
-  return names.length > 0 ? `Ve ${names.join(", ")}` : "Ve solo el Inicio";
+  return names.length > 0 ? `Ve ${names.join(", ")}` : "Ve solo el Inicio y la bitácora";
 };
 const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center rounded-md border px-3.5 font-medium";
 ---
@@ -52,7 +52,7 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
           <div class="grid gap-x-10 gap-y-5 sm:grid-cols-2">
             <fieldset>
               <legend class="pb-1.5 text-lg font-bold">Qué ve</legend>
-              <p class="text-paper-muted mb-1">El Inicio, siempre.</p>
+              <p class="text-paper-muted mb-1">El Inicio y la bitácora, siempre.</p>
               {permissions.map(([key, label]) => (
                 <label class="flex min-h-11 items-center gap-2.5">
                   <input type="checkbox" name={key} checked={(chosen.sees ?? USUAL)[key]} class="accent-link size-5.5 flex-none" />
