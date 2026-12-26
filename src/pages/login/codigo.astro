@@ -40,6 +40,9 @@ if (Astro.request.method === "POST") {
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <BlockButton className="text-lg">Entrar</BlockButton>
     <DemoCode accountId={account.id} />
+    <p class="text-paper-muted text-sm">
+      ¿Perdiste el celular? {account.isAdmin ? <>Corré <code>mc-panel admin</code> en la máquina del panel: da un enlace que apaga el código.</> : "Pedile al admin un enlace: además de cambiar la contraseña, apaga el código."}
+    </p>
     <a href="/login" class="text-link flex min-h-11 items-center self-start font-semibold hover:underline">Volver</a>
   </form>
 </Paper>
