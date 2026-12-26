@@ -10,7 +10,7 @@ const OUT = "release";
 /** Lo que corre en la máquina del server. Los tests y los ejemplos no viajan. */
 const FILES = [
   "package.json", "LICENSE", "dist", "systemd",
-  "scripts/start.ts", "scripts/password.ts", "scripts/admin-link.ts", "scripts/check-agent.ts", "scripts/mc-panel.ts",
+  "scripts/start.ts", "scripts/admin-link.ts", "scripts/check-agent.ts", "scripts/mc-panel.ts",
   ...["account-rules", "accounts", "accounts-db", "agent", "links", "password", "secret"].map((name) => `src/lib/${name}.ts`),
   ...globSync("agent/*.ts").filter((path) => !path.endsWith(".test.ts")),
 ];

@@ -8,7 +8,7 @@ import { LoginAttempts } from "../src/lib/login-attempts.ts";
 import { DEMO_OWNER } from "../src/lib/demo.ts";
 import { SESSION_COOKIE } from "../src/lib/session.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
-import { everythingIn, runPanel, startPanel } from "./panel.ts";
+import { everythingIn, startPanel } from "./panel.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -187,16 +187,6 @@ test("rechaza lo que viene de otro origen y acepta el nombre con el que se abri�
 
   const host = { host: "panel.example:1234", origin: "http://panel.example:1234" };
   assert.equal((await logIn("demo", { headers: host })).status, 303);
-});
-
-test("sin una contraseña válida configurada no arranca y explica cómo crearla", async () => {
-  for (const hash of [undefined, "", "demo", "scrypt:a:b"]) {
-    const panel = await runPanel({ PANEL_PASSWORD_HASH: hash });
-    await panel.close();
-    assert.equal(panel.url, null);
-    assert.equal(await panel.exited, 1);
-    assert.match(panel.output(), /npm run password/);
-  }
 });
 
 test("por HTTPS la cookie lleva Secure", async (t) => {

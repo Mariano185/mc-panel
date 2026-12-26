@@ -62,13 +62,14 @@ curl -fLO https://github.com/Mariano185/mc-panel/releases/latest/download/mc-pan
 node mc-panel.ts install
 ```
 
-Pregunta la carpeta del server, su servicio, el puerto del juego, dónde abrir el panel y la contraseña. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
+Pregunta la carpeta del server, su servicio, el puerto del juego, y dónde abrir el panel. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
 
 | Comando | Qué hace |
 |---|---|
 | `mc-panel update` | Pasa a la última versión. También acepta una en particular: `mc-panel update v0.1.0`. Si la nueva no anda, vuelve sola a la que estaba |
 | `mc-panel rollback` | Vuelve a la versión anterior |
-| `mc-panel uninstall` | Saca todo, con la configuración y el historial |
+| `mc-panel admin` | Da un enlace para crear la cuenta de admin. Sirve una sola vez y vence en 24 horas |
+| `mc-panel uninstall` | Saca todo, con la configuración, las cuentas y el historial |
 
 Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft. Antes de usar un archivo se compara con la suma de verificación publicada, y si no coincide no se instala.
 
@@ -76,19 +77,15 @@ Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft.
 - **El agente** corre con otro usuario, que tampoco es root. Puede leer la carpeta del server aunque sea privada, pero no escribir en ella, y de `/root` y `/home` no ve nada más.
 - **Se abre solo en una dirección de la red de casa o de una VPN.** No lo expongas a internet: va por HTTP, sin cifrar. Donde systemd puede filtrar direcciones, el panel además rechaza las de afuera. En un contenedor sin privilegios no puede, y el instalador lo avisa.
 
-La configuración queda en `/etc/mc-panel`: `agent.env` para el agente y `panel.env` para el panel, con el hash de la contraseña. Para cambiarla, reemplazá su línea por la que devuelve `node /usr/local/lib/mc-panel/current/scripts/password.ts` y corré `systemctl restart mc-panel`. El historial está en `/var/lib/mc-panel`.
+La configuración queda en `/etc/mc-panel`: `agent.env` para el agente y `panel.env` para el panel. El historial está en `/var/lib/mc-panel`, y las cuentas en `/var/lib/mc-panel-accounts`, que puede leer solo el panel.
 
 Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos `server.conf` de `/etc/systemd/system/mc-panel.service.d` y `/etc/systemd/system/mc-panel-agent.service.d`. Después corré `systemctl daemon-reload` y `systemctl restart mc-panel-agent mc-panel`.
 
-## La contraseña
+## Las cuentas
 
-El panel tiene un solo usuario y no arranca sin una contraseña configurada. Para crearla:
+Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano).
 
-```bash
-npm run password
-```
-
-Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí queda solo un hash (scrypt), y con otra contraseña se cierran todas las sesiones abiertas. La sesión dura 30 días, y 5 intentos fallidos bloquean esa IP durante 15 minutos. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
+De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos bloquean esa IP durante 15 minutos. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 
 ## Comandos
 
@@ -97,7 +94,7 @@ Pide la contraseña sin mostrarla y devuelve la línea que va en el `.env`. Ahí
 | `npm run demo` | Compila el panel y lo levanta con el server simulado |
 | `npm run dev` | Lo mismo sin compilar: se recarga al cambiar el código |
 | `npm test` | Compila y corre los tests, que hablan con el agente por su socket y con el panel por HTTP, y revisan los cálculos difíciles |
-| `npm run password` | Pide una contraseña y devuelve el valor para el `.env` |
+| `npm run admin` | Da un enlace para crear la cuenta de admin |
 | `npm run e2e` | Compila y prueba las pantallas en un navegador. La primera vez necesita `npx playwright install chromium` |
 | `npm run check` | Revisa los tipos |
 | `npm run build` | Compila el panel, con sus dependencias adentro |
