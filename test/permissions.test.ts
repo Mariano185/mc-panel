@@ -81,7 +81,7 @@ test("el admin no lee la consola de un server que no es suyo: le llegan solo los
   assert.doesNotMatch(JSON.stringify(tab.events), /secreto/);
 
   assert.deepEqual(menu((await admin.open()).body), ["", "jugadores", "graficos"]);
-  assert.deepEqual(menu((await owner.open()).body), ["", "consola", "jugadores", "graficos"]);
+  assert.deepEqual(menu((await owner.open()).body), ["", "consola", "jugadores", "graficos", "miembros"]);
   assert.equal((await owner.open("/consola")).status, 200);
 });
 

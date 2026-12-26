@@ -1,0 +1,92 @@
+---
+import { BlockButton } from "../../../components/ui/block-button";
+import Panel from "../../../layouts/panel.astro";
+import { accountsDb } from "../../../lib/accounts-db";
+import { readForm } from "../../../lib/form";
+import { listPeople, saveMember, type Sees } from "../../../lib/members";
+import { type Permission, PERMISSIONS } from "../../../lib/permissions";
+
+/** Lo que viene marcado al sumar a alguien. */
+const USUAL: Sees = { players: true, charts: true, console: false };
+const permissions = Object.entries(PERMISSIONS) as [Permission, string][];
+
+const db = accountsDb();
+const server = Astro.locals.server!;
+const here = `${server.path}/miembros`;
+const people = listPeople(db, server.id);
+const find = (id: string | null | undefined) => people.find((person) => String(person.id) === id);
+
+if (Astro.request.method === "POST") {
+  const { accion, id, ...marked } = await readForm(Astro.request);
+  const person = find(id);
+  if (person && accion === "guardar") saveMember(db, server.id, person.id, { players: "players" in marked, charts: "charts" in marked, console: "console" in marked });
+  else Astro.response.status = 400;
+  if (Astro.response.status !== 400) return Astro.redirect(here, 303);
+}
+
+const chosen = find(Astro.url.searchParams.get("sumar") ?? Astro.url.searchParams.get("cambiar"));
+const members = people.filter(({ sees }) => sees);
+const others = people.filter(({ sees }) => !sees);
+const describe = (sees: Sees) => {
+  const names = permissions.filter(([key]) => sees[key]).map(([, label]) => label);
+  return names.length > 0 ? `Ve ${names.join(", ")}` : "Ve solo el Inicio";
+};
+const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center rounded-md border px-3.5 font-medium";
+---
+
+<Panel title="Miembros">
+  <div class="flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
+    <header class="flex flex-col gap-2">
+      <h1 class="font-display text-4xl leading-none font-semibold lg:text-5xl">Miembros</h1>
+      <p class="text-muted-foreground max-w-prose">Las cuentas que entran a este server. Vos elegís qué ve cada una.</p>
+    </header>
+    {
+      chosen && (
+        <form method="post" action={here} aria-labelledby="who" class="bg-paper scheme-light text-paper-foreground flex flex-col gap-5 rounded-md p-6">
+          <h2 id="who" class="text-xl font-bold">{chosen.sees ? "Permisos de" : "Sumar a"} {chosen.name}</h2>
+          <input type="hidden" name="id" value={chosen.id} />
+          <div class="grid gap-x-10 gap-y-5 sm:grid-cols-2">
+            <fieldset>
+              <legend class="pb-1.5 text-lg font-bold">Qué ve</legend>
+              <p class="text-paper-muted mb-1">El Inicio, siempre.</p>
+              {permissions.map(([key, label]) => (
+                <label class="flex min-h-11 items-center gap-2.5">
+                  <input type="checkbox" name={key} checked={(chosen.sees ?? USUAL)[key]} class="accent-link size-5.5 flex-none" />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+          <div class="flex flex-wrap gap-2.5">
+            <BlockButton name="accion" value="guardar">{chosen.sees ? "Guardar" : "Sumar al server"}</BlockButton>
+            <a href={here} class="border-paper-border flex min-h-13 items-center rounded-md border px-4.5 font-semibold">Cancelar</a>
+          </div>
+        </form>
+      )
+    }
+    <ul>
+      <li class="flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-1 border-b py-1.5">
+        <span class="flex-[1_1_9rem] font-semibold">{Astro.locals.session!.account.name}</span>
+        <span class="text-muted-foreground flex-[3_1_15rem]">Dueño</span>
+      </li>
+      {members.map(({ id, name, sees }) => (
+        <li class="flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-1 border-b py-1.5">
+          <span class="flex-[1_1_9rem] font-semibold">{name}</span>
+          <span class="text-muted-foreground flex-[2_1_12rem]">{describe(sees!)}</span>
+          <a href={`${here}?cambiar=${id}`} aria-label={`Cambiar los permisos de ${name}`} class={buttonClass}>Cambiar</a>
+        </li>
+      ))}
+    </ul>
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">Sumar a alguien</h2>
+      {others.length === 0 ? <p class="text-muted-foreground">Ya están todas las cuentas.</p> : (
+        <>
+          <p class="text-muted-foreground">Ya tienen cuenta en el panel, pero no están en este server.</p>
+          <ul class="flex flex-wrap gap-2.5">
+            {others.map(({ id, name }) => <li><a href={`${here}?sumar=${id}`} class={buttonClass}>Sumar a {name}</a></li>)}
+          </ul>
+        </>
+      )}
+    </section>
+  </div>
+</Panel>

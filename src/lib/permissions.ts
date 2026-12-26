@@ -2,7 +2,8 @@ import type { ActionName } from "../../agent/actions.ts";
 import type { Server } from "./servers.ts";
 
 /** Lo que una cuenta puede ver de un server o no. El Inicio lo ven todos los que entran. */
-export type Permission = "players" | "charts" | "console";
+export const PERMISSIONS = { players: "Jugadores", charts: "Gráficos", console: "Consola" };
+export type Permission = keyof typeof PERMISSIONS;
 
 /** Las acciones que solo miran, y el permiso que piden. Lo que no está acá cambia algo. */
 const READS = new Map<string, Permission | null>([
@@ -17,16 +18,17 @@ export function canAsk(server: Server, action: string): boolean {
   return needs === null || (needs !== undefined && server.sees[needs]);
 }
 
-/** Las pantallas de un server, en el orden del menú, y el permiso que piden. */
-const SCREENS: { path: string; label: string; needs: Permission | null }[] = [
+/** Las pantallas de un server, en el orden del menú, y qué piden. */
+const SCREENS: { path: string; label: string; needs: Permission | "owner" | null }[] = [
   { path: "", label: "Inicio", needs: null },
   { path: "/consola", label: "Consola", needs: "console" },
   { path: "/jugadores", label: "Jugadores", needs: "players" },
   { path: "/graficos", label: "Gráficos", needs: "charts" },
+  { path: "/miembros", label: "Miembros", needs: "owner" },
 ];
 
 /** Las que puede abrir esta cuenta. */
-export const screensOf = (server: Server) => SCREENS.filter(({ needs }) => needs === null || server.sees[needs]);
+export const screensOf = (server: Server) => SCREENS.filter(({ needs }) => needs === null || (needs === "owner" ? server.role === "owner" : server.sees[needs]));
 
 /** Si puede abrir esa página o pedido del server. Una pantalla que no esté en la lista no la abre nadie. */
 export const canOpen = (server: Server, routePattern: string) =>
