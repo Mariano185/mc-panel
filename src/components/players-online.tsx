@@ -25,9 +25,9 @@ export function PlayersOnline({ players, count, running, playersPath, now }: Pro
         <p className="text-muted-foreground">{running ? withoutNames(count) : "El server no está prendido, así que no hay nadie."}</p>
       ) : (
         <ul>
-          {players.map(({ name, since }) => (
+          {players.map(({ name, since, creative }) => (
             <li key={name} className="flex min-h-13 items-center gap-4 border-b">
-              <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{name}</span> <span className="text-muted-foreground">Hace {formatDuration(now - since)}</span>{" "}
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong className="font-semibold">{name}</strong>{creative && <> <span className="text-cheat">en creativo</span></>}</span> <span className="text-muted-foreground">Hace {formatDuration(now - since)}</span>{" "}
               {playersPath && (
                 <a href={`${playersPath}${playersSearch({ player: name })}`} aria-label={`Ver a ${name}`} className="text-link-light flex min-h-11 items-center px-2 font-semibold hover:underline">
                   Ver
