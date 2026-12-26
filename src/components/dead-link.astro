@@ -1,0 +1,14 @@
+---
+import { LINK_PROBLEMS, type LinkProblem } from "../lib/links";
+import Paper from "../layouts/paper.astro";
+
+interface Props {
+  problem: LinkProblem;
+}
+const { problem } = Astro.props;
+---
+
+<Paper title="Este enlace no sirve">
+  <p>{LINK_PROBLEMS[problem]}</p>
+  <a href="/login" class="text-link flex min-h-11 items-center font-semibold hover:underline">Ya tengo cuenta</a>
+</Paper>
