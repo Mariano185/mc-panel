@@ -6,6 +6,8 @@ import { readForm } from "../../../lib/form";
 import { listPeople, removeMember, saveMember, type Sees } from "../../../lib/members";
 import { type Permission, PERMISSIONS } from "../../../lib/permissions";
 
+/** Lo que un miembro va a poder hacer más adelante. */
+const LATER = ["Prender, apagar y reiniciar", "Echar, banear y manejar la lista blanca", "Mandar comandos por la consola"];
 /** Lo que viene marcado al sumar a alguien. */
 const USUAL: Sees = { players: true, charts: true, console: false };
 const permissions = Object.entries(PERMISSIONS) as [Permission, string][];
@@ -54,6 +56,16 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
               {permissions.map(([key, label]) => (
                 <label class="flex min-h-11 items-center gap-2.5">
                   <input type="checkbox" name={key} checked={(chosen.sees ?? USUAL)[key]} class="accent-link size-5.5 flex-none" />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            <fieldset disabled>
+              <legend class="pb-1.5 text-lg font-bold">Qué hace</legend>
+              <p class="text-paper-muted mb-1">Todavía no se puede marcar: por ahora todos entran solo a mirar.</p>
+              {LATER.map((label) => (
+                <label class="text-paper-muted flex min-h-11 items-center gap-2.5">
+                  <input type="checkbox" disabled class="size-5.5 flex-none" />
                   {label}
                 </label>
               ))}
