@@ -4,7 +4,7 @@ import { openAccounts } from "../src/lib/accounts-db.ts";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { createInvitation } from "../src/lib/links.ts";
 import { send, submit } from "./browser.ts";
-import { everythingIn, startPanel } from "./panel.ts";
+import { everythingIn, startPanel, turnOnCode } from "./panel.ts";
 
 const LU = { name: "Lunita22", password: "una clave bien larga" };
 const DAY = 24 * 60 * 60 * 1000;
@@ -60,6 +60,20 @@ test("Cuentas muestra quiénes tienen cuenta", async (t) => {
   const { accountsPage, invitation } = await panelWith(t);
   await submit(invitation(), LU);
   assert.match(await accountsPage(), /MateAmargo[^]*admin[^]*TintaRoja[^]*Lunita22/);
+});
+
+/** Lo que dice cada columna de la fila de una cuenta. */
+const cells = (page: string, name: string) => {
+  const row = new RegExp(`<tr[^>]*>(?:(?!</tr>)[^])*${name}<[^]*?</tr>`).exec(page)?.[0] ?? assert.fail(`No está ${name}`);
+  return [...row.matchAll(/<td[^>]*>([^<]*)</g)].map(([, text]) => text!.trim());
+};
+
+test("Cuentas dice quién tiene activado el código", async (t) => {
+  const { url, cookie, accountsPage } = await panelWith(t);
+  assert.equal(cells(await accountsPage(), "MateAmargo")[0], "Sí, obligatorio");
+  assert.equal(cells(await accountsPage(), DEMO_NEWCOMER)[0], "No");
+  await turnOnCode(url, cookie(undefined, DEMO_NEWCOMER));
+  assert.equal(cells(await accountsPage(), DEMO_NEWCOMER)[0], "Sí");
 });
 
 test("quien no es admin no puede ver ni usar Cuentas", async (t) => {

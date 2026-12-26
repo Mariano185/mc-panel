@@ -74,11 +74,12 @@ const invitations = openInvitations(db);
       <h2 class="mb-3.5 text-xl font-semibold">Quiénes tienen cuenta</h2>
       <div class="overflow-x-auto">
         <table class="w-full text-left [&_:is(th,td)]:border-b [&_:is(th,td)]:pr-4 [&_tbody_:is(th,td)]:h-17 [&_th]:font-normal [&_thead_th]:text-muted-foreground [&_thead_th]:pb-2.5 [&_thead_th]:font-medium">
-          <thead><tr><th scope="col">Cuenta</th><th scope="col">Contraseña</th></tr></thead>
+          <thead><tr><th scope="col">Cuenta</th><th scope="col">Código al entrar</th><th scope="col">Contraseña</th></tr></thead>
           <tbody>
-            {accounts.map(({ id, name, isAdmin }) => (
+            {accounts.map(({ id, name, isAdmin, hasCode }) => (
               <tr>
                 <th scope="row"><strong class="font-semibold">{name}</strong> {isAdmin && <span class="text-muted-foreground">admin</span>}</th>
+                <td>{isAdmin ? "Sí, obligatorio" : hasCode ? "Sí" : "No"}</td>
                 <td>
                   {isAdmin ? <span class="text-muted-foreground">La cambiás en <a href="/cuenta" class="underline">Mi cuenta</a></span> : (
                     <form method="post" action="/cuentas">
