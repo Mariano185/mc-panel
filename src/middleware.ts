@@ -1,6 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { accountsDb } from "./lib/accounts-db.ts";
 import { findServer } from "./lib/servers.ts";
+import { canOpen } from "./lib/permissions.ts";
 import { findSession, markSeen, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
@@ -37,6 +38,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // A quien no puede entrar a algo se le contesta lo mismo que si no existiera.
   locals.server = locals.session && params.server ? findServer(accountsDb(), locals.session.account, params.server) : null;
+  if (locals.server && !canOpen(locals.server, routePattern)) locals.server = null;
   if ((params.server && !locals.server) || (ADMIN_ONLY.includes(routePattern) && !locals.session?.account.isAdmin)) {
     if (url.pathname.startsWith("/api/")) return Response.json({ error: "Acá no hay nada." }, { status: 404 });
     return context.rewrite("/404");

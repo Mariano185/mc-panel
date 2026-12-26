@@ -14,7 +14,7 @@ const SECTIONS = [
   [{ href: "/", label: "Mis servers" }],
   server ? [
     { href: server.path, label: "Inicio" },
-    { href: `${server.path}/consola`, label: "Consola" },
+    ...(server.sees.console ? [{ href: `${server.path}/consola`, label: "Consola" }] : []),
     { href: `${server.path}/jugadores`, label: "Jugadores" },
     { href: `${server.path}/graficos`, label: "Gráficos" },
   ] : [],

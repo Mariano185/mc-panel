@@ -1,19 +1,19 @@
 import { useRef, useState } from "react";
 import type { ConsoleLine } from "../../agent/minecraft-server.ts";
 import { useWalk } from "@/hooks/use-walk";
+import { inBubble } from "@/lib/bubbles";
 import { capacity, SPACING, type Walker } from "@/lib/walk";
 import { cn } from "@/lib/utils";
 import { WalkerDrawing } from "./walker-drawing";
 import "../styles/walkers.css";
 
-const BUBBLE_MS = 5000;
 /** La mitad del ancho máximo de `.bubble`: más cerca del borde que eso, se corre para no quedar cortado. */
 const HALF_BUBBLE = 115;
 
 /** Lo último que dijo cada uno, si fue recién. */
 function recentChat(lines: ConsoleLine[], now: number) {
   const recent = new Map<string, string>();
-  for (const { kind, player, text, at } of lines.slice(-50)) if (kind === "chat" && player && now - at < BUBBLE_MS) recent.set(player, text);
+  for (const line of lines.slice(-50)) if (line.player && inBubble(line, now)) recent.set(line.player, line.text);
   return recent;
 }
 

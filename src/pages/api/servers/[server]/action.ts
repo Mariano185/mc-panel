@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const server = locals.server!;
   try {
     const { action, params = {} } = await readBody(request);
-    if (!canAsk(server, action)) throw new AgentError("forbidden", "Eso lo puede hacer solo el dueño del server.");
+    if (!canAsk(server, action)) throw new AgentError("forbidden", "No tenés permiso para eso en este server.");
     const data = await askAgent(action as ActionName, params as never);
     return Response.json({ data: action === "server.status" ? visibleStatus(server, data as ServerStatus) : data });
   } catch (error) {

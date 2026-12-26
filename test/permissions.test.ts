@@ -50,3 +50,29 @@ test("las acciones que cambian algo las puede pedir solo el dueño, y a los dem�
   assert.equal((await owner.ask("server.stop")).status, 200);
   assert.equal((await tab.next("status")).status.readOnly, true);
 });
+
+/** Lo que se contesta de una pantalla que no existe. */
+const NOT_HERE = /Acá no hay nada/;
+/** Los enlaces del menú. */
+const menu = (page: string) => [...page.matchAll(/<a href="\/servers\/1(?:\/(\w+))?"[^>]*class/g)].map(([, screen]) => screen ?? "");
+
+test("el admin no lee la consola de un server que no es suyo: le llegan solo los globitos del chat", async (t) => {
+  const { server, admin, owner } = await panelWith(t);
+  await server.sendCommand("say secreto");
+  server.chat("ElZorro", "hola a todos");
+  const screen = await admin.open("/consola");
+  assert.deepEqual([screen.status, NOT_HERE.test(screen.body)], [404, true]);
+  assert.equal((await admin.ask("console.history")).code, "forbidden");
+  const [tab, all] = [await admin.openTab(), await owner.openTab()];
+  const texts = ({ snapshot }: any) => snapshot.console.map(({ text }: any) => text);
+  assert.deepEqual(texts(await tab.next("snapshot")), ["hola a todos"], "del chat de antes, tampoco");
+  assert.ok(texts(await all.next("snapshot")).includes("[Server] secreto"));
+  await server.sendCommand("say otro secreto");
+  server.chat("ElZorro", "chau");
+  await tab.next("console", ({ line }) => line.text === "chau");
+  assert.doesNotMatch(JSON.stringify(tab.events), /secreto/);
+
+  assert.deepEqual(menu((await admin.open()).body), ["", "jugadores", "graficos"]);
+  assert.deepEqual(menu((await owner.open()).body), ["", "consola", "jugadores", "graficos"]);
+  assert.equal((await owner.open("/consola")).status, 200);
+});
