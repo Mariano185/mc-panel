@@ -20,13 +20,18 @@ export function matchesActivity(item: ActivityItem, { player, about }: Pick<Acti
  * quedan en páginas distintas: se cuentan como una sola cosa.
  */
 export function activityPage(newestFirst: Iterable<ActivityItem>, { before = Infinity, ...filters }: ActivityQuery): ActivityPage {
-  const wanted = Iterator.from(newestFirst).filter((item) => item.id < before && matchesActivity(item, filters)).take(PAGE_ITEMS + LOOK_AHEAD).toArray();
+  let newest = 0;
+  const matches = (item: ActivityItem) => {
+    newest ||= item.id;
+    return item.id < before && matchesActivity(item, filters);
+  };
+  const wanted = Iterator.from(newestFirst).filter(matches).take(PAGE_ITEMS + LOOK_AHEAD).toArray();
   const [items, older] = [wanted.slice(0, PAGE_ITEMS), wanted.slice(PAGE_ITEMS)];
   if (items.findLast(isAboutServer)?.kind === "started") {
     const previous = older.findIndex(isAboutServer);
     if (older[previous]?.kind === "crashed") items.push(...older.splice(0, previous + 1));
   }
-  return { items: items.reverse(), more: older.length > 0 };
+  return { items: items.reverse(), more: older.length > 0, newest };
 }
 
 /** Los nombres que aparecen, por orden alfabético. Si uno está escrito de dos maneras, queda la última. */
