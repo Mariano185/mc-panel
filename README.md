@@ -75,11 +75,25 @@ Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft.
 
 - **El panel** corre con un usuario sin ningún permiso. No puede leer la carpeta del server, ni la configuración, ni manejar servicios.
 - **El agente** corre con otro usuario, que tampoco es root. Puede leer la carpeta del server aunque sea privada, pero no escribir en ella, y de `/root` y `/home` no ve nada más.
-- **Se abre solo en una dirección de la red de casa o de una VPN.** No lo expongas a internet: va por HTTP, sin cifrar. Donde systemd puede filtrar direcciones, el panel además rechaza las de afuera. En un contenedor sin privilegios no puede, y el instalador lo avisa.
+- **Se abre solo en una dirección de la red de casa o de una VPN.** No abras su puerto a internet: va por HTTP, sin cifrar. Donde systemd puede filtrar direcciones, el panel además rechaza las de afuera. En un contenedor sin privilegios no puede, y el instalador lo avisa.
 
 La configuración queda en `/etc/mc-panel`: `agent.env` para el agente y `panel.env` para el panel. El historial está en `/var/lib/mc-panel`, y las cuentas en `/var/lib/mc-panel-accounts`, que puede leer solo el panel.
 
 Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos `server.conf` de `/etc/systemd/system/mc-panel.service.d` y `/etc/systemd/system/mc-panel-agent.service.d`. Después corré `systemctl daemon-reload` y `systemctl restart mc-panel-agent mc-panel`.
+
+### Atrás de un proxy con HTTPS
+
+El panel habla HTTP. Para abrirlo con HTTPS se pone adelante un proxy en la misma máquina, que recibe a los visitantes y le pasa los pedidos al panel. Si es la única entrada, elegí `127.0.0.1` como dirección de esta máquina.
+
+La dirección con la que se abre se dice al instalar (`--url https://panel.example.com`). Si ya está instalado, sumá `PANEL_URL=https://panel.example.com` en `/etc/mc-panel/panel.env` y corré `systemctl restart mc-panel`. Con eso:
+
+- Los enlaces de invitación y de contraseña se arman con esa dirección.
+- Se entra solo por ahí. El panel rechaza los formularios y las acciones que vengan de otro lado, también de la red de casa, y las cookies viajan solo por HTTPS.
+- Los intentos fallidos se cuentan por visitante. Su dirección es la última de `X-Forwarded-For`, que es la que agrega el proxy, y solo se le cree a uno que esté en la misma máquina.
+
+El proxy tiene que agregar la dirección de quien se conecta al final de `X-Forwarded-For`, o ponerla en lugar de lo que mandó el visitante. Si deja pasar ese encabezado sin sumar nada, un visitante puede inventarse una dirección; si no lo manda, todos comparten el límite de intentos. Tampoco tiene que cortar lo que pasa 20 segundos sin mandar nada.
+
+Sin `PANEL_URL`, ese encabezado no se mira y el panel anda directo, por la red de casa.
 
 ## El plugin
 
@@ -111,7 +125,7 @@ En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce
 
 Si alguien se olvidó la contraseña o perdió el celular, el admin le crea un enlace desde **Cuentas**. Sirve una sola vez, vence en 24 horas, y con él esa persona elige otra contraseña y se apaga su código. Hasta que lo use, la vieja sigue andando.
 
-De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La clave del código se guarda tal cual, porque hace falta para calcularlo: cuidá la base del panel y sus copias. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
+De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La clave del código se guarda tal cual, porque hace falta para calcularlo: cuidá la base del panel y sus copias. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. Si se entra por un proxy, hay que [decírselo al panel](#atrás-de-un-proxy-con-https): si no, todos los visitantes comparten el límite.
 
 ## Comandos
 
