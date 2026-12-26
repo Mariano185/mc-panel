@@ -1,7 +1,7 @@
 ---
-import { Landscape } from "../components/landscape";
+import PasswordField from "../components/password-field.astro";
 import { BlockButton } from "../components/ui/block-button";
-import Document from "../layouts/document.astro";
+import Paper from "../layouts/paper.astro";
 import { configuredPasswordHash, DEMO_PASSWORD_HASH, verifyPassword } from "../lib/password";
 import { createSession, SESSION_COOKIE, SESSION_SECONDS } from "../lib/session";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES } from "../lib/login-attempts";
@@ -37,42 +37,12 @@ if (blockedMs > 0) {
 }
 ---
 
-<Document title="Entrar al panel">
-  <main class="relative flex min-h-dvh items-center justify-center px-4 py-6">
-    <Landscape state="stopped" className="absolute inset-0 [--orb-x:200px] [--orb-y:calc(368px-100dvh)]" />
-    <form method="post" class="bg-paper text-paper-foreground relative flex w-full max-w-[25rem] flex-col gap-4 rounded-lg p-8">
-      <h1 class="font-display text-4xl font-semibold">Entrar al panel</h1>
-      <div class="flex flex-col gap-1.5">
-        <label for="password" class="font-semibold">Contraseña</label>
-        <div class="border-paper-border flex rounded-md border-2 bg-white">
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            autofocus
-            autocomplete="current-password"
-            aria-describedby={error ? "error" : undefined}
-            aria-invalid={error ? "true" : undefined}
-            class="h-12 min-w-0 flex-1 rounded-l px-3.5 text-lg"
-          />
-          <button type="button" id="reveal" class="text-link rounded-r px-3.5 font-semibold" hidden>Mostrar</button>
-        </div>
-      </div>
-      {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
-      <BlockButton className="text-lg">Entrar</BlockButton>
-      {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}
-      <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
-    </form>
-  </main>
-  <script>
-    const input = document.querySelector<HTMLInputElement>("#password")!;
-    const reveal = document.querySelector<HTMLButtonElement>("#reveal")!;
-    reveal.hidden = false;
-    reveal.addEventListener("click", () => {
-      const visible = input.type === "password";
-      input.type = visible ? "text" : "password";
-      reveal.textContent = visible ? "Ocultar" : "Mostrar";
-    });
-  </script>
-</Document>
+<Paper title="Entrar al panel">
+  <form method="post" class="flex flex-col gap-4">
+    <PasswordField name="password" label="Contraseña" autocomplete="current-password" autofocus error={error ? "error" : undefined} />
+    {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
+    <BlockButton className="text-lg">Entrar</BlockButton>
+    {hash === DEMO_PASSWORD_HASH && <p>Es la demo: la contraseña es <strong>demo</strong>.</p>}
+    <p class="text-paper-muted text-sm">Después de {MAX_FAILURES} intentos fallidos se bloquea por {BLOCK_MINUTES} minutos.</p>
+  </form>
+</Paper>
