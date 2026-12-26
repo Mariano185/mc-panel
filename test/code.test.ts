@@ -149,6 +149,16 @@ test("ya activado, volver a activarlo no borra los intentos fallidos", async (t)
   assert.equal((await press(me, { accion: "desactivar-codigo", current: "otra" })).status, 429);
 });
 
+test("quien estaba entrando mientras se activaba no se saltea el código", async (t) => {
+  const { url, cookie, press, begin } = await panelWith(t);
+  const me = cookie(undefined, DEMO_NEWCOMER);
+  const key = writtenKey(await begin(me));
+  const entering = submit(`${url}/login`, { name: DEMO_NEWCOMER, password: "demo" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal((await press(me, { accion: "activar-codigo", code: appCode(key) })).status, 303);
+  assert.equal((await entering).headers.location, "/login/codigo");
+});
+
 test("se desactiva con la contraseña, que cuenta para los límites", async (t) => {
   const { cookie, press, begin, myAccount, url } = await panelWith(t);
   const me = cookie(undefined, DEMO_NEWCOMER);

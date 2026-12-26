@@ -19,8 +19,9 @@ export async function findByPassword(db: DatabaseSync, name: string, password: s
     | undefined;
   const row = find();
   const right = await verifyPassword(password, row?.password_hash ?? NOBODY);
-  // Mientras se la revisaba, la contraseña pudo cambiar: la vieja ya no sirve.
-  return row && right && find()?.password_hash === row.password_hash ? toAccount(row) : null;
+  // Mientras se la revisaba, la contraseña pudo cambiar, y la vieja ya no sirve. O se pudo activar el código, y hay que pedirlo.
+  const latest = find();
+  return row && right && latest?.password_hash === row.password_hash ? toAccount(latest) : null;
 }
 
 /** El número de la cuenta de admin, si ya se creó. */
