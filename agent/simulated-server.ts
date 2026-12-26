@@ -6,6 +6,7 @@ import {
   type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
+import { isCheatMode, MODE_NAMES } from "./game-modes.ts";
 import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
 import { playersIn } from "./pages.ts";
 import { sameName } from "./params.ts";
@@ -30,8 +31,6 @@ const METRICS_EVERY = 2 * SECOND;
 /** Con menos TPS que esto, el server avisa que se está atrasando. */
 const LAG_TPS = 18;
 
-const MODE_NAMES: Record<GameMode, string> = { creative: "creativo", spectator: "espectador", survival: "supervivencia", adventure: "aventura" };
-const isCheat = (mode: GameMode) => mode === "creative" || mode === "spectator";
 
 /** Por qué no se puede prender, apagar ni mandar nada en cada estado. */
 const REASONS: Record<ServerState, string> = {
@@ -205,12 +204,12 @@ export class SimulatedServer implements MinecraftServer {
     if (player.status !== "online") throw new ActionError("invalid_state", `${player.name} no está conectado.`);
     if (this.#plugin !== "recording") return;
     const before = this.#cheating.get(player.name);
-    if (before ? mode === before.mode : !isCheat(mode)) return;
+    if (before ? mode === before.mode : !isCheatMode(mode)) return;
     const back = before && { from: before.mode, seconds: Math.floor((before.playedMs + this.#now - before.since) / SECOND) };
-    if (isCheat(mode)) this.#cheating.set(player.name, { mode, playedMs: 0, since: this.#now });
+    if (isCheatMode(mode)) this.#cheating.set(player.name, { mode, playedMs: 0, since: this.#now });
     else this.#cheating.delete(player.name);
     this.#noteCheat(player.name, { kind: "mode", mode, ...back });
-    this.#print("info", `${player.name} ${isCheat(mode) ? "se pasó" : "volvió"} a ${MODE_NAMES[mode]}`);
+    this.#print("info", `${player.name} ${isCheatMode(mode) ? "se pasó" : "volvió"} a ${MODE_NAMES[mode]}`);
     this.#emitPlayers();
   }
 
