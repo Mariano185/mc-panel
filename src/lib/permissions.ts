@@ -7,7 +7,7 @@ export type Permission = keyof typeof PERMISSIONS;
 
 /** Las acciones que solo miran, y el permiso que piden. Lo que no está acá cambia algo. */
 const READS = new Map<string, Permission | null>([
-  ["server.status", null], ["activity.list", null], ["activity.page", null], ["activity.players", null], ["cheats.page", null], ["cheats.players", null], ["metrics.recent", null],
+  ["server.status", null], ["activity.list", null], ["activity.page", null], ["activity.players", null], ["cheats.list", null], ["cheats.page", null], ["cheats.players", null], ["metrics.recent", null],
   ["metrics.history", "charts"], ["players.list", "players"], ["whitelist.get", "players"], ["console.history", "console"],
 ] satisfies [ActionName, Permission | null][]);
 

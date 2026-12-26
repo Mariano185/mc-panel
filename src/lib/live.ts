@@ -1,5 +1,5 @@
-import type { ActivityItem, ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
-import { addActivity, addConsoleLine, addSample } from "../../agent/recent.ts";
+import type { ActivityItem, Cheat, ConsoleLine, MetricsSample, Player, ServerEvent, ServerStatus, Whitelist } from "../../agent/minecraft-server.ts";
+import { addConsoleLine, addLatest, addSample } from "../../agent/recent.ts";
 
 /** Todo lo que hace falta para dibujar las pantallas en un momento dado. */
 export interface Snapshot {
@@ -10,6 +10,8 @@ export interface Snapshot {
   console: ConsoleLine[];
   /** De lo más viejo a lo más nuevo. */
   activity: ActivityItem[];
+  /** Las últimas trampas, de la más vieja a la más nueva. */
+  cheats: Cheat[];
   /** La última hora, de la muestra más vieja a la más nueva. */
   metrics: MetricsSample[];
   /** null si no se sabe. */
@@ -55,7 +57,9 @@ function applyChange(snapshot: Snapshot, event: ServerEvent): Snapshot {
     case "metrics":
       return { ...snapshot, metrics: addSample(snapshot.metrics, event.sample) };
     case "activity":
-      return { ...snapshot, activity: addActivity(snapshot.activity, event.item) };
+      return { ...snapshot, activity: addLatest(snapshot.activity, event.item) };
+    case "cheat":
+      return { ...snapshot, cheats: addLatest(snapshot.cheats, event.item) };
     case "whitelist":
       return { ...snapshot, whitelist: event.whitelist };
   }

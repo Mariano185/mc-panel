@@ -7,7 +7,7 @@ import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -15,7 +15,7 @@ import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
-import { ACTIVITY_ITEMS, addActivity, addSample, RECENT_MS } from "./recent.ts";
+import { addLatest, addSample, LATEST_ITEMS, RECENT_MS } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
 import { parseService, type Service } from "./systemd.ts";
@@ -122,6 +122,7 @@ export class RealServer implements ReadOnlyServer {
   #history: History | null;
   /** Dónde se copian las trampas. Si no se pudo abrir la base, en memoria: se leen de nuevo del archivo del plugin. */
   readonly #cheats: History;
+  #latestCheats: Cheat[];
   /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
   /** Los que nombró el juego desde que está prendido, y cuándo los vio el agente. Solo valen los que el registro no nombra. */
@@ -138,9 +139,10 @@ export class RealServer implements ReadOnlyServer {
     this.#history = sources.history ?? null;
     // La bitácora del Inicio sigue ahí después de reiniciar el agente. Si no se puede leer, no se usa la base:
     // los números de la bitácora nueva empezarían de cero y pisarían los guardados.
-    const stored = this.#withHistory((history) => [...history.activity().take(ACTIVITY_ITEMS)].reverse());
+    const stored = this.#withHistory((history) => [...history.activity().take(LATEST_ITEMS)].reverse());
     if (!stored) this.#history = null;
     this.#cheats = this.#history ?? History.open(":memory:", this.#now);
+    this.#latestCheats = [...this.#cheats.cheats().take(LATEST_ITEMS)].reverse();
     this.#activity = stored ?? [];
     this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
   }
@@ -171,7 +173,12 @@ export class RealServer implements ReadOnlyServer {
 
   /** Copia lo nuevo que anotó el plugin. */
   async readCheats() {
-    await this.#sources.cheatFiles?.read((notes) => void this.#cheats.addCheats(notes));
+    await this.#sources.cheatFiles?.read((notes) => {
+      for (const cheat of this.#cheats.addCheats(notes)) {
+        this.#latestCheats = addLatest(this.#latestCheats, cheat);
+        this.#emit({ type: "cheat", item: cheat });
+      }
+    });
   }
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
@@ -230,6 +237,10 @@ export class RealServer implements ReadOnlyServer {
 
   async activityPlayers(): Promise<string[]> {
     return this.#withHistory((history) => playersIn(history.activity())) ?? playersIn(this.#activity.toReversed());
+  }
+
+  async cheats(): Promise<Cheat[]> {
+    return [...this.#latestCheats];
   }
 
   async cheatPage(query: CheatQuery): Promise<CheatPage> {
@@ -527,7 +538,7 @@ export class RealServer implements ReadOnlyServer {
 
   #record(kind: ActivityKind, at: number, player?: string) {
     const item: ActivityItem = { id: this.#nextActivityId++, at, kind, ...(player && { player }) };
-    this.#activity = addActivity(this.#activity, item);
+    this.#activity = addLatest(this.#activity, item);
     this.#withHistory((history) => history.addActivity(item));
     this.#emit({ type: "activity", item });
   }

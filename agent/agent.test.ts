@@ -34,7 +34,7 @@ test("rechaza lo que no está en la lista cerrada", async (t) => {
 });
 
 /** Las que solo miran. Una acción nueva que no esté acá tiene que declarar que cambia algo. */
-const READS = ["server.status", "console.history", "players.list", "whitelist.get", "activity.list", "activity.page", "activity.players", "cheats.page", "cheats.players", "metrics.recent", "metrics.history"];
+const READS = ["server.status", "console.history", "players.list", "whitelist.get", "activity.list", "activity.page", "activity.players", "cheats.list", "cheats.page", "cheats.players", "metrics.recent", "metrics.history"];
 
 test("cada acción declara si mira o cambia", () => {
   for (const [name, { changes }] of Object.entries(actions)) assert.equal(changes, !READS.includes(name), name);

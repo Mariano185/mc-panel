@@ -9,7 +9,7 @@ import { systemctlShow } from "../test/systemctl.ts";
 import { actions } from "./actions.ts";
 import { CheatFiles } from "./cheat-files.ts";
 import { History } from "./history.ts";
-import type { Cheat, CheatPage } from "./minecraft-server.ts";
+import type { Cheat, CheatPage, ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 
 const HOUR = 3_600_000;
@@ -59,6 +59,7 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
     page: async (params: object = {}) => (await ask(socketPath, "cheats.page", params)).data as CheatPage,
     all: async () => ((await ask(socketPath, "cheats.page")).data as CheatPage).items,
     players: async () => (await ask(socketPath, "cheats.players")).data as string[],
+    recent: async () => (await ask(socketPath, "cheats.list")).data as Cheat[],
     close: () => history.close(),
   };
 }
@@ -179,4 +180,19 @@ test("el historial de tramposos se lee hacia atrás de a páginas y se filtra po
   assert.deepEqual((await page({ player: "cactus_7", kind: "mode" })).items.map(({ id }) => id), [1]);
   assert.deepEqual(await page({ player: "NuncaEntro" }), { items: [], more: false, newest: 121 });
   assert.deepEqual(await players(), ["Cactus_7", "Lunita22", "MateAmargo"]);
+});
+
+test("las trampas nuevas llegan en vivo, y las últimas se pueden pedir juntas", async (t) => {
+  const { write, ...where } = files(t);
+  for (let i = 0; i < 60; i++) write({ player: "Cactus_7" });
+  const { server, recent } = await startAgent(t, where);
+  assert.deepEqual((await recent()).map(({ id }) => id), Array.from({ length: 50 }, (_, i) => i + 11));
+  const events: ServerEvent[] = [];
+  server.subscribe((event) => events.push(event));
+  write({ player: "ElZorro" });
+  await server.readCheats();
+  await server.readCheats();
+  const cheats = events.filter((event) => event.type === "cheat").map(({ item }) => item);
+  assert.deepEqual(cheats, [{ id: 61, at: T0 + 61, player: "ElZorro", kind: "mode", mode: "creative" }]);
+  assert.deepEqual((await recent()).at(-1), cheats[0]);
 });

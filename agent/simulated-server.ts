@@ -10,7 +10,7 @@ import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
 import { playersIn } from "./pages.ts";
 import { sameName } from "./params.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
-import { ACTIVITY_ITEMS, addConsoleLine, addSample } from "./recent.ts";
+import { addConsoleLine, addSample, LATEST_ITEMS } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
 import {
@@ -308,7 +308,7 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   async activity() {
-    return this.#activity.slice(-ACTIVITY_ITEMS);
+    return this.#activity.slice(-LATEST_ITEMS);
   }
 
   async activityPage(query: ActivityQuery) {
@@ -317,6 +317,10 @@ export class SimulatedServer implements MinecraftServer {
 
   async activityPlayers() {
     return playersIn(this.#activity.toReversed());
+  }
+
+  async cheats() {
+    return this.#cheats.slice(-LATEST_ITEMS);
   }
 
   async cheatPage(query: CheatQuery): Promise<CheatPage> {
