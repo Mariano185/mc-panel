@@ -57,6 +57,20 @@ test("manda primero la foto completa y después los cambios", async (t) => {
   assert.deepEqual((await tab.next("whitelist")).whitelist, { enabled: false, names: ["MateAmargo"] });
 });
 
+test("la foto llega entera aunque la consola esté llena, y aunque sigan pasando cosas", async (t) => {
+  const server = new SimulatedServer({ seed: 1 });
+  // Lo más que guarda la consola, con lo que más ocupa al mandarlo.
+  server.consoleHistory = async () => Array.from({ length: 100 }, (_, id) => ({ id, at: 0, kind: "info", text: '"'.repeat(10_000) }));
+  const panel = await panelWith(t, server);
+  const talking = setInterval(() => void server.sendCommand("say hola"), 1);
+  t.after(() => clearInterval(talking));
+  const tabs = await Promise.all(Array.from({ length: 5 }, () => openTab(t, panel)));
+  for (const tab of tabs) {
+    assert.equal((await tab.next("snapshot", undefined, 5000)).snapshot.console.length, 100);
+    assert.ok(tab.events.every(({ type }) => type !== "agent_down"));
+  }
+});
+
 test("una caída y un arranque fallido no parecen un apagado pedido", async (t) => {
   const { server, ...panel } = await panelWith(t, new SimulatedServer({ seed: 1 }));
   const tab = await openTab(t, panel);

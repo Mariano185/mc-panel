@@ -5,7 +5,8 @@ import { actions, type ActionName } from "./actions.ts";
 import type { AnyServer } from "./minecraft-server.ts";
 
 const MAX_REQUEST_LENGTH = 16 * 1024;
-const MAX_PENDING_OUTPUT = 1024 * 1024;
+/** Los avisos que esperan a que los lean. La respuesta más grande, la de la consola llena, entra varias veces. */
+const MAX_PENDING_OUTPUT = 8 * 1024 * 1024;
 /** Solo el dueño y su grupo pueden leer y escribir el socket. */
 const SOCKET_UMASK = 0o117;
 
@@ -47,12 +48,14 @@ function serve(socket: Socket, server: AnyServer) {
   let unsubscribe: (() => void) | undefined;
   const send = (message: object) => {
     if (!socket.writable) return;
-    // Si del otro lado no leen, no juntamos avisos en memoria para siempre. Se mira antes de escribir: una respuesta sola puede ser más grande que el tope.
-    if (socket.writableLength > MAX_PENDING_OUTPUT) return void socket.destroy();
     socket.write(JSON.stringify(message) + "\n");
   };
   const subscribe = () => {
-    unsubscribe ??= server.subscribe((event) => send({ event }));
+    unsubscribe ??= server.subscribe((event) => {
+      // Si del otro lado no leen, no juntamos avisos en memoria para siempre. Las respuestas no se cortan: son las que pidieron.
+      if (socket.writableLength > MAX_PENDING_OUTPUT) socket.destroy();
+      else send({ event });
+    });
   };
   socket.on("close", () => unsubscribe?.());
 

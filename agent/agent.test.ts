@@ -1261,7 +1261,7 @@ test("una respuesta grande llega entera, y a quien no lee los avisos se lo corta
   socket.write(JSON.stringify({ id: 1, action: "events.subscribe" }) + "\n");
   await once(socket, "readable");
   // Desde acá no lee más.
-  for (let i = 0; i < 1000 && listener; i++) {
+  for (let i = 0; i < 2000 && listener; i++) {
     listener({ type: "console", line: long[0]! });
     await new Promise((resolve) => setImmediate(resolve));
   }
