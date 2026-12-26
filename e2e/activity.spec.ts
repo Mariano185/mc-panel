@@ -49,3 +49,43 @@ test("la bitácora va por día, y se puede ir hacia atrás hasta los 30 días", 
   expect(await days.count()).toBe(new Set(all.map(({ at }) => text(at, { dateStyle: "short" }))).size);
   await expect(rows(page).filter({ hasText: "El server se cayó y volvió solo" })).toHaveCount(1);
 });
+
+test("la bitácora se filtra por jugador y por lo que pasó, también al ir hacia atrás", async ({ page, server }) => {
+  const all = await everything(server);
+  const wanted = (keep: (entry: (typeof all)[number]) => unknown) => all.filter(keep).map(({ id }) => id);
+  await page.goto("/servers/1/bitacora");
+  const player = page.getByRole("combobox", { name: "Jugador" });
+  await expect(player.getByRole("option")).toHaveText(["Todos", "Cactus_7", "ElZorro", "Lunita22", "MateAmargo", "PampaDev", "RompeTodo99"]);
+
+  await page.getByRole("button", { name: "El server" }).click();
+  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => !entry.player));
+  await player.selectOption("Lunita22");
+  await expect(page.getByText("No hay nada con esos filtros.")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Todo", exact: true }).click();
+  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => entry.player === "Lunita22"));
+  await player.selectOption("Todos");
+  await page.getByRole("button", { name: "Entradas y salidas" }).click();
+  const people = wanted((entry) => entry.player);
+  await expect.poll(() => idsShown(page)).toEqual(people.slice(0, 50));
+  await older(page).click();
+  await expect.poll(() => idsShown(page)).toEqual(people.slice(0, 100));
+
+  // Lo elegido queda en la dirección: recargar no lo pierde.
+  await player.selectOption("ElZorro");
+  await expect(page).toHaveURL("/servers/1/bitacora?jugador=ElZorro&ver=gente");
+  await page.reload();
+  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => entry.player === "ElZorro"));
+  await expect(player).toHaveValue("ElZorro");
+  await expect(page.getByRole("button", { name: "Entradas y salidas" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("si el agente no contesta al filtrar, lo dice y no muestra lo que no corresponde", async ({ page, panel }) => {
+  await page.goto("/servers/1/bitacora");
+  await expect(rows(page).first()).toBeVisible();
+  await panel.stopAgent();
+  await page.getByRole("button", { name: "El server" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "agente" }).first()).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+});

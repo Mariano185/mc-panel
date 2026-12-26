@@ -1,12 +1,19 @@
 ---
 import { ActivityLog } from "../../../components/activity-log";
 import Panel from "../../../layouts/panel.astro";
+import { readFilters } from "../../../lib/activity";
 import { askAgent } from "../../../lib/agent";
 import { statusFor } from "../../../lib/visible";
 
-const [status, page] = await Promise.all([statusFor(Astro.locals.server!), askAgent("activity.page", {}).catch(() => null)]);
+const { search } = Astro.url;
+// Si falta algo, la pantalla lo vuelve a pedir y dice por qué no está.
+const [status, page, players] = await Promise.all([
+  statusFor(Astro.locals.server!),
+  askAgent("activity.page", readFilters(search)).catch(() => null),
+  askAgent("activity.players", {}).catch(() => []),
+]);
 ---
 
 <Panel title="Bitácora">
-  <ActivityLog client:load initial={{ status, page }} />
+  <ActivityLog client:load initial={{ status, page, players }} search={search} />
 </Panel>
