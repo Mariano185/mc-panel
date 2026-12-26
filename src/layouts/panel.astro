@@ -7,7 +7,7 @@ interface Props {
   title: string;
 }
 
-const { server } = Astro.locals;
+const { server, session } = Astro.locals;
 /** Solo las pantallas que existen. Las de un server se ven estando en él. */
 const SECTIONS = [
   [{ href: "/", label: "Mis servers" }],
@@ -17,6 +17,7 @@ const SECTIONS = [
     { href: `${server.path}/jugadores`, label: "Jugadores" },
     { href: `${server.path}/graficos`, label: "Gráficos" },
   ] : [],
+  session?.account.isAdmin ? [{ href: "/cuentas", label: "Cuentas" }] : [],
 ].filter((links) => links.length > 0);
 
 const status = server && (await askAgent("server.status", {}).catch(() => null));

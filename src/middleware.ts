@@ -6,6 +6,9 @@ import { findSession, SESSION_COOKIE } from "./lib/session.ts";
 /** Lo que se puede abrir sin haber entrado. */
 const PUBLIC = ["/login", "/invitacion/[secret]", "/clave/[secret]"];
 
+/** Lo que es solo del admin. */
+const ADMIN_ONLY = ["/cuentas"];
+
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, locals, params, routePattern, url } = context;
@@ -21,9 +24,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect("/login", 303);
   }
 
-  // A quien no puede entrar a un server se le contesta lo mismo que si no existiera.
+  // A quien no puede entrar a algo se le contesta lo mismo que si no existiera.
   locals.server = locals.session && params.server ? findServer(accountsDb(), locals.session.account, params.server) : null;
-  if (params.server && !locals.server) {
+  if ((params.server && !locals.server) || (ADMIN_ONLY.includes(routePattern) && !locals.session?.account.isAdmin)) {
     if (url.pathname.startsWith("/api/")) return Response.json({ error: "Acá no hay nada." }, { status: 404 });
     return context.rewrite("/404");
   }

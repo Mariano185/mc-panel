@@ -4,9 +4,17 @@ import { newSecret, secretHash } from "./secret.ts";
 const HOUR = 60 * 60 * 1000;
 /** Lo que duran los enlaces del admin y los de cambiar la contraseña. */
 export const LINK_HOURS = 24;
+export const INVITATION_DAYS = 7;
 
 /** Para qué sirve: crear una cuenta, o ponerle otra contraseña a una que ya está. */
 type LinkKind = "account" | "password";
+
+/** Cuánto le queda a un enlace, para decirlo después de "vence en". Para arriba: recién hecho dura "7 días". */
+export function timeLeft(expiresAt: number, now = Date.now()): string {
+  const hours = Math.max(1, Math.ceil((expiresAt - now) / HOUR));
+  if (hours > 24) return `${Math.ceil(hours / 24)} días`;
+  return hours === 1 ? "1 hora" : `${hours} horas`;
+}
 
 /** Por qué un enlace no sirve. */
 export type LinkProblem = "unknown" | "used" | "expired" | "cancelled";
@@ -23,6 +31,16 @@ export interface Link {
   /** La cuenta a la que le cambia la contraseña. */
   accountId: number | null;
   forAdmin: boolean;
+  expiresAt: number;
+}
+
+interface NewLink {
+  kind: LinkKind;
+  forAdmin?: boolean;
+  accountId?: number | null;
+  note?: string | null;
+  lifeMs: number;
+  now: number;
 }
 
 interface LinkRow {
@@ -34,23 +52,39 @@ interface LinkRow {
   cancelled_at: number | null;
 }
 
+/** Crea un enlace y devuelve el valor al azar que lleva. Es la única vez que se lo puede saber: se guarda solo su hash. */
+function createLink(db: DatabaseSync, { kind, forAdmin = false, accountId = null, note = null, lifeMs, now }: NewLink): string {
+  const secret = newSecret();
+  db.prepare("INSERT INTO links (hash, kind, for_admin, account_id, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(secretHash(secret), kind, forAdmin ? 1 : 0, accountId, note, now, now + lifeMs);
+  return secret;
+}
+
 /** El enlace con el que se crea la cuenta de admin. Anula el que se haya dado antes. Devuelve su dirección, sin el nombre del panel. */
 export function createAdminLink(db: DatabaseSync, now = Date.now()): string {
-  const secret = newSecret();
   db.prepare("UPDATE links SET cancelled_at = ? WHERE for_admin = 1 AND used_at IS NULL AND cancelled_at IS NULL").run(now);
-  db.prepare("INSERT INTO links (hash, kind, for_admin, created_at, expires_at) VALUES (?, 'account', 1, ?, ?)")
-    .run(secretHash(secret), now, now + LINK_HOURS * HOUR);
-  return `/invitacion/${secret}`;
+  return `/invitacion/${createLink(db, { kind: "account", forAdmin: true, lifeMs: LINK_HOURS * HOUR, now })}`;
 }
 
 /** El enlace con el que esa cuenta se pone otra contraseña. Anula el que se le haya dado antes. */
 export function createPasswordLink(db: DatabaseSync, accountId: number, now = Date.now()): string {
-  const secret = newSecret();
   db.prepare("UPDATE links SET cancelled_at = ? WHERE kind = 'password' AND account_id = ? AND used_at IS NULL AND cancelled_at IS NULL").run(now, accountId);
-  db.prepare("INSERT INTO links (hash, kind, account_id, created_at, expires_at) VALUES (?, 'password', ?, ?, ?)")
-    .run(secretHash(secret), accountId, now, now + LINK_HOURS * HOUR);
-  return `/clave/${secret}`;
+  return `/clave/${createLink(db, { kind: "password", accountId, lifeMs: LINK_HOURS * HOUR, now })}`;
 }
+
+/** Una invitación para que alguien se cree una cuenta. `note` dice para quién es. */
+export const createInvitation = (db: DatabaseSync, note: string, now = Date.now()) =>
+  `/invitacion/${createLink(db, { kind: "account", note, lifeMs: INVITATION_DAYS * 24 * HOUR, now })}`;
+
+export interface Invitation {
+  note: string;
+  expiresAt: number;
+}
+
+/** Las invitaciones que todavía se pueden usar, de la más nueva a la más vieja. */
+export const openInvitations = (db: DatabaseSync, now = Date.now()) =>
+  db.prepare(`SELECT note, expires_at AS expiresAt FROM links
+    WHERE kind = 'account' AND for_admin = 0 AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ? ORDER BY rowid DESC`).all(now) as unknown as Invitation[];
 
 /** El enlace, o por qué no sirve. Mirarlo no lo gasta. */
 export function findLink(db: DatabaseSync, secret: string, kind: LinkKind, now = Date.now()): Link | LinkProblem {
@@ -59,7 +93,7 @@ export function findLink(db: DatabaseSync, secret: string, kind: LinkKind, now =
   if (row.used_at !== null) return "used";
   if (row.cancelled_at !== null) return "cancelled";
   if (row.expires_at <= now) return "expired";
-  return { hash: row.hash, accountId: row.account_id, forAdmin: row.for_admin === 1 };
+  return { hash: row.hash, accountId: row.account_id, forAdmin: row.for_admin === 1, expiresAt: row.expires_at };
 }
 
 /** Lo da por usado. Va en la misma transacción que lo que se hace con él, después de volver a buscarlo. */

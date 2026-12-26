@@ -1,0 +1,25 @@
+---
+interface Props {
+  title: string;
+  /** La dirección del enlace, sin el nombre del panel. */
+  path: string;
+  /** Cuánto dura. */
+  lasts: string;
+  /** Adónde se vuelve al terminar. */
+  back: string;
+}
+
+const { title, path, lasts, back } = Astro.props;
+// El nombre con el que se abrió el panel: es el que le sirve a quien está mirando.
+const link = `${Astro.url.protocol}//${Astro.request.headers.get("host")}${path}`;
+---
+
+{/* Un enlace recién hecho. Se muestra una sola vez: el panel guarda nada más que su hash. */}
+<section aria-label="Enlace creado" class="bg-paper text-paper-foreground flex flex-col gap-3 rounded-md p-6">
+  <h2 class="text-xl font-bold">{title}</h2>
+  <p>Copialo ahora: después no se puede volver a ver. Sirve una sola vez y vence en {lasts}.</p>
+  <div class="flex flex-wrap gap-2.5">
+    <input readonly value={link} aria-label="Enlace" class="border-paper-border h-13 min-w-0 flex-[1_1_20rem] rounded-md border-2 bg-white px-3.5" />
+    <a href={back} class="border-paper-border flex min-h-13 items-center rounded-md border px-4.5 font-semibold">Listo</a>
+  </div>
+</section>

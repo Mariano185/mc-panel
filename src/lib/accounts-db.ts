@@ -25,6 +25,8 @@ const STEPS = [
     hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts (id), created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT`,
   `CREATE TABLE servers (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES accounts (id), created_at INTEGER NOT NULL) STRICT`,
+  // Para quién es la invitación.
+  `ALTER TABLE links ADD COLUMN note TEXT`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */
