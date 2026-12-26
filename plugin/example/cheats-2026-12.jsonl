@@ -1,0 +1,7 @@
+{"id":"00000000-0000-4000-8000-000000000001","at":1797973333408,"type":"started","detail":{}}
+{"id":"00000000-0000-4000-8000-000000000002","at":1797994257408,"type":"mode","player":"Cactus_7","detail":{"mode":"creative"}}
+{"id":"00000000-0000-4000-8000-000000000003","at":1797994297408,"type":"mode","player":"Cactus_7","detail":{"mode":"survival","from":"creative","seconds":40}}
+{"id":"00000000-0000-4000-8000-000000000004","at":1798304297408,"type":"started","detail":{}}
+{"id":"00000000-0000-4000-8000-000000000005","at":1798304297408,"type":"mode","player":"Lunita22","detail":{"mode":"spectator","joined":true}}
+{"id":"00000000-0000-4000-8000-000000000006","at":1798304309408,"type":"mode","player":"Lunita22","detail":{"mode":"survival","from":"spectator","seconds":12}}
+{"id":"00000000-0000-4000-8000-000000000007","at":1798304909408,"type":"mode","player":"ElZorro","detail":{"mode":"creative"}}
