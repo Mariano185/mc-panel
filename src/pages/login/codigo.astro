@@ -5,13 +5,14 @@ import { BlockButton } from "../../components/ui/block-button";
 import Paper from "../../layouts/paper.astro";
 import { accountsDb } from "../../lib/accounts-db";
 import { useCode } from "../../lib/code";
+import { deleteCookie, PENDING_COOKIE, readCookie } from "../../lib/cookies";
 import { enter } from "../../lib/enter";
 import { readForm } from "../../lib/form";
 import { loginAttempts, refuse } from "../../lib/login-attempts";
-import { findLogin, finishLogin, PENDING_COOKIE } from "../../lib/pending-login";
+import { findLogin, finishLogin } from "../../lib/pending-login";
 
 const db = accountsDb();
-const cookie = Astro.cookies.get(PENDING_COOKIE)?.value;
+const cookie = readCookie(Astro.cookies, PENDING_COOKIE);
 const account = findLogin(db, cookie);
 if (!account) return Astro.redirect("/login", 303);
 
@@ -23,7 +24,7 @@ if (Astro.request.method === "POST") {
   else if (useCode(db, account.id, code)) {
     loginAttempts.succeed(account.name);
     finishLogin(cookie!);
-    Astro.cookies.delete(PENDING_COOKIE, { path: "/login" });
+    deleteCookie(Astro, PENDING_COOKIE);
     enter(Astro, account.id);
     return Astro.redirect("/", 303);
   } else {

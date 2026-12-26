@@ -3,7 +3,6 @@ import type { Account } from "./account.ts";
 import { passwordHashOf } from "./accounts.ts";
 import { newSecret, secretHash } from "./secret.ts";
 
-export const PENDING_COOKIE = "mc-panel-code";
 export const PENDING_SECONDS = 5 * 60;
 
 interface PendingLogin {

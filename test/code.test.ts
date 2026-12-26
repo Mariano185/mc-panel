@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import jsQR from "jsqr";
 import { DEMO_KEY, DEMO_NEWCOMER, DEMO_OWNER } from "../src/lib/demo.ts";
-import { PENDING_COOKIE } from "../src/lib/pending-login.ts";
-import { SESSION_COOKIE } from "../src/lib/session.ts";
+import { PENDING_COOKIE, SESSION_COOKIE } from "../src/lib/cookies.ts";
 import { codeAt, stepAt } from "../src/lib/totp.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
@@ -74,9 +73,9 @@ test("con el código activado, la contraseña sola no da acceso a nada", async (
   const { url, password, enterCode } = await panelWith(t);
   const first = await password();
   assert.deepEqual([first.status, first.headers.location], [303, "/login/codigo"]);
-  assert.doesNotMatch(first.headers["set-cookie"]!.join(), new RegExp(SESSION_COOKIE));
+  assert.doesNotMatch(first.headers["set-cookie"]!.join(), new RegExp(SESSION_COOKIE.name));
   const pending = first.cookie!;
-  for (const cookie of [pending, pending.replace(PENDING_COOKIE, SESSION_COOKIE)]) {
+  for (const cookie of [pending, pending.replace(PENDING_COOKIE.name, SESSION_COOKIE.name)]) {
     assert.equal((await send(url, { headers: { cookie } })).headers.location, "/login");
     assert.equal((await send(`${url}/api/servers/1/events`, { headers: { cookie } })).status, 401);
   }
@@ -84,7 +83,7 @@ test("con el código activado, la contraseña sola no da acceso a nada", async (
 
   const entered = await enterCode(pending, appCode(DEMO_KEY));
   assert.deepEqual([entered.status, entered.headers.location], [303, "/"]);
-  const session = entered.headers["set-cookie"]!.find((cookie) => cookie.startsWith(SESSION_COOKIE))!.split(";")[0]!;
+  const session = entered.headers["set-cookie"]!.find((cookie) => cookie.startsWith(SESSION_COOKIE.name))!.split(";")[0]!;
   assert.equal((await send(url, { headers: { cookie: session } })).status, 200);
   // Lo que se usó para entrar ya no sirve.
   assert.equal((await enterCode(pending, appCode(DEMO_KEY, 1))).headers.location, "/login");

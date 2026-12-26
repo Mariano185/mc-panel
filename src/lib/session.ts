@@ -3,8 +3,6 @@ import { accessChanged } from "./access.ts";
 import { type Account, ACCOUNT_COLUMNS, type AccountRow, toAccount } from "./account.ts";
 import { newSecret, secretHash } from "./secret.ts";
 
-/** Lleva el nombre del panel porque los puertos de una misma máquina comparten las cookies. */
-export const SESSION_COOKIE = "mc-panel-session";
 export const SESSION_SECONDS = 30 * 24 * 60 * 60;
 
 export interface Session {

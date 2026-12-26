@@ -1,9 +1,10 @@
 import type { APIRoute } from "astro";
 import { accountsDb } from "../lib/accounts-db.ts";
-import { closeSession, SESSION_COOKIE } from "../lib/session.ts";
+import { deleteCookie, SESSION_COOKIE } from "../lib/cookies.ts";
+import { closeSession } from "../lib/session.ts";
 
-export const POST: APIRoute = ({ cookies, locals, redirect }) => {
+export const POST: APIRoute = ({ cookies, locals, redirect, url }) => {
   if (locals.session) closeSession(accountsDb(), locals.session);
-  cookies.delete(SESSION_COOKIE, { path: "/" });
+  deleteCookie({ cookies, url }, SESSION_COOKIE);
   return redirect("/login", 303);
 };

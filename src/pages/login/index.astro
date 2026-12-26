@@ -5,11 +5,12 @@ import { BlockButton } from "../../components/ui/block-button";
 import Paper from "../../layouts/paper.astro";
 import { findAdmin, findByPassword } from "../../lib/accounts";
 import { accountsDb } from "../../lib/accounts-db";
+import { PENDING_COOKIE, setCookie } from "../../lib/cookies";
 import { DEMO_MEMBER, DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../../lib/demo";
-import { cookieOptions, enter } from "../../lib/enter";
+import { enter } from "../../lib/enter";
 import { readForm } from "../../lib/form";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES, refuse } from "../../lib/login-attempts";
-import { PENDING_COOKIE, PENDING_SECONDS, startLogin } from "../../lib/pending-login";
+import { PENDING_SECONDS, startLogin } from "../../lib/pending-login";
 
 if (Astro.locals.session) return Astro.redirect("/", 303);
 
@@ -25,7 +26,7 @@ if (Astro.request.method === "POST") {
     const account = await findByPassword(accountsDb(), name, form.password ?? "");
     if (account?.hasCode) {
       // Falta el código: esto no es una sesión, y el intento sigue anotado hasta que lo ponga.
-      Astro.cookies.set(PENDING_COOKIE, startLogin(accountsDb(), account), { ...cookieOptions(Astro.url), path: "/login", maxAge: PENDING_SECONDS });
+      setCookie(Astro, PENDING_COOKIE, startLogin(accountsDb(), account), PENDING_SECONDS);
       return Astro.redirect("/login/codigo", 303);
     }
     if (account) {

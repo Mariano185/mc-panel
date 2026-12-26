@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
 import { MAX_FAILURES } from "../src/lib/login-attempts.ts";
-import { type RequestOptions, submit } from "./browser.ts";
+import { type RequestOptions, send, submit } from "./browser.ts";
 import { runPanel, startPanel } from "./panel.ts";
 import { PROXY_IDLE_MS, startProxy } from "./proxy.ts";
 import { openTab } from "./tab.ts";
@@ -40,14 +40,22 @@ test("con una dirección de afuera, los cambios solo se aceptan desde ella", asy
   assert.deepEqual([direct.status, direct.body], [403, "Abrí el panel desde https://panel.example.com."]);
 });
 
-test("con una dirección de afuera, las cookies viajan solo por HTTPS", async (t) => {
-  const { proxy } = await panelBehindProxy(t);
-  const { headers } = await submit(`${proxy}/login`, { name: DEMO_NEWCOMER, password: DEMO_PASSWORD }, { headers: { origin: PUBLIC } });
-  const cookies = headers["set-cookie"] ?? [];
-  assert.ok(cookies.length > 0 && cookies.every((cookie) => /; Secure/i.test(cookie)), cookies.join("\n"));
+test("con una dirección de afuera, las cookies viajan solo por HTTPS, y las de antes no valen", async (t) => {
+  const { panel, proxy } = await panelBehindProxy(t);
+  const headers = { origin: PUBLIC };
+  const [cookie] = (await submit(`${proxy}/login`, { name: DEMO_NEWCOMER, password: DEMO_PASSWORD }, { headers })).headers["set-cookie"]!;
+  assert.match(cookie!, /^__Host-mc-panel-session=/);
+  assert.match(cookie!, /; Path=\/;.*; Secure/);
+  const session = cookie!.split(";")[0]!;
+  assert.equal((await send(proxy, { headers: { cookie: session } })).status, 200);
+  assert.equal((await send(proxy, { headers: { cookie: session.replace("__Host-", "") } })).status, 303);
+  // Sin Secure, el navegador no la borra.
+  const [deleted] = (await submit(`${proxy}/logout`, {}, { headers: { ...headers, cookie: session } })).headers["set-cookie"]!;
+  assert.match(deleted!, /^__Host-mc-panel-session=deleted;.*Secure/);
   // Con el código activado hay otra, entre la contraseña y el código.
-  const owner = await submit(`${proxy}/login`, { name: DEMO_OWNER, password: DEMO_PASSWORD }, { headers: { origin: PUBLIC } });
-  assert.match(owner.headers["set-cookie"]![0]!, /Path=\/login; .*Secure|Secure.*Path=\/login/i);
+  const [pending] = (await submit(`${proxy}/login`, { name: DEMO_OWNER, password: DEMO_PASSWORD }, { headers })).headers["set-cookie"]!;
+  assert.match(pending!, /^__Secure-mc-panel-code=.*; Path=\/login;.*; Secure/);
+  assert.equal((await send(`${panel.url}/login/codigo`, { headers: { cookie: pending!.split(";")[0]! } })).status, 200);
 });
 
 /** Falla un intento de entrar, y devuelve qué contestó. Cada uno usa otro nombre, para que no lo frene el límite de la cuenta. */
