@@ -44,4 +44,32 @@ class ModeWatchTest {
     game.expectChat();
     game.expectNotes();
   }
+
+  @Test
+  void quienEntraEstandoYaEnCreativoTambienSeAnotaYNoPierdeElTiempoDeAntes() {
+    game.join("Lunita22", GameMode.SURVIVAL);
+    var zorro = game.join("ElZorro", GameMode.SURVIVAL);
+    zorro.changeMode(GameMode.CREATIVE);
+    zorro.play(60);
+    // Sale, o se reinicia el server: el plugin arranca de cero.
+    game.restart();
+    zorro.joinAgain();
+    zorro.play(5);
+    zorro.changeMode(GameMode.SURVIVAL);
+    game.expectChat("ElZorro se pasó a creativo", "ElZorro entró en creativo", "ElZorro volvió a supervivencia");
+    game.expectNotes(
+        "mode ElZorro {\"mode\":\"creative\"}",
+        "mode ElZorro {\"mode\":\"creative\",\"joined\":true}",
+        "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\",\"seconds\":65}");
+  }
+
+  @Test
+  void siYaEstabaEnCreativoAntesDeInstalarElPluginCuentaDesdeQueEntro() {
+    var zorro = game.join("ElZorro", GameMode.CREATIVE);
+    zorro.play(7);
+    zorro.changeMode(GameMode.SURVIVAL);
+    game.expectNotes(
+        "mode ElZorro {\"mode\":\"creative\",\"joined\":true}",
+        "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\",\"seconds\":7}");
+  }
 }

@@ -10,6 +10,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.persistence.PersistentDataType;
 
 /** Quién se pone en creativo o espectador, y cuándo vuelve. */
@@ -43,6 +44,19 @@ final class ModeWatch implements Listener {
 
     if (isCheat(to)) start(player);
     else player.getPersistentDataContainer().remove(SINCE);
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR)
+  void onJoin(PlayerJoinEvent event) {
+    var player = event.getPlayer();
+    var mode = player.getGameMode();
+    if (!isCheat(mode)) return;
+    if (player.getPersistentDataContainer().get(SINCE, PersistentDataType.INTEGER) == null) start(player);
+    var detail = new JsonObject();
+    detail.addProperty("mode", nameOf(mode));
+    detail.addProperty("joined", true);
+    log.note("mode", player.getName(), detail);
+    log.announce(player.getName() + " entró en " + inSpanish(mode));
   }
 
   private static void start(Player player) {
