@@ -10,7 +10,7 @@ export default defineConfig({
   // El control de origen lo hace src/middleware.ts, que sabe con qué nombre se abrió el panel.
   security: {
     checkOrigin: false,
-    // Solo anda lo que sale del panel. Astro suma la suma de verificación de lo poco que él mismo escribe adentro de la página.
+    // Solo anda lo que sale del panel. Astro agrega el hash de lo poco que él mismo escribe adentro de la página.
     csp: {
       directives: ["default-src 'none'", "connect-src 'self'", "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"],
       scriptDirective: { resources: ["'self'"] },

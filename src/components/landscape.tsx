@@ -22,6 +22,7 @@ const WINDOWS = "M1580 220h20v20h-20zM1660 220h20v20h-20z";
  */
 function Sprite({ at, width, height, className, ...props }: ComponentProps<"svg"> & { at: string; width: number; height: number }) {
   const [x, y] = [...at.matchAll(/\[(-?\d+)px\]/g)].map(([, pixels]) => pixels);
+  if (y === undefined) throw new Error(`A "${at}" le falta un lugar en píxeles.`);
   return (
     <svg
       width={width}
