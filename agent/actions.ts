@@ -1,7 +1,7 @@
 import { ActionError } from "./action-error.ts";
 import { ACTIVITY_ABOUT, type AnyServer, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
-import { flag, itemId, oneOf, optional, params, playerName } from "./params.ts";
+import { flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
 
 type ParamsCheck<P> = (value: unknown) => P;
 
@@ -58,7 +58,7 @@ export const actions = {
   "whitelist.remove": changes(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name)),
 
   "activity.list": reads(params({}), (server) => server.activity()),
-  "activity.page": reads(params({ before: optional(itemId), player: optional(playerName), about: optional(oneOf(ACTIVITY_ABOUT)) }), (server, query) => server.activityPage(query)),
+  "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), about: optional(oneOf(ACTIVITY_ABOUT)) }), (server, query) => server.activityPage(query)),
   "activity.players": reads(params({}), (server) => server.activityPlayers()),
 
   "metrics.recent": reads(params({}), (server) => server.recentMetrics()),

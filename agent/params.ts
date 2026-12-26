@@ -49,5 +49,12 @@ export const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
 /** Un nombre de jugador de Minecraft. Deja afuera los selectores como @a. */
 export const playerName: Check<string> = (value, name) => (isPlayerName(value) ? value : invalid(`"${name}" no es un nombre de jugador válido.`));
 
+/** Un nombre de alguien que jugó, como lo escribe el server. Los de Bedrock pueden llevar un punto adelante. */
+export const SEEN_NAME = String.raw`\.?[A-Za-z0-9_]{1,16}`;
+const WHOLE_NAME = new RegExp(`^${SEEN_NAME}$`);
+/** Es más amplio que `isPlayerName`: hoy, sobre un nombre con punto no se puede actuar, solo mirar. */
+export const isSeenName = (value: unknown): value is string => typeof value === "string" && WHOLE_NAME.test(value);
+export const seenName: Check<string> = (value, name) => (isSeenName(value) ? value : invalid(`"${name}" no es un nombre de jugador válido.`));
+
 export const oneOf = <T extends string>(options: readonly T[]): Check<T> => (value, name) =>
   options.find((option) => option === value) ?? invalid(`"${name}" tiene que ser uno de: ${options.join(", ")}.`);
