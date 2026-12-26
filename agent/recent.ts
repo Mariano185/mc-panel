@@ -10,6 +10,8 @@ export const LATEST_ITEMS = 50;
 const CONSOLE_LINES = 500;
 /** Las de RCON van aparte y son menos: si no, las consultas automáticas taparían lo importante. */
 const RCON_LINES = 100;
+/** Lo que ocupan todas juntas, en letras: se mandan enteras cada vez que alguien abre la consola. */
+const CONSOLE_LENGTH = 1_000_000;
 
 /** Suma una muestra a las de la última hora. Guarda una cada tanto, y siempre la más nueva. */
 export function addSample(samples: MetricsSample[], sample: MetricsSample): MetricsSample[] {
@@ -27,5 +29,7 @@ export function addConsoleLine(lines: ConsoleLine[], latest: ConsoleLine): Conso
   const sameClass = (line: ConsoleLine) => (line.kind === "rcon") === (latest.kind === "rcon");
   const next = [...lines, latest];
   if (next.filter(sameClass).length > (latest.kind === "rcon" ? RCON_LINES : CONSOLE_LINES)) next.splice(next.findIndex(sameClass), 1);
+  let length = next.reduce((total, { text }) => total + text.length, 0);
+  while (length > CONSOLE_LENGTH) length -= next.shift()!.text.length;
   return next;
 }

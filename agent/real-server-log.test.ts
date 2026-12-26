@@ -465,3 +465,12 @@ test("si entran miles de cuentas inventadas, se olvida a los que se fueron hace 
   assert.deepEqual([names.length, names.includes("Bot_1999"), names.includes("Bot_0")], [501, true, false]);
   assert.deepEqual(await onlineNames(), ["MateAmargo"]);
 });
+
+test("la consola guarda menos líneas si son muy largas", async (t) => {
+  const { write, read, history } = await watchLog(t);
+  write(Array.from({ length: 400 }, (_, i) => `[20:57:00] [Server thread/INFO]: ${i} ${"x".repeat(9000)}\n`).join(""), at("20:57:01"));
+  await read();
+  const lines = await history();
+  assert.match(lines.at(-1)!.text, /^399 /);
+  assert.ok(lines.length > 50 && lines.reduce((total, { text }) => total + text.length, 0) <= 1_000_000, String(lines.length));
+});
