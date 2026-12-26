@@ -1,53 +1,24 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
-import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { LoginAttempts } from "../src/lib/login-attempts.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession } from "../src/lib/session.ts";
+import { type RequestOptions, send, submit } from "./browser.ts";
 import { runPanel, startPanel } from "./panel.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
-
-interface Reply {
-  status: number;
-  headers: IncomingHttpHeaders;
-  body: string;
-  /** La cookie de sesión que dejó, lista para volver a mandarla. */
-  cookie: string | undefined;
-}
-
-type Options = { method?: string; headers?: Record<string, string>; body?: string; from?: string };
-
-/** Un pedido como el del navegador, pero sin seguir redirecciones y pudiendo elegir la IP de origen. */
-function send(url: string, { method = "GET", headers = {}, body, from }: Options = {}): Promise<Reply> {
-  return new Promise((resolve, reject) => {
-    const request = url.startsWith("https:") ? httpsRequest : httpRequest;
-    const outgoing = request(url, { method, headers, localAddress: from, rejectUnauthorized: false }, (response) => {
-      let text = "";
-      response.setEncoding("utf8").on("data", (chunk) => (text += chunk));
-      response.on("end", () => {
-        const cookie = response.headers["set-cookie"]?.[0]?.split(";")[0];
-        resolve({ status: response.statusCode!, headers: response.headers, body: text, cookie });
-      });
-    });
-    outgoing.on("error", reject);
-    outgoing.end(body);
-  });
-}
 
 async function panelWith(t: TestContext, env: Record<string, string> = {}) {
   const panel = await startPanel({ env });
   t.after(panel.close);
   const { url } = panel;
-  const post = (path: string, { headers, ...options }: Options = {}) =>
+  const post = (path: string, { headers, ...options }: RequestOptions = {}) =>
     send(url + path, { method: "POST", headers: { origin: url, ...headers }, ...options });
-  const logIn = (password: string, { headers, ...options }: Options = {}) =>
-    post("/login", { headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ password }).toString(), ...options });
+  const logIn = (password: string, options?: RequestOptions) => submit(`${url}/login`, { password }, options);
   const get = (path: string, cookie?: string) => send(url + path, { headers: cookie ? { cookie } : {} });
   return { url, get, post, logIn };
 }
