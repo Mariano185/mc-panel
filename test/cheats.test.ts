@@ -27,6 +27,17 @@ test("lo que sacó va con los nombres en español, y lo que no entra queda en el
   assert.equal(long!.detail, "64 de pólvora, 32 diamantes, 16 troncos de roble, 2 faros y 1 arco.");
 });
 
+test("del op se dice quién lo dio, si se sabe", () => {
+  const op = (detail: { given: boolean; to?: string; console?: true }) => texts({ kind: "op", ...detail })[0];
+  assert.equal(op({ given: true, to: "Lunita22" }), "ElZorro le dio op a Lunita22");
+  assert.equal(op({ given: false, to: "Lunita22" }), "ElZorro le sacó el op a Lunita22");
+  assert.equal(op({ given: false, to: "ElZorro" }), "ElZorro se sacó el op");
+  assert.equal(op({ given: true, console: true }), "ElZorro recibió op desde la consola");
+  assert.equal(op({ given: false, console: true }), "ElZorro perdió el op desde la consola");
+  assert.equal(op({ given: true }), "ElZorro quedó como op");
+  assert.equal(op({ given: false }), "ElZorro dejó de ser op");
+});
+
 test("cada tipo de trampa tiene su filtro en la dirección", () => {
   for (const kind of CHEAT_KINDS) assert.deepEqual(readFilters(CHEAT_LOG, filtersSearch(CHEAT_LOG, { kind })), { kind });
 });

@@ -35,9 +35,18 @@ export function takePage<T extends { id: number }>(newestFirst: Iterable<T>, { b
   return { items: items.reverse(), more: older.length > 0, newest };
 }
 
+/** Algo que hizo un jugador, y a veces a otro. */
+export interface Involved {
+  player?: string;
+  to?: string;
+}
+
+/** Los jugadores que tienen que ver con algo que pasó. */
+export const involved = ({ player, to }: Involved): string[] => [player, to].filter((name) => name !== undefined);
+
 /** Los nombres que aparecen, por orden alfabético. Si uno está escrito de dos maneras, queda la última. */
-export function playersIn(newestFirst: Iterable<{ player?: string }>): string[] {
+export function playersIn(newestFirst: Iterable<Involved>): string[] {
   const names = new Map<string, string>();
-  for (const { player } of newestFirst) if (player !== undefined && !names.has(nameKey(player))) names.set(nameKey(player), player);
+  for (const item of newestFirst) for (const name of involved(item)) if (!names.has(nameKey(name))) names.set(nameKey(name), name);
   return [...names.keys()].sort().map((key) => names.get(key)!);
 }
