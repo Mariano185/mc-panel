@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo y por cuánto tiempo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo o espectador, y por cuánto tiempo, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
 
 ## Probarlo
 
@@ -89,7 +89,7 @@ Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene c
 
 Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera.
 
-El agente copia lo anotado a su base, sin tocar los archivos, y el panel lo muestra en **Tramposos** y en el Inicio, a todos los que entran al server. No se borra nunca, aunque se borren los archivos, y si el agente estuvo apagado se pone al día al volver. Si el plugin no está, o el server arrancó sin él, lo avisa: que no haya nada anotado no quiere decir que nadie hizo trampa.
+El agente copia lo anotado a su base, sin tocar los archivos, y el panel lo muestra en **Tramposos** y en el Inicio, a todos los que tienen acceso al server. No se borra nunca, aunque se borren los archivos, y si el agente estuvo apagado se pone al día al volver. Si el plugin no está, o el server arrancó sin él, lo avisa: que no haya nada anotado no quiere decir que nadie hizo trampa.
 
 Para compilarlo no hace falta Java, pero sí Docker: `npm run plugin`.
 
