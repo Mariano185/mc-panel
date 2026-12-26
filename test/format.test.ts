@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDuration, formatMoment, formatSpan } from "../src/lib/format.ts";
+import { formatDuration, formatExactMoment, formatMoment, formatSpan } from "../src/lib/format.ts";
 
 test("las duraciones se leen con las dos unidades que importan", () => {
   const [S, M, H, D] = [1000, 60_000, 3_600_000, 86_400_000];
@@ -17,6 +17,8 @@ test("la hora sale en la zona horaria pedida, y con el día si no es hoy", () =>
   assert.equal(formatMoment(at, now, "America/Argentina/Buenos_Aires"), "21:05");
   assert.equal(formatMoment(at, now, "UTC"), "00:05");
   assert.equal(formatMoment(at - 3 * 3_600_000, now, "UTC"), "1/1 21:05");
+  assert.equal(formatExactMoment(at + 7000, now, "UTC"), "00:05:07");
+  assert.equal(formatExactMoment(at - 3 * 3_600_000, now, "UTC"), "1/1 21:05:00");
 });
 
 test("un rato se dice con los días que hacen falta", () => {

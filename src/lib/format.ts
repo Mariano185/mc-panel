@@ -21,6 +21,7 @@ export const formatNumber = (value: number) => format(value);
 const DATE_FORMATS = {
   day: { day: "numeric", month: "numeric" },
   time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  exactTime: { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 /** Crear uno cuesta mucho más que usarlo, y la tabla de los gráficos necesita cientos de horas. */
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -37,9 +38,16 @@ export const formatDay = (at: number, timeZone?: string) => formatDate(at, "day"
 /** La hora local: "21:05". */
 export const formatTime = (at: number, timeZone?: string) => formatDate(at, "time", timeZone);
 
+/** La hora local con segundos: "21:05:07". */
+export const formatExactTime = (at: number, timeZone?: string) => formatDate(at, "exactTime", timeZone);
+
 /** La hora local, y también el día si no es hoy: "21:05", "1/1 21:05". */
-export function formatMoment(at: number, now: number, timeZone?: string): string {
-  const [day, time] = [formatDay(at, timeZone), formatTime(at, timeZone)];
+export const formatMoment = (at: number, now: number, timeZone?: string) => withDay(formatTime(at, timeZone), at, now, timeZone);
+/** Lo mismo con segundos: "21:05:07", "1/1 21:05:07". */
+export const formatExactMoment = (at: number, now: number, timeZone?: string) => withDay(formatExactTime(at, timeZone), at, now, timeZone);
+
+function withDay(time: string, at: number, now: number, timeZone?: string): string {
+  const day = formatDay(at, timeZone);
   return day === formatDay(now, timeZone) ? time : `${day} ${time}`;
 }
 
