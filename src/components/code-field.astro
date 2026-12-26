@@ -1,0 +1,25 @@
+---
+interface Props {
+  /** Si lo que se mandó se rechazó. El motivo tiene el `id` "error". */
+  invalid?: boolean;
+}
+
+const { invalid } = Astro.props;
+---
+
+{/* Los 6 números de la app de códigos. */}
+<div class="flex flex-col gap-1.5">
+  <label for="code" class="font-semibold">Código</label>
+  <input
+    id="code"
+    name="code"
+    required
+    autofocus
+    inputmode="numeric"
+    autocomplete="one-time-code"
+    maxlength="7"
+    aria-describedby={invalid ? "error" : undefined}
+    aria-invalid={invalid ? "true" : undefined}
+    class="border-paper-border h-12 w-40 rounded-md border-2 bg-white px-3.5 text-xl tracking-widest tabular-nums"
+  />
+</div>

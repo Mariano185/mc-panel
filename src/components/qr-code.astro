@@ -1,0 +1,15 @@
+---
+import { encode } from "uqr";
+
+interface Props {
+  text: string;
+  label: string;
+}
+
+const { text, label } = Astro.props;
+// Se dibuja acá adentro: lo que dice no sale hacia ningún servicio. El borde blanco hace falta para poder leerlo.
+const { data, size } = encode(text, { ecc: "M", border: 4 });
+const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ""))).join("");
+---
+
+<svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" class="size-52 flex-none bg-white"><path fill="#000" d={path} /></svg>
