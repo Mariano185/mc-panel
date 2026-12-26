@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { send } from "./browser.ts";
+import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 
 let panel: Awaited<ReturnType<typeof startPanel>>;
@@ -17,4 +18,31 @@ test("la política de contenido solo deja lo que sale del panel, sin excepciones
     assert.doesNotMatch(policy, /unsafe|\*|https?:|data:/, path);
     assert.doesNotMatch(body, /<[^>]+\s(style|on\w+)=/, path);
   }
+});
+
+test("los encabezados de seguridad van en todas las respuestas, también en las que rechazan", async () => {
+  const member = { cookie: panel.cookie(Date.now(), DEMO_NEWCOMER) };
+  const answers = {
+    "una página": await send(`${panel.url}/login`),
+    "una redirección": await send(panel.url),
+    "una página que no existe": await send(`${panel.url}/nada`, { headers: member }),
+    "la API sin sesión": await send(`${panel.url}/api/servers/1/players`),
+    "un pedido de otro sitio": await submit(`${panel.url}/login`, {}, { headers: { origin: "https://otro.example.com" } }),
+  };
+  assert.deepEqual(Object.values(answers).map(({ status }) => status), [200, 303, 404, 401, 403]);
+  for (const [name, { headers }] of Object.entries(answers)) {
+    assert.equal(headers["x-content-type-options"], "nosniff", name);
+    assert.equal(headers["x-frame-options"], "DENY", name);
+    // Los enlaces de invitación y de contraseña llevan el secreto en la dirección.
+    assert.equal(headers["referrer-policy"], "same-origin", name);
+    assert.equal(headers["cross-origin-opener-policy"], "same-origin", name);
+    assert.match(String(headers["permissions-policy"]), /camera=\(\)/, name);
+    assert.equal(headers["strict-transport-security"], undefined, `${name}: sin HTTPS no va`);
+  }
+});
+
+test("con una dirección de afuera, el navegador queda avisado de usar siempre HTTPS", async (t) => {
+  const outside = await startPanel({ env: { PANEL_URL: "https://panel.example.com" } });
+  t.after(outside.close);
+  assert.match(String((await send(`${outside.url}/login`)).headers["strict-transport-security"]), /^max-age=\d{8}$/);
 });
