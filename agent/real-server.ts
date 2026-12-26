@@ -1,6 +1,7 @@
 import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
 import type { CheatFiles } from "./cheat-files.ts";
+import { cheatPage } from "./cheat-page.ts";
 import type { GameStatus } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
@@ -9,7 +10,7 @@ import type {
   ActivityItem, ActivityKind, ActivityPage, ActivityQuery, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, ReadOnlyServer, ServerEvent, ServerProblem,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
-import { playersIn, takePage } from "./pages.ts";
+import { playersIn } from "./pages.ts";
 import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
@@ -231,8 +232,12 @@ export class RealServer implements ReadOnlyServer {
     return this.#withHistory((history) => playersIn(history.activity())) ?? playersIn(this.#activity.toReversed());
   }
 
-  async cheatPage({ before }: CheatQuery): Promise<CheatPage> {
-    return takePage(this.#cheats.cheats(), { before, matches: () => true });
+  async cheatPage(query: CheatQuery): Promise<CheatPage> {
+    return cheatPage(this.#cheats.cheats(), query);
+  }
+
+  async cheatPlayers(): Promise<string[]> {
+    return playersIn(this.#cheats.cheats());
   }
 
   async consoleHistory(): Promise<ConsoleLine[]> {

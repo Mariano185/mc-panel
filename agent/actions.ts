@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { ACTIVITY_ABOUT, type AnyServer, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
+import { ACTIVITY_ABOUT, type AnyServer, CHEAT_KINDS, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
 import { flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
 
@@ -61,7 +61,9 @@ export const actions = {
   "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), about: optional(oneOf(ACTIVITY_ABOUT)) }), (server, query) => server.activityPage(query)),
   "activity.players": reads(params({}), (server) => server.activityPlayers()),
 
-  "cheats.page": reads(params({ before: optional(itemId) }), (server, query) => server.cheatPage(query)),
+  "cheats.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(CHEAT_KINDS)) }), (server, query) =>
+    server.cheatPage(query)),
+  "cheats.players": reads(params({}), (server) => server.cheatPlayers()),
 
   "metrics.recent": reads(params({}), (server) => server.recentMetrics()),
   "metrics.history": reads(params({ range: oneOf(HISTORY_RANGES) }), (server, { range }) => server.metricsHistory(range)),
