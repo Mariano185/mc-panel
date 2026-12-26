@@ -28,7 +28,7 @@ const START_TIMEOUT_MS = 15_000;
 /** Corre el panel compilado, o la demo, hasta que escucha o hasta que termina sin haber arrancado. */
 export async function runPanel(env: Record<string, string | undefined>, args = ["scripts/start.ts"], startTimeoutMs = START_TIMEOUT_MS) {
   const child = spawn(process.execPath, args, {
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PANEL_PASSWORD_HASH: undefined, ...env },
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PANEL_PASSWORD_HASH: undefined, PANEL_ACCOUNTS: ":memory:", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
@@ -72,7 +72,7 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
     await agent?.close();
     agent = null;
   };
-  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env }, undefined, options.startTimeoutMs);
+  const panel = await runPanel({ AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: join(dir, "accounts.sqlite"), PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env }, undefined, options.startTimeoutMs);
   if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
   return {
     url: panel.url,

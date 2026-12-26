@@ -28,6 +28,9 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=tmpfs
+# Con ese permiso podría leer también las cuentas del panel. Para taparle la carpeta tiene que existir, y este arranca antes.
+ExecStartPre=+mkdir -p -m 0700 /var/lib/mc-panel-accounts
+InaccessiblePaths=/var/lib/mc-panel-accounts
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectProc=invisible

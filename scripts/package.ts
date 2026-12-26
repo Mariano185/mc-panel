@@ -11,7 +11,7 @@ const OUT = "release";
 const FILES = [
   "package.json", "LICENSE", "dist", "systemd",
   "scripts/start.ts", "scripts/password.ts", "scripts/check-agent.ts", "scripts/mc-panel.ts",
-  "src/lib/password.ts", "src/lib/agent.ts",
+  "src/lib/password.ts", "src/lib/accounts-db.ts", "src/lib/agent.ts",
   ...globSync("agent/*.ts").filter((path) => !path.endsWith(".test.ts")),
 ];
 

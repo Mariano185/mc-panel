@@ -8,7 +8,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -19,6 +19,7 @@ const SERVER_DIR = "/root/mc-panel-test-server";
 const UNIT = join("/run/systemd/system", SERVER);
 const PASSWORD = "una clave de prueba";
 const HISTORY = "/var/lib/mc-panel/history.sqlite";
+const ACCOUNTS = "/var/lib/mc-panel-accounts/accounts.sqlite";
 const REAL_VERSION = `v${(JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version}`;
 /** Versiones inventadas a partir de la verdadera. */
 const NEXT = "v99.0.0";
@@ -201,11 +202,13 @@ test("ninguno de los dos corre como root, y el panel no ve el server ni maneja s
   }
 });
 
-test("el agente no puede escribir en la carpeta del server, ni ver el resto de la casa de root", () => {
+test("el agente no puede escribir en la carpeta del server, ni ver las cuentas o el resto de la casa de root", () => {
   // Desde lo que ve el agente, y con todos los permisos de root.
   const inAgent = (...command: string[]) => spawnSync("nsenter", ["--target", mainPid("mc-panel-agent"), "--mount", "--", ...command], { encoding: "utf8" });
   assert.match(inAgent("touch", join(SERVER_DIR, "nuevo")).stderr, /Read-only file system/);
   assert.match(inAgent("touch", "/etc/nuevo").stderr, /Read-only file system/);
+  assert.ok(existsSync(ACCOUNTS));
+  assert.equal(inAgent("ls", "-A", dirname(ACCOUNTS)).stdout, "");
   assert.equal(inAgent("ls", "-A", "/root").stdout.trim(), "mc-panel-test-server");
 });
 

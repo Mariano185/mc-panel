@@ -10,13 +10,16 @@ After=network-online.target mc-panel-agent.service
 WorkingDirectory=/usr/local/lib/mc-panel/current
 ExecStart=node scripts/start.ts
 EnvironmentFile=/etc/mc-panel/panel.env
-Environment=NODE_ENV=production AGENT_SOCKET=/run/mc-panel/agent.sock
+Environment=NODE_ENV=production AGENT_SOCKET=/run/mc-panel/agent.sock PANEL_ACCOUNTS=/var/lib/mc-panel-accounts/accounts.sqlite
 Restart=always
 RestartSec=5
 
 User=mc-panel
 Group=mc-panel
 UMask=0077
+# Las cuentas. La carpeta del agente es otra, y ninguno de los dos entra en la del otro.
+StateDirectory=mc-panel-accounts
+StateDirectoryMode=0700
 
 CapabilityBoundingSet=
 NoNewPrivileges=yes
