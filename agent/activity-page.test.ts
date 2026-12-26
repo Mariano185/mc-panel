@@ -77,15 +77,15 @@ test("la bitácora se puede filtrar por jugador, y por la gente o el server", as
   };
   // Las mayúsculas de un nombre no cuentan, y no hay que pasar por las páginas del medio.
   assert.deepEqual(await seen({ player: "elzorro" }), [[2, 123], false]);
-  assert.deepEqual(await seen({ about: "server" }), [[124], false]);
-  assert.deepEqual(await seen({ about: "server", before: 124 }), [[], false]);
+  assert.deepEqual(await seen({ kind: "server" }), [[124], false]);
+  assert.deepEqual(await seen({ kind: "server", before: 124 }), [[], false]);
   // Los de Bedrock pueden llevar un punto adelante.
   assert.deepEqual(await seen({ player: ".Pepe" }), [[1], false]);
-  const { items, more } = await page({ about: "players" });
+  const { items, more } = await page({ kind: "players" });
   assert.deepEqual([ids(items).at(-1), items.length, more], [123, 50, true]);
   assert.deepEqual(await page({ player: "NuncaEntro" }), { items: [], more: false, newest: 124 });
-  assert.deepEqual(await seen({ player: "ElZorro", about: "server" }), [[], false]);
-  for (const bad of [{ player: "@a" }, { player: 1 }, { about: "todo" }, { about: null }]) assert.equal((await ask(bad)).error?.code, "invalid_params");
+  assert.deepEqual(await seen({ player: "ElZorro", kind: "server" }), [[], false]);
+  for (const bad of [{ player: "@a" }, { player: 1 }, { kind: "todo" }, { kind: null }]) assert.equal((await ask(bad)).error?.code, "invalid_params");
 });
 
 test("dice quiénes aparecen en la bitácora, en orden y sin repetir", async (t) => {
