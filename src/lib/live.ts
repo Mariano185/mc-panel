@@ -34,7 +34,7 @@ export type LiveEvent =
   | ServerEvent;
 
 export interface Live {
-  connection: "connecting" | "live" | "agent_down" | "panel_down";
+  connection: "connecting" | "live" | "agent_down" | "panel_down" | "too_many_tabs";
   /** Lo último que se supo. Se conserva durante un corte; null si todavía no llegó nada. */
   snapshot: Snapshot | null;
 }
