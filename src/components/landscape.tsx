@@ -16,8 +16,12 @@ const NIGHT: Palette = {
 
 const WINDOWS = "M1580 220h20v20h-20zM1660 220h20v20h-20z";
 
-/** Algo que se mueve o aparece solo. Va en su propio SVG para que el navegador mueva la capa sin volver a pintar el resto. */
-function Sprite({ x, y, width, height, style, ...props }: ComponentProps<"svg"> & { x: number; y: number; width: number; height: number }) {
+/**
+ * Algo que se mueve o aparece solo. Va en su propio SVG para que el navegador mueva la capa sin volver a pintar el resto.
+ * `at` es dónde va, como clases de Tailwind (`left-[0px] top-[160px]`): la política de contenido no deja usar `style` en el HTML.
+ */
+function Sprite({ at, width, height, className, ...props }: ComponentProps<"svg"> & { at: string; width: number; height: number }) {
+  const [x, y] = [...at.matchAll(/\[(-?\d+)px\]/g)].map(([, pixels]) => pixels);
   return (
     <svg
       width={width}
@@ -25,22 +29,23 @@ function Sprite({ x, y, width, height, style, ...props }: ComponentProps<"svg"> 
       viewBox={`${x} ${y} ${width} ${height}`}
       shapeRendering="crispEdges"
       overflow="visible"
-      style={{ left: x, top: y, ...style }}
+      className={cn(at, className)}
       {...props}
     />
   );
 }
 
-function Tree({ x, y, palette, delay }: { x: number; y: number; palette: Palette; delay: number }) {
+/** `at` y `sway` son clases de Tailwind: dónde va y cuándo empieza a mecerse. */
+function Tree({ at, palette, sway }: { at: string; palette: Palette; sway?: string }) {
   return (
-    <>
-      <Sprite className="tree" x={x} y={y} width={100} height={100}>
-        <path fill={palette.trunk} d={`M${x + 40} ${y + 40}h20v60h-20z`} />
-      </Sprite>
-      <Sprite className="sway" x={x} y={y - 20} width={100} height={60} style={{ animationDelay: `${delay}s` }}>
-        <path fill={palette.leaf} d={`M${x} ${y}h20v-20h60v20h20v40h-100z`} />
-      </Sprite>
-    </>
+    <div className={cn("absolute", at)}>
+      <svg className="tree left-0 top-0" width={100} height={120} viewBox="0 0 100 120" shapeRendering="crispEdges">
+        <path fill={palette.trunk} d="M40 60h20v60h-20z" />
+      </svg>
+      <svg className={cn("sway left-0 top-0", sway)} width={100} height={60} viewBox="0 0 100 60" shapeRendering="crispEdges" overflow="visible">
+        <path fill={palette.leaf} d="M0 20h20v-20h60v20h20v40h-100z" />
+      </svg>
+    </div>
   );
 }
 
@@ -48,30 +53,30 @@ function Tree({ x, y, palette, delay }: { x: number; y: number; palette: Palette
 function Scenery({ palette, className }: { palette: Palette; className?: string }) {
   return (
     <div className={cn("layer", className)}>
-      <Sprite x={0} y={160} width={2400} height={180}>
+      <Sprite at="left-[0px] top-[160px]" width={2400} height={180}>
         <path fill={palette.far} d="M-2000 220H200V200H400V180H620V200H780V220H900V200H1040V180H1140V160H1300V180H1420V200H1560V220H1700V200H1840V180H2060V200H2240V220H4400V340H-2000Z" />
       </Sprite>
-      <Tree x={560} y={180} palette={palette} delay={-1.2} />
-      <Tree x={800} y={180} palette={palette} delay={0} />
-      <Tree x={1370} y={180} palette={palette} delay={-1.8} />
-      <Tree x={1860} y={180} palette={palette} delay={-0.6} />
-      <Sprite className="house" x={1540} y={120} width={180} height={160}>
+      <Tree at="left-[560px] top-[160px]" palette={palette} sway="[animation-delay:-1.2s]!" />
+      <Tree at="left-[800px] top-[160px]" palette={palette} />
+      <Tree at="left-[1370px] top-[160px]" palette={palette} sway="[animation-delay:-1.8s]!" />
+      <Tree at="left-[1860px] top-[160px]" palette={palette} sway="[animation-delay:-0.6s]!" />
+      <Sprite className="house" at="left-[1540px] top-[120px]" width={180} height={160}>
         <path fill={palette.trunk} d="M1650 120h20v24h-20z" />
         <path fill={palette.wall} d="M1560 200h140v80h-140z" />
         <path fill={palette.roof} d="M1540 180h20v-20h20v-20h100v20h20v20h20v20h-180z" />
         <path fill={palette.window} d={WINDOWS} />
         <path fill={palette.trunk} d="M1620 230h20v50h-20z" />
       </Sprite>
-      <Sprite x={0} y={260} width={2400} height={80}>
+      <Sprite at="left-[0px] top-[260px]" width={2400} height={80}>
         <path fill={palette.grass} d="M-2000 260H200V280H2200V260H4400V340H-2000Z" />
         <path fill={palette.dirt} d="M-2000 280H200V300H2200V280H4400V340H-2000Z" />
         <path fill="#000000" fillOpacity=".13" d="M420 320h20v10h-20zM620 310h20v10h-20zM820 310h20v10h-20zM960 320h20v10h-20zM1100 310h20v10h-20zM1260 320h20v10h-20zM1400 310h20v10h-20zM1560 310h20v10h-20zM1700 320h20v10h-20zM1900 310h20v10h-20z" />
         <path fill={palette.leaf} d="M700 272h4v8h-4zM986 272h4v8h-4zM1234 272h4v8h-4zM1506 272h4v8h-4z" />
       </Sprite>
-      <Sprite className="flowers sway" x={698} y={266} width={542} height={6}>
+      <Sprite className="flowers sway" at="left-[698px] top-[266px]" width={542} height={6}>
         <path fill={palette.yellow} d="M698 266h8v6h-8zM1232 266h8v6h-8z" />
       </Sprite>
-      <Sprite className="flowers sway" x={984} y={266} width={528} height={6} style={{ animationDelay: "-1s" }}>
+      <Sprite className="flowers sway [animation-delay:-1s]!" at="left-[984px] top-[266px]" width={528} height={6}>
         <path fill={palette.pink} d="M984 266h8v6h-8zM1504 266h8v6h-8z" />
       </Sprite>
     </div>
@@ -80,15 +85,16 @@ function Scenery({ palette, className }: { palette: Palette; className?: string 
 
 function Stars({ className, d }: { className?: string; d: string }) {
   return (
-    <Sprite className={className} x={0} y={-560} width={2400} height={700}>
+    <Sprite className={className} at="left-[0px] top-[-560px]" width={2400} height={700}>
       <path fill="#aeb8d6" d={d} />
     </Sprite>
   );
 }
 
-function Cloud({ x, y, d, seconds, delay }: { x: number; y: number; d: string; seconds: number; delay: number }) {
+/** `drift` son clases de Tailwind: a qué ritmo cruza el cielo, y dónde se queda si no hay movimiento. */
+function Cloud({ at, drift, d }: { at: string; drift: string; d: string }) {
   return (
-    <Sprite className="cloud" x={0} y={y} width={240} height={40} style={{ "--rest": `${x}px`, animationDuration: `${seconds}s`, animationDelay: `${delay}s` } as ComponentProps<"svg">["style"]}>
+    <Sprite className={cn("cloud", drift)} at={at} width={240} height={40}>
       <path fill="#ffffff" d={d} />
     </Sprite>
   );
@@ -129,47 +135,47 @@ export function Landscape({ state, className, children }: { state: ServerState; 
             <Stars className="twinkle" d="M660 30h5v5h-5zM940 70h5v5h-5zM1180 20h5v5h-5zM1390 90h5v5h-5zM1700 40h5v5h-5zM780 -60h5v5h-5zM1010 -210h5v5h-5zM1420 -150h5v5h-5zM1790 -320h5v5h-5zM420 -120h5v5h-5zM2040 -80h5v5h-5zM1240 -400h5v5h-5z" />
             <Stars d="M760 90h5v5h-5zM1060 40h5v5h-5zM1290 60h5v5h-5zM1560 10h5v5h-5zM1640 90h5v5h-5zM640 -330h5v5h-5zM900 -410h5v5h-5zM1160 -90h5v5h-5zM1540 -300h5v5h-5zM1860 -190h5v5h-5zM700 -200h5v5h-5zM1600 -70h5v5h-5zM360 -260h5v5h-5zM2100 -240h5v5h-5z" />
           </div>
-          <Sprite className="orb sun" x={1400} y={20} width={60} height={60}>
+          <Sprite className="orb sun" at="left-[1400px] top-[20px]" width={60} height={60}>
             <path fill="#ffe07a" d="M1400 20h60v60h-60z" />
             <path fill="#fff0b3" d="M1410 30h40v40h-40z" />
           </Sprite>
-          <Sprite className="orb moon" x={1400} y={20} width={60} height={60}>
+          <Sprite className="orb moon" at="left-[1400px] top-[20px]" width={60} height={60}>
             <path fill="#e8ecf4" d="M1400 20h60v60h-60z" />
             <path fill="#c9d0e0" d="M1415 35h15v15h-15zM1440 55h12v12h-12z" />
           </Sprite>
           <div className="layer clouds">
-            <Cloud x={980} y={40} d="M40 40h160v20h40v20h-240v-20h40z" seconds={110} delay={-52} />
-            <Cloud x={1230} y={90} d="M40 90h100v20h60v20h-200v-20h40z" seconds={140} delay={-96} />
-            <Cloud x={640} y={0} d="M40 0h90v20h40v20h-170v-20h40z" seconds={90} delay={-28} />
+            <Cloud at="left-[0px] top-[40px]" drift="[--rest:980px] [animation-duration:110s]! [animation-delay:-52s]!" d="M40 40h160v20h40v20h-240v-20h40z" />
+            <Cloud at="left-[0px] top-[90px]" drift="[--rest:1230px] [animation-duration:140s]! [animation-delay:-96s]!" d="M40 90h100v20h60v20h-200v-20h40z" />
+            <Cloud at="left-[0px] top-[0px]" drift="[--rest:640px] [animation-duration:90s]! [animation-delay:-28s]!" d="M40 0h90v20h40v20h-170v-20h40z" />
           </div>
           <div className="layer storm">
-            <Sprite x={900} y={0} width={900} height={110}>
+            <Sprite at="left-[900px] top-[0px]" width={900} height={110}>
               <path fill="#2b303b" d="M940 20h180v20h60v30h-280v-30h40zM1520 0h160v20h80v30h-300v-30h60z" />
               <path fill="#3a404d" d="M1240 40h140v20h60v30h-260v-30h60z" />
             </Sprite>
-            <Sprite className="bolt" x={1560} y={50} width={40} height={90}>
+            <Sprite className="bolt" at="left-[1560px] top-[50px]" width={40} height={90}>
               <path fill="#ffd95e" d="M1575 50h20v30h-10v10h15v10h-10v10h-10v10h-10v10h-10v-20h5v-10h5v-20h5z" />
             </Sprite>
           </div>
-          <Sprite className="layer-day bird" x={0} y={0} width={64} height={32}>
+          <Sprite className="layer-day bird" at="left-[0px] top-[0px]" width={64} height={32}>
             <path className="wing" fill="#f4fbff" d="M0 0h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
-            <path className="wing" fill="#f4fbff" style={{ animationDelay: "-.15s" }} d="M36 16h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
+            <path className="wing [animation-delay:-.15s]!" fill="#f4fbff" d="M36 16h5v5h5v5h5v-5h5v-5h5v5h-5v5h-5v5h-5v-5h-5v-5h-5z" />
           </Sprite>
           <Scenery palette={DAY} />
           <Scenery palette={NIGHT} className="scenery-night" />
           <div className="layer lights">
-            <Sprite x={1580} y={220} width={100} height={20}>
+            <Sprite at="left-[1580px] top-[220px]" width={100} height={20}>
               <path fill="#ffd98a" d={WINDOWS} />
             </Sprite>
           </div>
           <div className="layer layer-day">
-            {[0, -1.5, -3].map((delay) => (
-              <Sprite key={delay} className="smoke" x={1654} y={106} width={12} height={12} style={{ animationDelay: `${delay}s` }}>
+            {["", "[animation-delay:-1.5s]!", "[animation-delay:-3s]!"].map((delay) => (
+              <Sprite key={delay} className={cn("smoke", delay)} at="left-[1654px] top-[106px]" width={12} height={12}>
                 <path fill="#ffffff" d="M1654 106h12v12h-12z" />
               </Sprite>
             ))}
           </div>
-          <Sprite className="sign" x={1472} y={206} width={64} height={74}>
+          <Sprite className="sign" at="left-[1472px] top-[206px]" width={64} height={74}>
             <path fill="#5f4329" d="M1498 250h12v30h-12zM1472 206h64v48h-64z" />
             <path fill="#c9a877" d="M1476 210h56v40h-56z" />
             <path fill="#a93420" d="M1500 214h8v20h-8zM1500 238h8v8h-8z" />
