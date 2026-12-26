@@ -39,6 +39,37 @@ test("con el enlace del admin se crea su cuenta, una sola vez", async (t) => {
   assert.ok(!saved.includes(ADA.password) && !saved.includes(link.split("/").at(-1)!));
 });
 
+test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesiones, una sola vez", async (t) => {
+  const { url, adminLink, accounts } = await panelWith(t);
+  const enter = (password: string) => submit(`${url}/login`, { name: ADA.name, password });
+  await submit(adminLink(), ADA);
+  const { cookie } = await enter(ADA.password);
+
+  const [old, link] = [adminLink(), adminLink()];
+  assert.match((await submit(old, { password: "otra clave bien larga" })).body, /Este enlace se anuló/);
+  for (let i = 0; i < 3; i++) assert.match((await send(link)).body, /Contraseña nueva para Ada_1/);
+  const short = await submit(link, { password: "corta" });
+  assert.deepEqual([short.status, /Faltan 7 letras/.test(short.body)], [400, true]);
+  assert.equal((await send(url, { headers: { cookie: cookie! } })).status, 200);
+
+  const changed = await submit(link, { password: "otra clave bien larga" });
+  assert.deepEqual([changed.status, changed.headers.location], [303, "/login"]);
+  assert.equal((await send(url, { headers: { cookie: cookie! } })).status, 303);
+  assert.deepEqual([(await enter(ADA.password)).status, (await enter("otra clave bien larga")).status], [401, 303]);
+
+  const again = await submit(link, { password: "y otra clave más larga" });
+  assert.deepEqual([again.status, /Este enlace ya se usó/.test(again.body)], [410, true]);
+  assert.ok(!everythingIn(accounts).includes(link.split("/").at(-1)!));
+});
+
+test("cada enlace sirve solo para lo suyo", async (t) => {
+  const { adminLink } = await panelWith(t);
+  const create = adminLink();
+  assert.equal((await submit(create.replace("invitacion", "clave"), ADA)).status, 404);
+  await submit(create, ADA);
+  assert.equal((await submit(adminLink().replace("clave", "invitacion"), { ...ADA, name: "Otra" })).status, 404);
+});
+
 test("si dos usan el enlace a la vez, entra uno solo", async (t) => {
   const { adminLink } = await panelWith(t);
   const link = adminLink();

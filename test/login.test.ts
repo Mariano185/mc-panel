@@ -36,7 +36,7 @@ async function allRoutes() {
 
 test("sin sesión, las páginas llevan al login y la API contesta 401", async (t) => {
   const { get, post } = await panelWith(t);
-  const routes = (await allRoutes()).filter((route) => !["/login", "/invitacion/[secret]"].includes(route));
+  const routes = (await allRoutes()).filter((route) => !["/login", "/invitacion/[secret]", "/clave/[secret]"].includes(route));
   assert.ok(routes.includes("/") && routes.some((route) => route.startsWith("/api/")));
 
   for (const route of [...routes, "/no-existe", "/login/otra", "/_image?href=/x.png", "/_server-islands/x", "/api/no-existe"]) {

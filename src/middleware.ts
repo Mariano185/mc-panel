@@ -3,7 +3,7 @@ import { accountsDb } from "./lib/accounts-db.ts";
 import { findSession, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
-const PUBLIC = ["/login", "/invitacion/[secret]"];
+const PUBLIC = ["/login", "/invitacion/[secret]", "/clave/[secret]"];
 
 /** Todo lo demás pide sesión. Los archivos estáticos se sirven antes de llegar acá. */
 export const onRequest = defineMiddleware(async (context, next) => {
