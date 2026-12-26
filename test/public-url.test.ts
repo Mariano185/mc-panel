@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test, type TestContext } from "node:test";
-import { DEMO_NEWCOMER, DEMO_PASSWORD } from "../src/lib/demo.ts";
+import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD } from "../src/lib/demo.ts";
 import { submit } from "./browser.ts";
 import { runPanel, startPanel } from "./panel.ts";
 import { startProxy } from "./proxy.ts";
@@ -34,6 +34,16 @@ test("con una dirección de afuera, los cambios solo se aceptan desde ella", asy
   // Entrando directo dice por dónde hay que ir.
   const direct = await logIn(panel.url, {});
   assert.deepEqual([direct.status, direct.body], [403, "Abrí el panel desde https://panel.example.com."]);
+});
+
+test("con una dirección de afuera, las cookies viajan solo por HTTPS", async (t) => {
+  const { proxy } = await panelBehindProxy(t);
+  const { headers } = await submit(`${proxy}/login`, { name: DEMO_NEWCOMER, password: DEMO_PASSWORD }, { headers: { origin: PUBLIC } });
+  const cookies = headers["set-cookie"] ?? [];
+  assert.ok(cookies.length > 0 && cookies.every((cookie) => /; Secure/i.test(cookie)), cookies.join("\n"));
+  // Con el código activado hay otra, entre la contraseña y el código.
+  const owner = await submit(`${proxy}/login`, { name: DEMO_OWNER, password: DEMO_PASSWORD }, { headers: { origin: PUBLIC } });
+  assert.match(owner.headers["set-cookie"]![0]!, /Path=\/login; .*Secure|Secure.*Path=\/login/i);
 });
 
 test("con una dirección de afuera mal escrita, el panel no arranca y dice por qué", async () => {
