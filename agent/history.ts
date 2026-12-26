@@ -12,7 +12,7 @@ export class HistoryError extends Error {}
 const readError = (error: unknown) => new HistoryError(`No se puede leer el historial: ${(error as Error).message}`);
 
 /** Lo que se avisa cuando la base no anda. */
-export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso ni la actividad.";
+export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso ni la bitácora.";
 
 /**
  * El historial de uso y la actividad, en el SQLite que trae Node. Una muestra por minuto, con los peores valores
