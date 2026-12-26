@@ -1,5 +1,5 @@
-// Arma los archivos de una versión en release/: el panel compilado listo para usar, el comando que lo instala y las sumas.
-// Antes hay que compilar: lo hace "npm run package".
+// Arma los archivos de una versión en release/: el panel compilado listo para usar, el comando que lo instala, el plugin y las sumas.
+// Antes hay que compilar todo: lo hace "npm run package".
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -33,9 +33,10 @@ try {
   rmSync(staging, { recursive: true, force: true });
 }
 cpSync("scripts/mc-panel.ts", join(OUT, "mc-panel.ts"));
+cpSync("plugin/target/mc-panel-plugin.jar", join(OUT, "mc-panel-plugin.jar"));
 
 const sum = (name: string) => createHash("sha256").update(readFileSync(join(OUT, name))).digest("hex");
-writeFileSync(join(OUT, "SHA256SUMS"), [archive, "mc-panel.ts"].map((name) => `${sum(name)}  ${name}\n`).join(""));
+writeFileSync(join(OUT, "SHA256SUMS"), [archive, "mc-panel.ts", "mc-panel-plugin.jar"].map((name) => `${sum(name)}  ${name}\n`).join(""));
 console.log(readdirSync(OUT).map((name) => join(OUT, name)).join("\n"));
 
 /** El panel compilado lleva adentro código de otros, que pide que viaje también su licencia. */
