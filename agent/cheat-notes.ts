@@ -1,8 +1,11 @@
-import type { Amounts, CheatDetail } from "./minecraft-server.ts";
+import { type Amounts, CHEAT_COMMANDS, type CheatDetail } from "./minecraft-server.ts";
 import { isSeenName } from "./params.ts";
 
 /** Lo que anota el plugin en una línea: una trampa, que todavía no tiene número, o que arrancó. */
 export type CheatNote = { uuid: string; at: number } & { cheat: ({ player: string } & CheatDetail) | null };
+
+/** El plugin corta antes. */
+const MAX_ARGS = 200;
 
 const MODES = ["creative", "spectator", "survival", "adventure"] as const;
 
@@ -40,6 +43,12 @@ const DETAILS: Record<string, (detail: Record<string, unknown>) => CheatDetail |
     if (to !== undefined) return isSeenName(to) && fromConsole === undefined ? { kind: "op", given, to } : null;
     if (fromConsole !== undefined && fromConsole !== true) return null;
     return { kind: "op", given, ...(fromConsole && { console: true }) };
+  },
+  command: ({ command: name, args, execute }) => {
+    const command = oneOf(CHEAT_COMMANDS, name);
+    if (!command || typeof args !== "string" || args.length > MAX_ARGS || (execute !== undefined && execute !== true)) return null;
+    // Sin lo que no se ve: podría dar vuelta el renglón o esconder algo.
+    return { kind: "command", command, args: args.replace(/\p{C}/gu, ""), ...(execute && { execute }) };
   },
 };
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Amounts, type Cheat, CHEAT_KINDS, type CheatDetail } from "../agent/minecraft-server.ts";
+import { type Amounts, type Cheat, CHEAT_KINDS, type CheatCommand, type CheatDetail } from "../agent/minecraft-server.ts";
 import { CHEAT_LOG, describeCheats } from "../src/lib/cheats.ts";
 import { filtersSearch, type LogEntry, readFilters } from "../src/lib/logs.ts";
 
@@ -36,6 +36,23 @@ test("del op se dice quién lo dio, si se sabe", () => {
   assert.equal(op({ given: false, console: true }), "ElZorro perdió el op desde la consola");
   assert.equal(op({ given: true }), "ElZorro quedó como op");
   assert.equal(op({ given: false }), "ElZorro dejó de ser op");
+});
+
+test("de un comando se dice para qué lo usó, o se muestra como lo escribió", () => {
+  const command = (command: CheatCommand, args = "", execute?: true) => texts({ kind: "command", command, args, ...(execute && { execute }) })[0];
+  assert.equal(command("fly"), "ElZorro usó /fly para volar");
+  assert.equal(command("god"), "ElZorro usó /god para ser invulnerable");
+  assert.equal(command("give", "@s golden_apple 3"), "ElZorro usó /give para darse 3 manzanas doradas");
+  assert.equal(command("give", "elzorro minecraft:diamond"), "ElZorro usó /give para darse 1 diamante");
+  assert.equal(command("give", "Lunita22 beacon 2"), "ElZorro usó /give para darle 2 faros a Lunita22");
+  assert.equal(command("give", "@a diamond 3"), "ElZorro usó /give @a diamond 3");
+  assert.equal(command("give", "@s diamond_sword[damage=3] 1"), "ElZorro usó /give @s diamond_sword[damage=3] 1");
+  assert.equal(command("give", "@s diamond 0"), "ElZorro usó /give @s diamond 0");
+  assert.equal(command("give"), "ElZorro usó /give");
+  assert.equal(command("fly", "Lunita22"), "ElZorro usó /fly Lunita22");
+  assert.equal(command("effect", "give @s speed 60"), "ElZorro usó /effect give @s speed 60");
+  // Adentro de /execute, @s puede ser otro.
+  assert.equal(command("give", "@s diamond 3", true), "ElZorro usó /give @s diamond 3, con /execute");
 });
 
 test("cada tipo de trampa tiene su filtro en la dirección", () => {

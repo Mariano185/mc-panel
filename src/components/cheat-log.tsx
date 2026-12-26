@@ -13,7 +13,7 @@ export function CheatLog({ initial, search }: { initial: InitialLog<Cheat>; sear
       log={CHEAT_LOG}
       title="Historial de tramposos"
       titleColor="text-cheat"
-      intro="Quién se puso en creativo o espectador, qué sacó y qué construyó ahí, y quién recibió o perdió op. Lo ven todos los que tienen acceso al server, no se borra y nadie queda exceptuado."
+      intro="Quién se puso en creativo o espectador, qué sacó y qué construyó ahí, quién recibió o perdió op, y quién usó comandos para darse cosas o volar. Lo ven todos los que tienen acceso al server, no se borra y nadie queda exceptuado."
       notice={status && <PluginNotice plugin={status.plugin} />}
       status={status}
       recent={snapshot?.cheats}

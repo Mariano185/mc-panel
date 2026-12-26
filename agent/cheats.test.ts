@@ -204,6 +204,28 @@ test("copia quién recibió o perdió op, y se busca por cualquiera de los dos",
   assert.deepEqual(warnings, ["En cheats-2026-12.jsonl hay 5 líneas que no se entienden: se saltean."]);
 });
 
+test("copia los comandos de trampa, y ningún otro", async (t) => {
+  const { write, ...where } = files(t);
+  write({ type: "command", detail: { command: "give", args: "@s diamond 3", extra: 1 } });
+  write({ type: "command", detail: { command: "fly", args: "", execute: true } });
+  // Lo que no se ve podría dar vuelta el renglón o esconder algo.
+  write({ type: "command", detail: { command: "effect", args: "give\u202e @s\n\u0000 speed\ud800" } });
+  const bad = [
+    { command: "login", args: "secreto" }, { command: "tp", args: "Lunita22" }, { command: "constructor", args: "" }, { command: "give" }, { command: "give", args: 3 },
+    { command: "give", args: "x".repeat(201) }, { command: "give", args: "", execute: "si" },
+  ];
+  for (const detail of bad) write({ type: "command", detail });
+  write({ player: "Lunita22" });
+  const { all, page, warnings } = await startAgent(t, where);
+  assert.deepEqual((await all()).slice(0, 3), [
+    { id: 1, at: T0 + 1, player: "ElZorro", kind: "command", command: "give", args: "@s diamond 3" },
+    { id: 2, at: T0 + 2, player: "ElZorro", kind: "command", command: "fly", args: "", execute: true },
+    { id: 3, at: T0 + 3, player: "ElZorro", kind: "command", command: "effect", args: "give @s speed" },
+  ]);
+  assert.deepEqual((await page({ kind: "commands" })).items.map(({ id }) => id), [1, 2, 3]);
+  assert.deepEqual(warnings, [`En cheats-2026-12.jsonl hay ${bad.length} líneas que no se entienden: se saltean.`]);
+});
+
 test("las trampas no se borran nunca, aunque la bitácora guarde 30 días", async (t) => {
   const { write, ...where } = files(t);
   write({ at: T0 - 400 * 24 * HOUR });
