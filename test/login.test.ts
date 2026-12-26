@@ -195,9 +195,23 @@ test("el bloqueo dura 15 minutos y entrar bien borra los fallos", () => {
   assert.equal(attempts.count("a", "Otro", 15 * MINUTE), 0);
 
   for (let i = 0; i < 4; i++) attempts.count("b", "Otro", 0);
-  attempts.succeed("b", "Otro");
+  attempts.succeed("Otro");
   for (let i = 0; i < 5; i++) assert.equal(attempts.count("b", "Otro", 0), 0);
   assert.equal(attempts.count("b", "Otro", 0), 15 * MINUTE);
+});
+
+test("entrar con la cuenta propia no borra los fallos con la de otro", () => {
+  const attempts = new LoginAttempts();
+  for (let i = 0; i < 4; i++) attempts.count("a", "Otro", 0);
+  attempts.count("a", "Propia", 0);
+  attempts.succeed("Propia");
+  assert.equal(attempts.count("a", "Otro", 0), 0);
+  assert.notEqual(attempts.count("a", "Otro", 0), 0);
+});
+
+test("los fallos de hace más de 15 minutos no cuentan", () => {
+  const attempts = new LoginAttempts();
+  for (let i = 0; i < 30; i++) assert.equal(attempts.count("a", "Otro", i * 4 * 60_000), 0);
 });
 
 test("rechaza lo que viene de otro origen y acepta el nombre con el que se abrió el panel", async (t) => {
