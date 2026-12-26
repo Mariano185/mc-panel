@@ -2,6 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import { accountsDb } from "./lib/accounts-db.ts";
 import { findServer } from "./lib/servers.ts";
 import { canOpen } from "./lib/permissions.ts";
+import { publicOrigin } from "./lib/public-url.ts";
 import { findSession, markSeen, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
@@ -17,7 +18,8 @@ const WITHOUT_CODE = [...PUBLIC, "/cuenta", "/logout"];
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, cookies, locals, params, routePattern, url } = context;
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOrigin(request)) {
-    return new Response("El pedido viene de otro sitio.", { status: 403 });
+    const ours = publicOrigin();
+    return new Response(ours ? `Abrí el panel desde ${ours}.` : "El pedido viene de otro sitio.", { status: 403 });
   }
 
   // Recién con el pedido entero se mira quién es y qué puede: si no, alcanzaba con dejarlo a medio mandar para usar un permiso que ya le sacaron.
@@ -54,10 +56,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
 });
 
 /**
- * Compara con el nombre que usó el navegador para abrir el panel. El control que trae Astro
+ * Si hay una dirección de afuera, vale solo esa. Si no, compara con el nombre que usó el navegador para abrir el panel. El control que trae Astro
  * compara con `localhost`, así que rechazaría al dueño cuando entra desde otro equipo de la red.
  */
 function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin") ?? "";
+  const ours = publicOrigin();
+  if (ours) return origin === ours;
   return URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 }
