@@ -26,6 +26,10 @@ test("el día se dice con palabras, y hoy y ayer por su nombre", () => {
   assert.equal(day(Date.UTC(2026, 11, 26, 0, 5)), "Hoy, 26 de diciembre");
   assert.equal(day(Date.UTC(2026, 11, 25, 23)), "Ayer, 25 de diciembre");
   assert.equal(day(Date.UTC(2026, 11, 24, 23)), "Jueves, 24 de diciembre");
+  // El mismo día de otro año no es hoy.
+  assert.equal(day(Date.UTC(2025, 11, 26, 0, 5)), "Viernes, 26 de diciembre de 2025");
+  assert.equal(day(Date.UTC(2020, 11, 25, 23)), "Viernes, 25 de diciembre de 2020");
+  assert.equal(formatDayName(Date.UTC(2026, 11, 31, 12), Date.UTC(2027, 0, 1, 12), "UTC"), "Ayer, 31 de diciembre de 2026");
   // Allá todavía es 25.
   assert.equal(day(Date.UTC(2026, 11, 26, 0, 5), "America/Argentina/Buenos_Aires"), "Hoy, 25 de diciembre");
 });
