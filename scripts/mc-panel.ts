@@ -15,7 +15,7 @@ const HELP = `Uso, como root:
   mc-panel install [versión]     Instala el panel. Pregunta lo que no se le diga con las opciones.
   mc-panel update [versión]      Pasa a otra versión: si no se dice cuál, a la última.
   mc-panel rollback              Vuelve a la versión anterior.
-  mc-panel uninstall             Saca todo, con la configuración y el historial.
+  mc-panel uninstall             Saca todo, con la configuración, las cuentas y el historial.
 
 Opciones de install:
   --dir        La carpeta del server de Minecraft
@@ -38,6 +38,8 @@ const PREVIOUS = join(LIB, "previous");
 const COMMAND = "/usr/local/bin/mc-panel";
 const CONFIG = "/etc/mc-panel";
 const DATA = "/var/lib/mc-panel";
+/** Las cuentas van aparte: las puede leer solo el panel. */
+const ACCOUNTS = "/var/lib/mc-panel-accounts";
 const UNITS = "/etc/systemd/system";
 const PANEL = "mc-panel";
 const AGENT = "mc-panel-agent";
@@ -179,7 +181,7 @@ function checkMachine() {
 function checkNothingInstalled() {
   if (existsSync(CURRENT)) throw new Problem(`Ya está instalada la ${versionAt(CURRENT)}. Para cambiar de versión: mc-panel update`);
   const units = [PANEL, AGENT].map((name) => join(UNITS, `${name}.service`));
-  const found = [LIB, COMMAND, CONFIG, DATA, ...units, ...LOCAL_CONFIG].filter((path) => existsSync(path));
+  const found = [LIB, COMMAND, CONFIG, DATA, ACCOUNTS, ...units, ...LOCAL_CONFIG].filter((path) => existsSync(path));
   if (works("getent", "group", PANEL)) found.push(`el grupo ${PANEL}`);
   for (const user of [PANEL, AGENT]) if (works("id", user)) found.push(`el usuario ${user}`);
   if (found.length > 0) throw new Problem(`Ya existe ${found.join(", ")}. Si quedó de una instalación cortada, sacalo con este mismo comando y "uninstall"`);
@@ -353,7 +355,7 @@ async function rollback() {
 async function uninstall(yes: boolean) {
   if (!yes) {
     if (!process.stdin.isTTY) throw new Problem("Para desinstalar sin preguntar: mc-panel uninstall --yes");
-    const answer = await ask("Se borra el panel, con su configuración y su historial. El server de Minecraft no se toca. ¿Seguir? (si/no) ");
+    const answer = await ask("Se borra el panel, con su configuración, sus cuentas y su historial. El server de Minecraft no se toca. ¿Seguir? (si/no) ");
     if (!/^s[ií]$/i.test(answer)) return console.log("No se tocó nada.");
   }
   removeEverything();
@@ -368,7 +370,7 @@ function removeEverything() {
     systemctl("disable", "--now", "--quiet", name);
     rmSync(unit);
   }
-  for (const path of [...LOCAL_CONFIG, COMMAND, LIB, CONFIG, DATA]) rmSync(path, { recursive: true, force: true });
+  for (const path of [...LOCAL_CONFIG, COMMAND, LIB, CONFIG, DATA, ACCOUNTS]) rmSync(path, { recursive: true, force: true });
   systemctl("daemon-reload");
   for (const name of [PANEL, AGENT]) works("systemctl", "reset-failed", name);
   // Primero el agente: el grupo es del panel, y no se puede borrar mientras lo use otro.

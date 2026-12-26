@@ -1,0 +1,57 @@
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+export const accountsPath = () => process.env.PANEL_ACCOUNTS || "data/accounts.sqlite";
+
+/**
+ * Cómo se fue armando la base, de a un paso. Solo se agregan pasos al final, y ninguno saca ni cambia lo que ya había:
+ * así, después de volver atrás, la versión anterior sigue entendiendo la base.
+ */
+const STEPS = [
+  `CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, password_hash TEXT NOT NULL,
+    is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+  ) STRICT`,
+];
+
+/** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */
+export function openAccounts(path = accountsPath()): DatabaseSync {
+  let db: DatabaseSync | null = null;
+  try {
+    if (path !== ":memory:") {
+      mkdirSync(dirname(path), { recursive: true });
+      // SQLite la crearía con los permisos de siempre, y esta la puede leer solo el panel.
+      closeSync(openSync(path, "a", 0o600));
+    }
+    // Otro proceso puede estar escribiendo, como el comando que da el enlace del admin: se lo espera.
+    db = new DatabaseSync(path, { timeout: 5000 });
+    const check = db.prepare("PRAGMA quick_check").get() as { quick_check: string };
+    if (check.quick_check !== "ok") throw new Error(check.quick_check);
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
+    transaction(db, () => upgrade(db!));
+    return db;
+  } catch (error) {
+    db?.close();
+    throw new Error(`No se puede usar la base de cuentas (${path}): ${(error as Error).message}`);
+  }
+}
+
+function upgrade(db: DatabaseSync) {
+  const { user_version: done } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  for (const step of STEPS.slice(done)) db.exec(step);
+  if (done < STEPS.length) db.exec(`PRAGMA user_version = ${STEPS.length}`);
+}
+
+/** Hace todo o nada. Nadie más escribe mientras tanto. */
+export function transaction<T>(db: DatabaseSync, change: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = change();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
