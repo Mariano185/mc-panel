@@ -26,11 +26,23 @@ final class FakeGame {
 
   private final List<String> chat = new ArrayList<>();
   private final List<String> notes = new ArrayList<>();
-  private final CheatLog log =
-      new CheatLog(
-          (type, player, detail) -> notes.add(type + " " + player + " " + detail),
-          message -> chat.add(PlainTextComponentSerializer.plainText().serialize(message)));
-  private ModeWatch modes = new ModeWatch(log);
+  private final CheatLog log;
+  private ModeWatch modes;
+
+  FakeGame() {
+    log = new CheatLog((type, player, detail) -> notes.add(type + " " + player + " " + detail), this::hear);
+    restart();
+  }
+
+  /** Lo que se anota va a otro lado, como el archivo de verdad. */
+  FakeGame(CheatLog.Notes file) {
+    log = new CheatLog(file, this::hear);
+    restart();
+  }
+
+  private void hear(Component message) {
+    chat.add(PlainTextComponentSerializer.plainText().serialize(message));
+  }
 
   FakePlayer join(String name, GameMode mode) {
     var player = new FakePlayer(name, mode);
@@ -38,6 +50,7 @@ final class FakeGame {
     return player;
   }
 
+  /** Como al reiniciar el server: el plugin arranca de cero. */
   void restart() {
     modes = new ModeWatch(log);
   }
