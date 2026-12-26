@@ -59,6 +59,12 @@ class ExampleTest {
       var amargo = game.join("MateAmargo", GameMode.SURVIVAL);
       amargo.allow("minecraft.command.give");
       amargo.type("/give @s golden_apple 3");
+      after(60);
+      game.addCommands("op");
+      amargo.allow("minecraft.command.op");
+      amargo.type("/op Lunita22");
+      game.op("Lunita22");
+      game.after(1);
     }
     assertEquals(Files.readString(Path.of("example", FILE)), Files.readString(dir.resolve(FILE)));
   }

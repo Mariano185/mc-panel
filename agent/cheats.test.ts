@@ -93,6 +93,7 @@ test("copia lo que anota el plugin", async (t) => {
     { id: 6, at: 1798304309408, player: "Lunita22", kind: "mode", mode: "survival", from: "spectator", seconds: 12 },
     { id: 7, at: 1798304909408, player: "ElZorro", kind: "mode", mode: "creative" },
     { id: 8, at: 1798304969408, player: "MateAmargo", kind: "command", command: "give", args: "@s golden_apple 3" },
+    { id: 9, at: 1798305029408, player: "MateAmargo", kind: "op", given: true, to: "Lunita22" },
   ]);
   assert.deepEqual(warnings, []);
 });

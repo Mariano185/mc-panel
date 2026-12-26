@@ -13,6 +13,7 @@ public final class McPanelPlugin extends JavaPlugin {
   private CheatFile file;
   private TakeWatch takes;
   private BuildWatch builds;
+  private OpWatch ops;
 
   @Override
   public void onEnable() {
@@ -25,9 +26,17 @@ public final class McPanelPlugin extends JavaPlugin {
     var events = getServer().getPluginManager();
     events.registerEvents(takes, this);
     events.registerEvents(builds, this);
-    events.registerEvents(new CommandWatch(log, new CommandAccess(getServer().getCommandMap()::getCommand)), this);
+    var access = new CommandAccess(getServer().getCommandMap()::getCommand);
+    ops = new OpWatch(log, access, getServer()::getOperators, getDataPath().resolve("ops.json"), getLogger());
+    events.registerEvents(ops, this);
+    events.registerEvents(new CommandWatch(log, access), this);
     events.registerEvents(new ModeWatch(log, this::finish), this);
-    getServer().getScheduler().runTaskTimer(this, takes::everySecond, TICKS_PER_SECOND, TICKS_PER_SECOND);
+    getServer().getScheduler().runTaskTimer(this, this::everySecond, TICKS_PER_SECOND, TICKS_PER_SECOND);
+  }
+
+  private void everySecond() {
+    takes.everySecond();
+    ops.everySecond();
   }
 
   /** Anota lo que hizo uno en creativo y todavía no se dijo. */
@@ -40,6 +49,7 @@ public final class McPanelPlugin extends JavaPlugin {
   public void onDisable() {
     if (takes != null) takes.finishAll();
     if (builds != null) builds.finishAll();
+    if (ops != null) ops.look();
     if (file != null) file.close();
   }
 }

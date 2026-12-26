@@ -8,6 +8,11 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import io.papermc.paper.event.player.PlayerPickBlockEvent;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,17 +20,23 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Statistic;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.PluginIdentifiableCommand;
+import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
@@ -39,6 +50,8 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.RemoteServerCommandEvent;
+import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
@@ -57,6 +70,10 @@ final class FakeGame {
   private BuildWatch builds;
   private ModeWatch modes;
   private CommandWatch commands;
+  private OpWatch ops;
+  /** Los que tienen op ahora. */
+  private final List<OfflinePlayer> operators = new ArrayList<>();
+  private final Path opsFile = temporaryFolder().resolve("ops.json");
   /** Los comandos que hay, por cómo se escriben. */
   private final Map<String, Command> known = new HashMap<>();
 
@@ -69,6 +86,14 @@ final class FakeGame {
   FakeGame(CheatLog.Notes file) {
     log = new CheatLog(file, this::hear);
     restart();
+  }
+
+  private static Path temporaryFolder() {
+    try {
+      return Files.createTempDirectory("mc-panel-");
+    } catch (IOException error) {
+      throw new UncheckedIOException(error);
+    }
   }
 
   private void hear(Component message) {
@@ -85,7 +110,9 @@ final class FakeGame {
   void restart() {
     takes = new TakeWatch(log);
     builds = new BuildWatch(log);
-    commands = new CommandWatch(log, new CommandAccess(known::get));
+    var access = new CommandAccess(known::get);
+    commands = new CommandWatch(log, access);
+    ops = new OpWatch(log, access, () -> operators, opsFile, Logger.getAnonymousLogger());
     modes = new ModeWatch(log, player -> {
       takes.finish(player);
       builds.finish(player);
@@ -114,14 +141,50 @@ final class FakeGame {
     known.put(from + ":" + name, command);
   }
 
+  /** Le da op, sin decir cómo. */
+  void op(String name) {
+    var player = mock(OfflinePlayer.class);
+    when(player.getName()).thenReturn(name);
+    when(player.getUniqueId()).thenReturn(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)));
+    operators.add(player);
+  }
+
+  void deop(String name) {
+    operators.removeIf(player -> name.equals(player.getName()));
+  }
+
+  void typeInConsole(String command) {
+    ops.onConsole(commandFrom(ServerCommandEvent.class, mock(ConsoleCommandSender.class), command));
+  }
+
+  void sendByRcon(String command) {
+    ops.onRemote(commandFrom(RemoteServerCommandEvent.class, mock(RemoteConsoleCommandSender.class), command));
+  }
+
+  void runInCommandBlock(String command) {
+    ops.onConsole(commandFrom(ServerCommandEvent.class, mock(BlockCommandSender.class), command));
+  }
+
+  /** De mentira porque los verdaderos solo se pueden crear con un server prendido. */
+  private static <T extends ServerCommandEvent> T commandFrom(Class<T> type, CommandSender sender, String command) {
+    var event = mock(type);
+    when(event.getSender()).thenReturn(sender);
+    when(event.getCommand()).thenReturn(command);
+    return event;
+  }
+
   void after(int seconds) {
-    for (var i = 0; i < seconds; i++) takes.everySecond();
+    for (var i = 0; i < seconds; i++) {
+      takes.everySecond();
+      ops.everySecond();
+    }
   }
 
   /** Se apaga con los jugadores adentro. */
   void stop() {
     takes.finishAll();
     builds.finishAll();
+    ops.look();
   }
 
   private static ItemStack stack(Material type, int amount) {
@@ -183,7 +246,9 @@ final class FakeGame {
 
     /** Escribe un comando en el chat, con la barra. */
     void type(String command) {
-      commands.onCommand(new PlayerCommandPreprocessEvent(player, command, Set.of()));
+      var event = new PlayerCommandPreprocessEvent(player, command, Set.of());
+      commands.onCommand(event);
+      ops.onCommand(event);
     }
 
     void joinAgain() {
