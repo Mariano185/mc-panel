@@ -1,47 +1,95 @@
 import { useEffect, useRef } from "react";
 import type { ActivityPage, ServerStatus } from "../../agent/minecraft-server.ts";
 import { useActivityLog } from "@/hooks/use-activity-log";
+import { goTo, useAddressSearch } from "@/hooks/use-address";
 import { useAgentNow } from "@/hooks/use-agent-now";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useLive } from "@/hooks/use-live";
-import { type ActivityEntry, describeActivity } from "@/lib/activity";
+import { type ActivityEntry, type ActivityFilters, describeActivity, filtersSearch, readFilters } from "@/lib/activity";
 import { formatDayName, formatExactTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { ActivityRow } from "./activity-row";
 
 interface Props {
-  initial: { status: ServerStatus | null; page: ActivityPage | null };
+  /** `players` son los que aparecen en la bitácora. */
+  initial: { status: ServerStatus | null; page: ActivityPage | null; players: string[] };
+  search: string;
 }
 
-/** Lo que va pasando en el server, por día y con lo más nuevo arriba. */
-export function ActivityLog({ initial }: Props) {
+/**
+ * Lo que va pasando en el server, por día y con lo más nuevo arriba. Los filtros van en la dirección de la página: `search`
+ * es la que se usó para armarla.
+ */
+export function ActivityLog({ initial, search }: Props) {
   const status = useLive().snapshot?.status ?? initial.status;
+  const filters = readFilters(useAddressSearch(search));
   return (
     <div className="flex max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
       <header className="flex flex-col gap-2">
         <h1 className="font-display text-4xl leading-none font-semibold lg:text-5xl">Bitácora</h1>
         <p className="text-muted-foreground max-w-prose">Lo que va pasando en el server: quién entra, quién sale y cuándo se prende, se apaga o se cae.</p>
       </header>
-      {status ? <Log status={status} initial={initial.page ?? { items: [], more: true }} /> : <p className="text-muted-foreground">Esperando al agente…</p>}
+      <Filters filters={filters} players={initial.players} />
+      {status ? <Log status={status} filters={filters} initial={initial.page} /> : <p className="text-muted-foreground">Esperando al agente…</p>}
     </div>
   );
 }
 
-function Log({ status, initial }: { status: ServerStatus; initial: ActivityPage }) {
-  const { log, loading, error, loadOlder } = useActivityLog(initial);
+const ABOUT: [ActivityFilters["about"], string][] = [[undefined, "Todo"], ["players", "Entradas y salidas"], ["server", "El server"]];
+
+function Filters({ filters, players }: { filters: ActivityFilters; players: string[] }) {
+  const hydrated = useHydrated();
+  const change = (changes: ActivityFilters) => goTo(filtersSearch({ ...filters, ...changes }), { push: false });
+  const { player = "", about } = filters;
+  return (
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+      <label className="flex flex-col gap-1">
+        <span className="font-medium">Jugador</span>
+        <select disabled={!hydrated} value={player} onChange={(event) => change({ player: event.target.value })} className="bg-card border-input h-11 min-w-44 rounded-md border px-2">
+          <option value="">Todos</option>
+          {(player && !players.includes(player) ? [...players, player] : players).map((name) => <option key={name}>{name}</option>)}
+        </select>
+      </label>
+      <div role="group" aria-label="Qué ver" className="flex flex-wrap gap-1">
+        {ABOUT.map(([key, label]) => (
+          <button
+            key={label}
+            type="button"
+            disabled={!hydrated}
+            aria-pressed={key === about}
+            onClick={() => change({ about: key })}
+            className="hover:bg-muted aria-pressed:bg-muted min-h-11 rounded-md px-3 font-medium aria-pressed:font-semibold"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Log({ status, filters, initial }: { status: ServerStatus; filters: ActivityFilters; initial: ActivityPage | null }) {
+  const { log, loading, loadingOlder, error, loadOlder } = useActivityLog(filters, status, initial);
   const now = useAgentNow(status);
   // El panel no sabe en qué zona horaria está quien mira: los días se arman recién en el navegador.
   const hydrated = useHydrated();
-  const days = Map.groupBy(hydrated ? describeActivity(log.items) : [], ({ at }) => formatDayName(at, now));
+  const days = Map.groupBy(hydrated && log ? describeActivity(log.items) : [], ({ at }) => formatDayName(at, now));
   return (
     <>
-      {[...days].map(([day, entries]) => <Day key={day} name={day} entries={entries} />)}
-      <p role="status" className={error ? "bg-muted rounded-md px-3 py-2" : "sr-only"}>{error}</p>
-      {log.more ? (
-        <button type="button" disabled={!hydrated} aria-disabled={loading} onClick={loading ? undefined : loadOlder} className="border-input hover:bg-muted min-h-11 self-start rounded-md border px-4 font-medium">
-          {loading ? "Buscando…" : "Ver más atrás"}
-        </button>
-      ) : (
-        <TheEnd />
+      <p role="status" className={cn("bg-muted rounded-md px-3 py-2", !error && "sr-only")}>{error}</p>
+      {(log && hydrated) || error ? null : <p className="text-muted-foreground">Cargando la bitácora…</p>}
+      {log && hydrated && (
+        <div aria-busy={loading} className={cn("flex flex-col gap-6", loading && "opacity-60")}>
+          {[...days].map(([day, entries]) => <Day key={day} name={day} entries={entries} />)}
+          {days.size === 0 && <p>{filtersSearch(filters) ? "No hay nada con esos filtros." : "Todavía no pasó nada."}</p>}
+          {log.more ? (
+            <button type="button" aria-disabled={loadingOlder} onClick={loadOlder} className="border-input hover:bg-muted min-h-11 self-start rounded-md border px-4 font-medium">
+              {loadingOlder ? "Buscando…" : "Ver más atrás"}
+            </button>
+          ) : (
+            <TheEnd />
+          )}
+        </div>
       )}
     </>
   );

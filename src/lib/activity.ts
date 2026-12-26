@@ -1,4 +1,5 @@
-import type { ActivityItem, ActivityKind } from "../../agent/minecraft-server.ts";
+import { ACTIVITY_ABOUT, type ActivityItem, type ActivityKind, type ActivityQuery } from "../../agent/minecraft-server.ts";
+import { isPlayerName } from "../../agent/params.ts";
 import { isAboutServer } from "../../agent/activity-page.ts";
 
 /** Lo que se dice de cada cosa. En las de un jugador, va después de su nombre. */
@@ -40,4 +41,27 @@ export function describeActivity(activity: ActivityItem[]): ActivityEntry[] {
     if (isAboutServer(item)) crash = kind === "crashed" ? entry : null;
   }
   return entries;
+}
+
+/** Lo que se eligió ver. */
+export type ActivityFilters = Pick<ActivityQuery, "player" | "about">;
+
+/** Cómo se escriben en la dirección: es lo que se ve arriba en el navegador. */
+const ABOUT_WORDS = { players: "gente", server: "server" };
+
+/** `search` es la parte de la dirección que empieza con `?`. Lo que no se entiende no filtra. */
+export function readFilters(search: string): ActivityFilters {
+  const params = new URLSearchParams(search);
+  const player = params.get("jugador");
+  const about = ACTIVITY_ABOUT.find((key) => ABOUT_WORDS[key] === params.get("ver"));
+  return { ...(isPlayerName(player) && { player }), ...(about && { about }) };
+}
+
+/** Lo que va después de la dirección de la bitácora. */
+export function filtersSearch({ player, about }: ActivityFilters): string {
+  const params = new URLSearchParams();
+  if (player) params.set("jugador", player);
+  if (about) params.set("ver", ABOUT_WORDS[about]);
+  const query = params.toString();
+  return query && `?${query}`;
 }
