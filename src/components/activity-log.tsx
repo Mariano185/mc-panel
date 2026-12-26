@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
-import type { ActivityPage, ServerStatus } from "../../agent/minecraft-server.ts";
+import { type ReactNode, useEffect, useRef } from "react";
+import type { ActivityItem, ActivityPage, ServerStatus } from "../../agent/minecraft-server.ts";
 import { useActivityLog } from "@/hooks/use-activity-log";
 import { goTo, useAddressSearch } from "@/hooks/use-address";
 import { useAgentNow } from "@/hooks/use-agent-now";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useLive } from "@/hooks/use-live";
+import { useStillList } from "@/hooks/use-still-list";
 import { type ActivityEntry, type ActivityFilters, describeActivity, filtersSearch, readFilters } from "@/lib/activity";
 import { formatDayName, formatExactTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,8 @@ interface Props {
  * es la que se usó para armarla.
  */
 export function ActivityLog({ initial, search }: Props) {
-  const status = useLive().snapshot?.status ?? initial.status;
+  const { snapshot } = useLive();
+  const status = snapshot?.status ?? initial.status;
   const filters = readFilters(useAddressSearch(search));
   return (
     <div className="flex max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
@@ -30,7 +32,7 @@ export function ActivityLog({ initial, search }: Props) {
         <p className="text-muted-foreground max-w-prose">Lo que va pasando en el server: quién entra, quién sale y cuándo se prende, se apaga o se cae.</p>
       </header>
       <Filters filters={filters} players={initial.players} />
-      {status ? <Log status={status} filters={filters} initial={initial.page} /> : <p className="text-muted-foreground">Esperando al agente…</p>}
+      {status ? <Log status={status} recent={snapshot?.activity} filters={filters} initial={initial.page} /> : <p className="text-muted-foreground">Esperando al agente…</p>}
     </div>
   );
 }
@@ -68,8 +70,16 @@ function Filters({ filters, players }: { filters: ActivityFilters; players: stri
   );
 }
 
-function Log({ status, filters, initial }: { status: ServerStatus; filters: ActivityFilters; initial: ActivityPage | null }) {
-  const { log, loading, loadingOlder, error, loadOlder } = useActivityLog(filters, status, initial);
+interface LogProps {
+  status: ServerStatus;
+  /** Lo último que pasó. Falta hasta que llega algo en vivo. */
+  recent: ActivityItem[] | undefined;
+  filters: ActivityFilters;
+  initial: ActivityPage | null;
+}
+
+function Log({ status, recent, filters, initial }: LogProps) {
+  const { log, loading, loadingOlder, error, loadOlder } = useActivityLog(filters, status, recent, initial);
   const now = useAgentNow(status);
   // El panel no sabe en qué zona horaria está quien mira: los días se arman recién en el navegador.
   const hydrated = useHydrated();
@@ -80,7 +90,9 @@ function Log({ status, filters, initial }: { status: ServerStatus; filters: Acti
       {(log && hydrated) || error ? null : <p className="text-muted-foreground">Cargando la bitácora…</p>}
       {log && hydrated && (
         <div aria-busy={loading} className={cn("flex flex-col gap-6", loading && "opacity-60")}>
-          {[...days].map(([day, entries]) => <Day key={day} name={day} entries={entries} />)}
+          <StillList key={log.filters}>
+            {[...days].map(([day, entries]) => <Day key={day} name={day} entries={entries} />)}
+          </StillList>
           {days.size === 0 && <p>{filtersSearch(filters) ? "No hay nada con esos filtros." : "Todavía no pasó nada."}</p>}
           {log.more ? (
             <button type="button" aria-disabled={loadingOlder} onClick={loadOlder} className="border-input hover:bg-muted min-h-11 self-start rounded-md border px-4 font-medium">
@@ -93,6 +105,10 @@ function Log({ status, filters, initial }: { status: ServerStatus; filters: Acti
       )}
     </>
   );
+}
+
+function StillList({ children }: { children: ReactNode }) {
+  return <div ref={useStillList<HTMLDivElement>()} className="relative flex flex-col gap-6 [overflow-anchor:none]">{children}</div>;
 }
 
 function Day({ name, entries }: { name: string; entries: ActivityEntry[] }) {
