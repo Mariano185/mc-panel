@@ -162,7 +162,7 @@ export interface ActivityItem {
 export const ACTIVITY_ABOUT = ["players", "server"] as const;
 
 export interface ActivityQuery {
-  /** Solo lo anterior a la que tiene este número. Si falta, lo último. */
+  /** Solo lo anterior al renglón con este número. Si falta, lo último. */
   before?: number;
   /** Solo lo de este jugador. */
   player?: string;
@@ -173,8 +173,10 @@ export interface ActivityQuery {
 export interface ActivityPage {
   /** De lo más viejo a lo más nuevo. */
   items: ActivityItem[];
-  /** Si antes de estas hay más. */
+  /** Si más atrás hay más. */
   more: boolean;
+  /** El número de lo último que pasó, entre o no en los filtros: así se sabe desde dónde seguir. 0 si no pasó nada. */
+  newest: number;
 }
 
 /** Quiénes pueden entrar cuando está prendida. Es opcional: el panel nunca la prende solo. */

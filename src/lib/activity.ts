@@ -66,20 +66,13 @@ export function filtersSearch({ player, about }: ActivityFilters): string {
   return query && `?${query}`;
 }
 
-/** Lo que se lleva leído de la bitácora, de lo más viejo a lo más nuevo. */
-export interface ActivityLog extends ActivityPage {
-  /** Lo último que se sabe que pasó, entre o no en los filtros. null si todavía no se sabe. */
-  newest: number | null;
-}
-
 /**
- * Suma lo que va pasando. `recent` es lo último que pasó, sin filtrar. null si entre lo leído y eso falta algo, como después
- * de un corte largo: hay que leer de nuevo.
+ * Suma a lo leído lo que fue pasando después. `recent` es lo último que pasó, sin filtrar. null si en el medio falta algo,
+ * como después de un corte largo: hay que leer de nuevo.
  */
-export function addRecent<L extends ActivityLog>(log: L, recent: ActivityItem[], filters: ActivityFilters): L | null {
-  const newest = recent.at(-1)?.id ?? 0;
-  if (newest === log.newest) return log;
-  if (log.newest !== null && (newest < log.newest || recent[0]!.id > log.newest + 1)) return null;
-  const last = log.items.at(-1)?.id ?? 0;
-  return { ...log, newest, items: [...log.items, ...recent.filter((item) => item.id > last && matchesActivity(item, filters))] };
+export function addRecent<L extends ActivityPage>(log: L, recent: ActivityItem[], filters: ActivityFilters): L | null {
+  const fresh = recent.filter(({ id }) => id > log.newest);
+  if (fresh.length === 0) return log;
+  if (fresh[0]!.id > log.newest + 1) return null;
+  return { ...log, newest: fresh.at(-1)!.id, items: [...log.items, ...fresh.filter((item) => matchesActivity(item, filters))] };
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ActivityItem, ActivityPage, ServerStatus } from "../../agent/minecraft-server.ts";
-import { type ActivityFilters, type ActivityLog, addRecent, filtersSearch } from "@/lib/activity";
+import { type ActivityFilters, addRecent, filtersSearch } from "@/lib/activity";
 import { sendAction } from "@/lib/send-action";
 
 /** `filters` son los que se usaron, o null si hay que leer de nuevo. */
-type Log = ActivityLog & { filters: string | null };
+type Log = ActivityPage & { filters: string | null };
 
 /**
  * Lo que se va leyendo de la bitácora con unos filtros, desde lo último hacia atrás. `recent` es lo que va pasando, y se
@@ -14,7 +14,7 @@ type Log = ActivityLog & { filters: string | null };
  */
 export function useActivityLog(filters: ActivityFilters, status: ServerStatus, recent: ActivityItem[] | undefined, initial: ActivityPage | null) {
   const wanted = filtersSearch(filters);
-  const [log, setLog] = useState<Log | null>(initial && { ...initial, filters: wanted, newest: null });
+  const [log, setLog] = useState<Log | null>(initial && { ...initial, filters: wanted });
   const [error, setError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const loading = log?.filters !== wanted;
@@ -24,7 +24,7 @@ export function useActivityLog(filters: ActivityFilters, status: ServerStatus, r
     // Si mientras tanto se elige otra cosa, esta respuesta ya no sirve.
     let current = true;
     sendAction("activity.page", filters).then(
-      (page) => current && setLog({ ...page, filters: wanted, newest: null }),
+      (page) => current && setLog({ ...page, filters: wanted }),
       (reason: Error) => current && setError(reason.message),
     );
     return () => void (current = false);

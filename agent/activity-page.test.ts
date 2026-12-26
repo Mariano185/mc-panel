@@ -57,7 +57,7 @@ test("la bitácora se lee hacia atrás de a páginas, sin repetir ni saltear aun
 
 test("de la bitácora se pide desde un lugar que exista", async (t) => {
   const { ask, page } = await agentWith(t, [["started"]]);
-  assert.deepEqual(await page({ before: 1 }), { items: [], more: false });
+  assert.deepEqual(await page({ before: 1 }), { items: [], more: false, newest: 1 });
   for (const before of ["1", 1.5, -1, null, {}]) assert.equal((await ask({ before })).error?.code, "invalid_params", String(before));
 });
 
@@ -83,7 +83,7 @@ test("la bitácora se puede filtrar por jugador, y por la gente o el server", as
   assert.deepEqual(await seen({ player: ".Pepe" }), [[1], false]);
   const { items, more } = await page({ about: "players" });
   assert.deepEqual([ids(items).at(-1), items.length, more], [123, 50, true]);
-  assert.deepEqual(await seen({ player: "NuncaEntro" }), [[], false]);
+  assert.deepEqual(await page({ player: "NuncaEntro" }), { items: [], more: false, newest: 124 });
   assert.deepEqual(await seen({ player: "ElZorro", about: "server" }), [[], false]);
   for (const bad of [{ player: "@a" }, { player: 1 }, { about: "todo" }, { about: null }]) assert.equal((await ask(bad)).error?.code, "invalid_params");
 });
