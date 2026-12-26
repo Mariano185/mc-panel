@@ -30,7 +30,10 @@ export class CheatFiles {
 
   /** Pasa lo nuevo a `save`, de a tandas y en orden. Si `save` falla, la próxima vez se lo vuelve a pasar. */
   async read(save: (notes: CheatNote[]) => void) {
-    for (const name of (await this.#names()).filter((name) => FILE_NAME.test(name)).sort()) {
+    const names = (await this.#names()).filter((name) => FILE_NAME.test(name)).sort();
+    // Si después aparece otro con el mismo nombre se lee entero, aunque el sistema le dé el mismo inodo.
+    for (const name of this.#progress.keys()) if (!names.includes(name)) this.#progress.delete(name);
+    for (const name of names) {
       const file = await open(join(this.#dir, name), "r");
       try {
         await this.#readNew(name, file, save);
