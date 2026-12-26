@@ -294,6 +294,7 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
   if (!(await canListen(answers.host, Number(answers.port)))) throw new Problem(`No se puede abrir ${answers.host}:${answers.port}. Puede que ya lo use otro programa.`);
   const version = await chooseVersion(asked);
   const files = await fetchVersion(version);
+  checkAccounts(version, files, answers.url);
 
   try {
     run("useradd", ["--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", PANEL]);
@@ -346,9 +347,7 @@ function fail(message: string): never {
 
 /** Cambia de versión. Si la nueva no anda, vuelve a la que estaba. */
 async function switchTo(version: string, from: string) {
-  if (panelAddress().PANEL_URL && !hasAccounts(version)) {
-    fail(`La ${version} no tiene cuentas: a quien abra la dirección de afuera le pediría una sola contraseña, y nada más. Si igual la querés, sacá PANEL_URL de ${join(CONFIG, "panel.env")} y cerrá esa dirección.`);
-  }
+  checkAccounts(version, join(VERSIONS, version), panelAddress().PANEL_URL);
   try {
     activate(version);
     await waitUntilRunning();
@@ -380,8 +379,13 @@ async function update(asked: string | undefined) {
 }
 
 const ADMIN_SCRIPT = "scripts/admin-link.ts";
-/** Si esa versión tiene cuentas: las primeras no tenían. */
-const hasAccounts = (version = installedVersion()) => existsSync(join(VERSIONS, version, ADMIN_SCRIPT));
+/** Si la versión que está en esa carpeta tiene cuentas: las primeras no tenían. */
+const hasAccounts = (files = CURRENT) => existsSync(join(files, ADMIN_SCRIPT));
+
+/** Una versión sin cuentas pide una sola contraseña, la misma para todos: con eso no se abre a internet. */
+function checkAccounts(version: string, files: string, url: string) {
+  if (url && !hasAccounts(files)) fail(`La ${version} no tiene cuentas, y con una sola contraseña no se la puede abrir en ${url}. Elegí otra versión, o sacá PANEL_URL de ${join(CONFIG, "panel.env")} y cerrá esa dirección.`);
+}
 
 async function rollback() {
   const from = installedVersion();
