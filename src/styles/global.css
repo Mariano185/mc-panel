@@ -90,6 +90,12 @@ body {
   color: var(--foreground);
 }
 
+/* Con una confirmación abierta, la página de atrás no se desplaza ni se corre por la barra que desaparece. */
+html:has([role="alertdialog"]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 :focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
