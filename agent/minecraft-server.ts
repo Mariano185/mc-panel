@@ -235,9 +235,9 @@ export type CheatDetail =
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;
 
-/** Los tipos de trampa, para filtrar. */
-export const CHEAT_KINDS = ["mode", "take", "blocks", "commands"] as const;
-export type CheatKind = (typeof CHEAT_KINDS)[number];
+/** Lo que se puede elegir ver. El op y los comandos van juntos. */
+export const CHEAT_FILTERS = ["mode", "take", "blocks", "commands"] as const;
+export type CheatFilter = (typeof CHEAT_FILTERS)[number];
 
 export interface CheatQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */
@@ -245,7 +245,7 @@ export interface CheatQuery {
   /** Solo las de este jugador, o las que le hicieron. */
   player?: string;
   /** Solo las de este tipo. */
-  kind?: CheatKind;
+  kind?: CheatFilter;
 }
 
 export type CheatPage = Page<Cheat>;

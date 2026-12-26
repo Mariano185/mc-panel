@@ -1,6 +1,6 @@
 import { matchesCheat } from "../../agent/cheat-page.ts";
 import { isCheatMode, MODE_NAMES } from "../../agent/game-modes.ts";
-import type { Cheat, CheatKind } from "../../agent/minecraft-server.ts";
+import type { Cheat, CheatFilter } from "../../agent/minecraft-server.ts";
 import { describeOp } from "../../agent/op-text.ts";
 import { isSeenName, sameName } from "../../agent/params.ts";
 import { formatDuration } from "./format.ts";
@@ -59,7 +59,7 @@ function describeCommand({ player, command, args, execute }: Extract<Cheat, { ki
 /** El historial de tramposos en palabras, con lo más nuevo primero. */
 export const describeCheats = (cheats: Cheat[]): LogEntry[] => cheats.map((cheat) => ({ id: cheat.id, at: cheat.at, player: cheat.player, ...describe(cheat) })).reverse();
 
-export const CHEAT_LOG: Log<Cheat, CheatKind> = {
+export const CHEAT_LOG: Log<Cheat, CheatFilter> = {
   name: "el historial de tramposos",
   kinds: { mode: { word: "modo", label: "Modo de juego" }, take: { word: "saco", label: "Lo que sacaron" }, blocks: { word: "bloques", label: "Bloques" }, commands: { word: "comandos", label: "Op y comandos" } },
   page: (query) => sendAction("cheats.page", query),

@@ -83,7 +83,7 @@ export function inventedLoot(random: () => number): Amounts {
 }
 
 /**
- * Las trampas de antes: algunos ratos en creativo o espectador, mientras cada uno jugaba según la bitácora, y unos más viejos
+ * Las trampas de antes: ratos en creativo o espectador y comandos, mientras cada uno jugaba según la bitácora, op, y algunas más viejas
  * que ella. El último que entró se acaba de pasar a creativo, y ya sacó algo.
  */
 export function inventedCheats(now: number, activity: ActivityItem[], seed: number): Cheat[] {
