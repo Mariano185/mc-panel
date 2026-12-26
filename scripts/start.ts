@@ -1,7 +1,9 @@
-// Levanta el panel compilado. Sin la base de cuentas no arranca.
+// Levanta el panel compilado. Sin la base de cuentas, o con la configuración mal escrita, no arranca.
 import { openAccounts } from "../src/lib/accounts-db.ts";
+import { publicOrigin } from "../src/lib/public-url.ts";
 
 try {
+  publicOrigin();
   openAccounts().close();
 } catch (error) {
   console.error((error as Error).message);

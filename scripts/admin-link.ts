@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { accountName, findAdmin } from "../src/lib/accounts.ts";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { createAdminLink, createPasswordLink, LINK_HOURS } from "../src/lib/links.ts";
+import { publicOrigin } from "../src/lib/public-url.ts";
 
 const { values: options } = parseArgs({ options: { "if-missing": { type: "boolean" } } });
 try {
@@ -16,7 +17,7 @@ try {
   db.close();
   const { HOST = "127.0.0.1", PORT = "4321" } = process.env;
   console.error(`Abrí este enlace para ${purpose}. Sirve una sola vez y vence en ${LINK_HOURS} horas:`);
-  console.log(`http://${HOST}:${PORT}${path}`);
+  console.log(`${publicOrigin() ?? `http://${HOST}:${PORT}`}${path}`);
 } catch (error) {
   console.error((error as Error).message);
   process.exit(1);
