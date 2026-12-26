@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { startPanel } from "../test/panel.ts";
 
@@ -24,6 +24,13 @@ export const test = base.extend<Fixtures>({
     },
     { timeout: PANEL_START_MS + 15_000 },
   ],
+  // La política de contenido frena sin romper nada a la vista, así que cada prueba mira que no haya frenado algo.
+  context: async ({ context }, use) => {
+    const blocked: string[] = [];
+    context.on("console", (message) => /Content Security Policy/i.test(message.text()) && blocked.push(message.text()));
+    await use(context);
+    expect(blocked).toEqual([]);
+  },
   baseURL: async ({ panel }, use) => use(panel.url),
   logIn: async ({ context, panel }, use) =>
     use((now) => {
