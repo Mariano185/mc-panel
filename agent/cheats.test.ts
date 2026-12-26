@@ -58,6 +58,7 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
     warnings,
     page: async (params: object = {}) => (await ask(socketPath, "cheats.page", params)).data as CheatPage,
     all: async () => ((await ask(socketPath, "cheats.page")).data as CheatPage).items,
+    players: async () => (await ask(socketPath, "cheats.players")).data as string[],
     close: () => history.close(),
   };
 }
@@ -161,4 +162,21 @@ test("si no se pueden guardar no se pierden: se vuelve a probar", async (t) => {
   other.close();
   await server.readCheats();
   assert.deepEqual(who(await all()), ["ElZorro"]);
+});
+
+test("el historial de tramposos se lee hacia atrás de a páginas y se filtra por jugador y por tipo", async (t) => {
+  const { write, ...where } = files(t);
+  write({ player: "Cactus_7" });
+  for (let i = 0; i < 120; i++) write({ player: i % 2 ? "Lunita22" : "MateAmargo" });
+  const { page, players } = await startAgent(t, where);
+  const read: Cheat[] = [];
+  for (let more = true; more; ) {
+    const next = await page(read[0] && { before: read[0].id });
+    read.unshift(...next.items);
+    more = next.more;
+  }
+  assert.deepEqual(read.map(({ id }) => id), Array.from({ length: 121 }, (_, i) => i + 1));
+  assert.deepEqual((await page({ player: "cactus_7", kind: "mode" })).items.map(({ id }) => id), [1]);
+  assert.deepEqual(await page({ player: "NuncaEntro" }), { items: [], more: false, newest: 121 });
+  assert.deepEqual(await players(), ["Cactus_7", "Lunita22", "MateAmargo"]);
 });

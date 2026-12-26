@@ -1,7 +1,8 @@
 import { ActionError } from "./action-error.ts";
 import { activityPage } from "./activity-page.ts";
+import { cheatPage } from "./cheat-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type CheatPage, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type Cheat, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type HistoryRange, type IpBan, type MetricsSample,
   type MinecraftServer, type Player, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory,
   type Whitelist,
 } from "./minecraft-server.ts";
@@ -66,6 +67,8 @@ export class SimulatedServer implements MinecraftServer {
   #nextLineId = 1;
   /** Lo de los últimos 30 días, de lo más viejo a lo más nuevo. */
   #activity: ActivityItem[];
+  /** De la más vieja a la más nueva. */
+  #cheats: Cheat[] = [];
   /** Las de la última hora: lo inventado antes de arrancar y lo que se midió después. */
   #samples: MetricsSample[];
   /** Los minutos medidos desde el principio de esa hora, hasta 30 días. Los de antes se inventan recién cuando se piden. */
@@ -316,8 +319,12 @@ export class SimulatedServer implements MinecraftServer {
     return playersIn(this.#activity.toReversed());
   }
 
-  async cheatPage(): Promise<CheatPage> {
-    return { items: [], more: false, newest: 0 };
+  async cheatPage(query: CheatQuery): Promise<CheatPage> {
+    return cheatPage(this.#cheats.toReversed(), query);
+  }
+
+  async cheatPlayers() {
+    return playersIn(this.#cheats.toReversed());
   }
 
   async recentMetrics() {

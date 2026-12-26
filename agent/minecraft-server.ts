@@ -28,6 +28,9 @@ export interface ReadableServer {
   /** Una página del historial de tramposos, que no se borra nunca. */
   cheatPage(query: CheatQuery): Promise<CheatPage>;
 
+  /** Los que aparecen en el historial de tramposos, por orden alfabético. */
+  cheatPlayers(): Promise<string[]>;
+
   /** Las muestras de uso de la última hora, de la más vieja a la más nueva. */
   recentMetrics(): Promise<MetricsSample[]>;
 
@@ -189,9 +192,16 @@ export type CheatDetail =
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;
 
+/** Los tipos de trampa, para filtrar. */
+export const CHEAT_KINDS = ["mode"] as const satisfies CheatDetail["kind"][];
+
 export interface CheatQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */
   before?: number;
+  /** Solo las de este jugador. */
+  player?: string;
+  /** Solo las de este tipo. */
+  kind?: CheatDetail["kind"];
 }
 
 export type CheatPage = Page<Cheat>;
