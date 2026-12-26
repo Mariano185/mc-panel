@@ -4,9 +4,11 @@ import names from "../../plugin/src/main/resources/items.json" with { type: "jso
 /** Cuántos se nombran en un renglón, igual que el plugin en el chat. */
 const NAMED = 3;
 
+export const isKnownItem = (item: string) => Object.hasOwn(names, item);
+
 /** "10 bloques de diamante". Uno que no está en la tabla va con su nombre en inglés. */
 function count(item: string, amount: number): string {
-  const known = Object.hasOwn(names, item) ? names[item as keyof typeof names] : [item.replaceAll("_", " ")];
+  const known = isKnownItem(item) ? names[item as keyof typeof names] : [item.replaceAll("_", " ")];
   return `${amount} ${amount === 1 ? known[0] : known.at(-1)}`;
 }
 

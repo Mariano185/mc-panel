@@ -49,6 +49,8 @@ test("de un comando se dice para qué lo usó, o se muestra como lo escribió", 
   assert.equal(command("give", "@s diamond_sword[damage=3] 1"), "ElZorro usó /give @s diamond_sword[damage=3] 1");
   assert.equal(command("give", "@s diamond 0"), "ElZorro usó /give @s diamond 0");
   assert.equal(command("give"), "ElZorro usó /give");
+  // Puede estar mal escrito, y entonces el juego no le dio nada.
+  assert.equal(command("give", "@s dimond 64"), "ElZorro usó /give @s dimond 64");
   assert.equal(command("fly", "Lunita22"), "ElZorro usó /fly Lunita22");
   assert.equal(command("effect", "give @s speed 60"), "ElZorro usó /effect give @s speed 60");
   // Adentro de /execute, @s puede ser otro.

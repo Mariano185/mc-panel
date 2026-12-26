@@ -4,7 +4,7 @@ import type { Cheat, CheatKind } from "../../agent/minecraft-server.ts";
 import { describeOp } from "../../agent/op-text.ts";
 import { isSeenName, sameName } from "../../agent/params.ts";
 import { formatDuration } from "./format.ts";
-import { fitsInList, listItems } from "./items.ts";
+import { fitsInList, isKnownItem, listItems } from "./items.ts";
 import type { Log, LogEntry } from "./logs.ts";
 import { sendAction } from "./send-action.ts";
 
@@ -49,7 +49,8 @@ function describeCommand({ player, command, args, execute }: Extract<Cheat, { ki
   if (args === "" && command === "fly") return `${typed} para volar`;
   if (args === "" && command === "god") return `${typed} para ser invulnerable`;
   const [, target, item, amount = "1"] = (command === "give" && /^(\S+) (?:minecraft:)?([a-z0-9_]+)(?: ([1-9]\d{0,8}))?$/.exec(args)) || [];
-  if (!target || !item) return typed;
+  // Uno que no se conoce puede estar mal escrito, y entonces el juego no le dio nada.
+  if (!target || !item || !isKnownItem(item)) return typed;
   const given = listItems({ [item]: Number(amount) });
   if (target === "@s" || sameName(target, player)) return `usó /give para darse ${given}`;
   return isSeenName(target) ? `usó /give para darle ${given} a ${target}` : typed;
