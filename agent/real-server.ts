@@ -127,6 +127,8 @@ export class RealServer implements ReadOnlyServer {
   #latestCheats: Cheat[];
   #plugin: PluginState = "missing";
   #cheatsFailing = false;
+  /** Los que quedaron en creativo la última vez que se los vio, estén conectados o no. */
+  readonly #creative = new Set<string>();
   /** Si lo último que se intentó con la base salió mal: se avisa una sola vez. */
   #historyFailing = false;
   /** Los que nombró el juego desde que está prendido, y cuándo los vio el agente. Solo valen los que el registro no nombra. */
@@ -147,6 +149,7 @@ export class RealServer implements ReadOnlyServer {
     if (!stored) this.#history = null;
     this.#cheats = this.#history ?? History.open(":memory:", this.#now);
     this.#latestCheats = [...this.#cheats.cheats().take(LATEST_ITEMS)].reverse();
+    for (const cheat of [...this.#cheats.cheats()].reverse()) this.#followMode(cheat);
     this.#activity = stored ?? [];
     this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
   }
@@ -179,7 +182,9 @@ export class RealServer implements ReadOnlyServer {
   async readCheats() {
     try {
       await this.#sources.cheatFiles?.read((notes) => {
-        for (const cheat of this.#cheats.addCheats(notes)) {
+        const added = this.#cheats.addCheats(notes);
+        this.#updatePlayers(() => added.forEach((cheat) => this.#followMode(cheat)));
+        for (const cheat of added) {
           this.#latestCheats = addLatest(this.#latestCheats, cheat);
           this.#emit({ type: "cheat", item: cheat });
         }
@@ -196,8 +201,14 @@ export class RealServer implements ReadOnlyServer {
   /** Mira si el plugin está anotando, y avisa si cambió. */
   #checkPlugin() {
     const before = this.#plugin;
-    this.#plugin = this.#judgePlugin();
+    this.#updatePlayers(() => (this.#plugin = this.#judgePlugin()));
     if (this.#plugin !== before && this.#situation) this.#emit({ type: "status", status: this.#status() });
+  }
+
+  #followMode({ player, ...cheat }: Cheat) {
+    if (cheat.kind !== "mode") return;
+    if (cheat.mode === "creative") this.#creative.add(nameKey(player));
+    else this.#creative.delete(nameKey(player));
   }
 
   #judgePlugin(): PluginState {
@@ -386,7 +397,14 @@ export class RealServer implements ReadOnlyServer {
       // Si todavía está jugando, está conectado: el ban se nota cuando sale.
       if (player?.status !== "online") players.set(nameKey(name), { ...NO_STATS, name, ...player, status: "banned", since: at });
     }
-    return [...players.values()].map((player) => ({ ...player, ipKnown: this.#log.addressOf(player.name) !== undefined, ipBan: this.#ipBan(player.name) }));
+    // Sin el plugin no se sabe: puede haber vuelto sin que nadie lo anotara.
+    const inCreative = ({ name, status }: Pick<Player, "name" | "status">) => this.#plugin === "recording" && status === "online" && this.#creative.has(nameKey(name));
+    return [...players.values()].map((player) => ({
+      ...player,
+      ipKnown: this.#log.addressOf(player.name) !== undefined,
+      ipBan: this.#ipBan(player.name),
+      ...(inCreative(player) && { creative: true }),
+    }));
   }
 
   /** Si su IP está baneada: con su nombre en el motivo, o la que se le conoce del registro. */

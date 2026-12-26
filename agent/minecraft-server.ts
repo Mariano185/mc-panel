@@ -162,6 +162,8 @@ export interface Player {
   /** Lo que caminó, corrió, anduvo agachado, nadó y anduvo en bote. */
   walkedMeters: number;
   mobKills: number;
+  /** Está jugando en creativo, según el plugin. */
+  creative?: true;
 }
 
 export type IpBan = "own" | "other" | null;
