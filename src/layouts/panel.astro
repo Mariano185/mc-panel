@@ -7,16 +7,19 @@ interface Props {
   title: string;
 }
 
-const { path } = Astro.locals.server!;
-/** Solo las pantallas que existen. */
+const { server } = Astro.locals;
+/** Solo las pantallas que existen. Las de un server se ven estando en él. */
 const SECTIONS = [
-  { href: path, label: "Inicio" },
-  { href: `${path}/consola`, label: "Consola" },
-  { href: `${path}/jugadores`, label: "Jugadores" },
-  { href: `${path}/graficos`, label: "Gráficos" },
-];
+  [{ href: "/", label: "Mis servers" }],
+  server ? [
+    { href: server.path, label: "Inicio" },
+    { href: `${server.path}/consola`, label: "Consola" },
+    { href: `${server.path}/jugadores`, label: "Jugadores" },
+    { href: `${server.path}/graficos`, label: "Gráficos" },
+  ] : [],
+].filter((links) => links.length > 0);
 
-const status = await askAgent("server.status", {}).catch(() => null);
+const status = server && (await askAgent("server.status", {}).catch(() => null));
 const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors hover:bg-muted motion-reduce:transition-none";
 ---
 
@@ -25,10 +28,15 @@ const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors 
     <nav aria-label="Secciones" class="bg-card flex flex-wrap items-center gap-1 px-4 py-2 md:w-52 md:flex-none md:flex-col md:items-stretch md:py-6">
       <p class="font-display px-3 text-2xl font-semibold md:pb-5">Panel</p>
       {
-        SECTIONS.map(({ href, label }) => (
-          <a href={href} aria-current={href === Astro.url.pathname ? "page" : undefined} class:list={[itemClass, "aria-[current]:bg-muted aria-[current]:font-semibold"]}>
-            {label}
-          </a>
+        SECTIONS.map((links, i) => (
+          <>
+            {i > 0 && <span aria-hidden="true" class="bg-border h-6 w-px md:mx-3 md:my-2.5 md:h-px md:w-auto" />}
+            {links.map(({ href, label }) => (
+              <a href={href} aria-current={href === Astro.url.pathname ? "page" : undefined} class:list={[itemClass, "aria-[current]:bg-muted aria-[current]:font-semibold"]}>
+                {label}
+              </a>
+            ))}
+          </>
         ))
       }
       <form method="post" action="/logout" class="ml-auto md:mt-auto md:ml-0">
@@ -36,7 +44,7 @@ const itemClass = "flex min-h-11 items-center rounded-md px-3 transition-colors 
       </form>
     </nav>
     <main class="min-w-0 flex-1">
-      <LiveNotice client:load initialMode={status && { simulated: status.simulated, readOnly: status.readOnly }} />
+      {server && <LiveNotice client:load initialMode={status && { simulated: status.simulated, readOnly: status.readOnly }} />}
       <slot />
     </main>
   </div>

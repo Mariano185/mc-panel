@@ -31,6 +31,10 @@ export function findServer(db: DatabaseSync, account: Account, id: string): Serv
   return row ? toServer(row, account) : null;
 }
 
+/** Todos los servers a los que puede entrar. */
+export const listServers = (db: DatabaseSync, account: Account) =>
+  (db.prepare(`${ACCESSIBLE} ORDER BY servers.id`).all(who(account)) as unknown as ServerRow[]).map((row) => toServer(row, account));
+
 const who = ({ id, isAdmin }: Account) => ({ account: id, admin: isAdmin ? 1 : 0 });
 
 const toServer = (row: ServerRow, account: Account): Server => ({
