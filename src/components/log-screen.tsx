@@ -25,6 +25,8 @@ interface Props<Item, K extends string> {
   titleColor?: string;
   /** Qué es lo que se está viendo. */
   intro: ReactNode;
+  /** Lo que hay que saber antes de leerla, si algo anda mal. */
+  notice?: ReactNode;
   status: ServerStatus | null;
   /** Lo último que pasó. Falta hasta que llega algo en vivo. */
   recent: Item[] | undefined;
@@ -36,7 +38,7 @@ interface Props<Item, K extends string> {
  * La pantalla de la bitácora, o de algo parecido: por día y con lo más nuevo arriba. Los filtros van en la dirección de la
  * página: `search` es la que se usó para armarla.
  */
-export function LogScreen<Item extends { id: number; player?: string }, K extends string>({ log, title, titleColor, intro, status, recent, initial, search }: Props<Item, K>) {
+export function LogScreen<Item extends { id: number; player?: string }, K extends string>({ log, title, titleColor, intro, notice, status, recent, initial, search }: Props<Item, K>) {
   const filters = readFilters(log, useAddressSearch(search));
   const players = useLogPlayers(log, initial.players, status, recent);
   return (
@@ -45,6 +47,7 @@ export function LogScreen<Item extends { id: number; player?: string }, K extend
         <h1 className={cn("font-display text-4xl leading-none font-semibold lg:text-5xl", titleColor)}>{title}</h1>
         <p className="text-muted-foreground max-w-prose">{intro}</p>
       </header>
+      {notice}
       <Filters log={log} filters={filters} players={players} />
       {status ? <Days log={log} filters={filters} status={status} recent={recent} initial={initial.page} /> : <p className="text-muted-foreground">Esperando al agente…</p>}
     </div>
