@@ -83,13 +83,13 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 
 ## Las cuentas
 
-Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas.
+Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas y apaga el código.
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
 
-En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña.
+En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
-De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
+De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 
 ## Comandos
 
