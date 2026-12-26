@@ -1,5 +1,5 @@
 /** Lo que se le pide a una cuenta. Lo usan el panel y el navegador, que lo va diciendo mientras se escribe. */
-export const NAME_HELP = "De 3 a 16 letras sin tilde, números o guiones bajos.";
+export const NAME_HELP = "De 3 a 16 letras (sin tildes ni ñ), números o guiones bajos.";
 export const PASSWORD_MIN = 12;
 
 export const isAccountName = (name: string) => /^[A-Za-z0-9_]{3,16}$/.test(name);
