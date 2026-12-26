@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { type ActionName, actions } from "../agent/actions.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { openAccounts } from "../src/lib/accounts-db.ts";
-import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { DEMO_MEMBER, DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { saveMember, type Sees } from "../src/lib/members.ts";
 import { send } from "./browser.ts";
 import { startPanel } from "./panel.ts";
@@ -137,6 +137,13 @@ test("un miembro con Consola la lee entera, pero no manda comandos", async (t) =
   assert.equal((await reader.ask("console.history")).status, 200);
   assert.equal((await reader.ask("console.send", { command: "list" })).code, "forbidden");
   assert.deepEqual(menu((await reader.open()).body), ["", "consola"]);
+});
+
+test("la demo trae un miembro que ve Jugadores y Gráficos, pero no la consola", async (t) => {
+  const panel = await startPanel();
+  t.after(panel.close);
+  const home = await send(`${panel.url}/servers/1`, { headers: { cookie: panel.cookie(undefined, DEMO_MEMBER) } });
+  assert.deepEqual(menu(home.body), ["", "jugadores", "graficos"]);
 });
 
 test("lo que ve un miembro en un server no vale en otro", async (t) => {

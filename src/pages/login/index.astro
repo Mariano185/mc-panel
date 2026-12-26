@@ -5,7 +5,7 @@ import { BlockButton } from "../../components/ui/block-button";
 import Paper from "../../layouts/paper.astro";
 import { findAdmin, findByPassword } from "../../lib/accounts";
 import { accountsDb } from "../../lib/accounts-db";
-import { DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../../lib/demo";
+import { DEMO_MEMBER, DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../../lib/demo";
 import { cookieOptions, enter } from "../../lib/enter";
 import { readForm } from "../../lib/form";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES, refuse } from "../../lib/login-attempts";
@@ -49,7 +49,7 @@ if (blockedMs > 0) {
     <PasswordField name="password" label="Contraseña" autocomplete="current-password" describedBy={error ? "error" : undefined} invalid={error !== null} />
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <BlockButton className="text-lg">Entrar</BlockButton>
-    {isDemo() && <p>Es la demo. Entrá como <strong>{DEMO_OWNER}</strong>, con la contraseña <strong>{DEMO_PASSWORD}</strong>. Después te pide el código, y ahí te lo dice. <strong>{DEMO_NEWCOMER}</strong> tiene la misma contraseña, entra sin código y todavía no está en ningún server.</p>}
+    {isDemo() && <p>Es la demo. Entrá como <strong>{DEMO_OWNER}</strong> (el dueño), <strong>{DEMO_MEMBER}</strong> (un miembro) o <strong>{DEMO_NEWCOMER}</strong> (sin ningún server). La contraseña es <strong>{DEMO_PASSWORD}</strong>.</p>}
     {findAdmin(accountsDb()) === undefined ? (
       <p>Todavía no hay ninguna cuenta. Para crear la del admin, corré <code>mc-panel admin</code> en la máquina del panel.</p>
     ) : (
