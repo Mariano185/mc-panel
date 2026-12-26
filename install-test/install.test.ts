@@ -210,6 +210,8 @@ test("con algo mal no se instala, y no queda nada a medias", async () => {
     [{ host: "0.0.0.0" }, [], /red de casa/],
     [{ port: "99999" }, [], /puerto/],
     [{ port: gamePort }, [], /ya lo use otro/],
+    [{ url: "http://panel.example.com" }, [], /con https/],
+    [{ url: "https://panel.example.com/a" }, [], /con https/],
     [{}, ["v0.0.0"], /404/],
     [{}, ["../v1"], /no es una versión/],
     [{}, [TAMPERED], /no coincide con su suma/],
@@ -344,4 +346,14 @@ test("desinstalar deja la máquina como estaba", async () => {
   assert.equal(result.code, 0, result.output);
   assertUntouched("después de desinstalar");
   assert.equal(existsSync("/run/mc-panel"), false);
+});
+
+test("con una dirección de afuera, los enlaces son con ella", async () => {
+  const result = await install({ url: "https://panel.example.com" });
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /quedó instalada la \S+: https:\/\/panel\.example\.com$/m);
+  assert.match(result.output, /^https:\/\/panel\.example\.com\/invitacion\/[\w-]{43}$/m);
+  assert.match((await mcPanel("admin")).output, /^https:\/\/panel\.example\.com\/invitacion\/[\w-]{43}$/m);
+  // El panel también la sabe: entrando directo no se puede cambiar nada.
+  assert.equal(await (await submit(`http://127.0.0.1:${panelPort}/login`)).text(), "Abrí el panel desde https://panel.example.com.");
 });

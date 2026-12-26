@@ -24,6 +24,7 @@ Opciones de install:
   --game-port  El puerto del juego
   --host       La dirección de esta máquina donde se abre el panel
   --port       El puerto donde se abre el panel
+  --url        Solo si se entra por un proxy con HTTPS: la dirección con la que se abre, como https://panel.example.com
 
 Opciones de uninstall:
   --yes        No preguntar`;
@@ -144,10 +145,10 @@ function activate(version: string) {
   systemctl("restart", AGENT, PANEL);
 }
 
-/** Dónde se abre el panel, según su configuración. */
-function panelAddress(): { HOST: string; PORT: string } {
-  const { HOST, PORT } = Object.fromEntries(readFileSync(join(CONFIG, "panel.env"), "utf8").split("\n").map((line) => line.split("=", 2))) as Record<string, string>;
-  return { HOST: HOST!, PORT: PORT! };
+/** Dónde se abre el panel, según su configuración: en esta máquina y, si hay un proxy, desde afuera. */
+function panelAddress(): { HOST: string; PORT: string; PANEL_URL: string } {
+  const { HOST, PORT, PANEL_URL = "" } = Object.fromEntries(readFileSync(join(CONFIG, "panel.env"), "utf8").split("\n").map((line) => line.split("=", 2))) as Record<string, string>;
+  return { HOST: HOST!, PORT: PORT!, PANEL_URL };
 }
 
 /** Espera a que contesten los dos. Al agente le habla con el usuario del panel, para comprobar también sus permisos. */
@@ -205,6 +206,20 @@ const canListen = (host: string, port: number) =>
     listener.listen({ host, port }, () => listener.close(() => resolve(true)));
   });
 
+/** Lo mismo que revisa el panel al arrancar. */
+const isPublicUrl = (text: string) => {
+  const url = URL.parse(text);
+  return url?.protocol === "https:" && url.href === `${url.origin}/`;
+};
+
+interface Question {
+  question: string;
+  suggested?: () => string | undefined;
+  /** Si se puede dejar vacío. */
+  optional?: boolean;
+  problem: (answer: string) => string | null;
+}
+
 /** Lo que hay que saber para instalar: qué se pregunta, qué se propone y qué tiene de malo una respuesta. */
 const QUESTIONS = {
   dir: {
@@ -226,19 +241,28 @@ const QUESTIONS = {
       ["127.0.0.1", ...privateAddresses()].includes(host) ? null : `Tiene que ser una dirección de esta máquina en la red de casa o en una VPN: ${["127.0.0.1", ...privateAddresses()].join(", ")}`,
   },
   port: { question: "Puerto donde se abre el panel", suggested: () => "4321", problem: (port: string) => (isPort(port) ? null : "Tiene que ser un puerto, de 1 a 65535.") },
-} satisfies Record<string, { question: string; suggested?: () => string | undefined; problem: (answer: string) => string | null }>;
+  url: {
+    question: "Dirección de afuera, solo si se entra por un proxy con HTTPS (si no, Enter)",
+    optional: true,
+    problem: (url: string) => (url === "" || isPublicUrl(url) ? null : "Tiene que ser con https y sin nada después del nombre, como https://panel.example.com"),
+  },
+} satisfies Record<string, Question>;
 
 type Answers = Record<keyof typeof QUESTIONS, string>;
 
 /** Pregunta lo que no vino en las opciones. Lo que vino mal en una opción no se pregunta: se corta. */
 async function askWhatIsMissing(given: Partial<Answers>): Promise<Answers> {
   const answers: Partial<Answers> = {};
-  for (const [name, asked] of Object.entries(QUESTIONS) as [keyof Answers, { question: string; suggested?: () => string | undefined; problem: (answer: string) => string | null }][]) {
+  for (const [name, asked] of Object.entries(QUESTIONS) as [keyof Answers, Question][]) {
     const value = given[name];
     if (value !== undefined) {
       const problem = asked.problem(value);
       if (problem) throw new Problem(`--${name} ${value}: ${problem}`);
       answers[name] = value;
+      continue;
+    }
+    if (!process.stdin.isTTY && asked.optional) {
+      answers[name] = "";
       continue;
     }
     if (!process.stdin.isTTY) throw new Problem(`Falta --${name}: ${asked.question}.`);
@@ -289,7 +313,7 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
   if (!filtersAddresses(url)) {
     console.log("Aviso: en esta máquina systemd no puede limitar con qué direcciones habla cada servicio. Pasa en los contenedores sin privilegios. El resto de las restricciones no depende de eso. No abras el puerto del panel en el router.");
   }
-  console.log(`Listo, quedó instalada la ${version}: ${url}`);
+  console.log(`Listo, quedó instalada la ${version}: ${answers.url || url}`);
   admin("--if-missing");
 }
 
@@ -299,12 +323,12 @@ function filtersAddresses(url: string): boolean {
   return !works("systemd-run", "--quiet", "--wait", "--collect", "--property=IPAddressDeny=any", nodePath(), "-e", visit);
 }
 
-function writeConfig({ dir, service, "game-port": gamePort, host, port }: Answers) {
+function writeConfig({ dir, service, "game-port": gamePort, host, port, url }: Answers) {
   mkdirSync(CONFIG, { mode: 0o755 });
   // Los lee systemd antes de cambiar de usuario: no hace falta que los pueda leer nadie más que root.
   const write = (name: string, lines: string[]) => writeFileSync(join(CONFIG, name), `${lines.join("\n")}\n`, { mode: 0o600 });
   write("agent.env", ["AGENT_MODE=real", "AGENT_READ_ONLY=true", `MINECRAFT_DIR=${dir}`, `MINECRAFT_SERVICE=${service}`, `MINECRAFT_PORT=${gamePort}`]);
-  write("panel.env", [`HOST=${host}`, `PORT=${port}`]);
+  write("panel.env", [`HOST=${host}`, `PORT=${port}`, ...(url ? [`PANEL_URL=${url}`] : [])]);
   const [panel, agent] = LOCAL_CONFIG as [string, string];
   for (const path of [panel, agent]) mkdirSync(path, { mode: 0o755 });
   writeFileSync(join(panel, "server.conf"), `# El panel no ve la carpeta del server.\n[Service]\nInaccessiblePaths=-${dir}\n`, { mode: 0o644 });
@@ -367,9 +391,9 @@ async function rollback() {
 
 /** Da el enlace con el usuario del panel, que es el único que entra en la base de cuentas. */
 function admin(...options: string[]) {
-  const { HOST, PORT } = panelAddress();
+  const { HOST, PORT, PANEL_URL } = panelAddress();
   if (!hasAccounts()) fail(`La ${installedVersion()} no tiene cuentas.`);
-  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, nodePath(), adminScript(), ...options], { stdio: ["ignore", "inherit", "inherit"] });
+  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, `PANEL_URL=${PANEL_URL}`, nodePath(), adminScript(), ...options], { stdio: ["ignore", "inherit", "inherit"] });
 }
 
 async function uninstall(yes: boolean) {
@@ -401,7 +425,7 @@ async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      dir: { type: "string" }, service: { type: "string" }, "game-port": { type: "string" }, host: { type: "string" }, port: { type: "string" },
+      dir: { type: "string" }, service: { type: "string" }, "game-port": { type: "string" }, host: { type: "string" }, port: { type: "string" }, url: { type: "string" },
       yes: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
     },
   });
