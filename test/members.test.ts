@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { connect } from "node:net";
 import { test, type TestContext } from "node:test";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
@@ -109,4 +110,22 @@ test("cambiarle lo que ve o sacarlo corta sus datos en vivo en el momento, y los
   await eventually(() => again.ended, "el corte al sacarlo");
   assert.equal((await openTab(t, panel, newcomer.cookie)).status, 404);
   assert.equal(mine.ended, false);
+});
+
+test("un pedido a medio mandar no se salva de que lo saquen", async (t) => {
+  const { url, press, link, newcomer } = await panelWith(t);
+  const id = idIn(await link("Sumar a TintaRoja"));
+  await press({ accion: "guardar", id, console: "on" });
+  const { host, hostname, port } = new URL(url);
+  const socket = connect(Number(port), hostname);
+  t.after(() => socket.destroy());
+  let reply = "";
+  socket.setEncoding("utf8").on("data", (chunk) => (reply += chunk));
+  const body = JSON.stringify({ action: "console.history" });
+  socket.write(`POST /api/servers/1/action HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${url}\r\nCookie: ${newcomer.cookie}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n${body.slice(0, 5)}`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await press({ accion: "sacar", id });
+  socket.write(body.slice(5));
+  await eventually(() => reply.includes("\r\n\r\n"), "la respuesta");
+  assert.match(reply, /^HTTP\/1\.1 404/);
 });

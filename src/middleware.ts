@@ -20,6 +20,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response("El pedido viene de otro sitio.", { status: 403 });
   }
 
+  // Recién con el pedido entero se mira quién es y qué puede: si no, alcanzaba con dejarlo a medio mandar para usar un permiso que ya le sacaron.
+  if (request.body) await request.clone().arrayBuffer();
+
   locals.session = findSession(accountsDb(), cookies.get(SESSION_COOKIE)?.value);
   if (!locals.session && !PUBLIC.includes(routePattern)) {
     if (url.pathname.startsWith("/api/")) {
