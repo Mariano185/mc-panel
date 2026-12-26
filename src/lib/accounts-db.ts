@@ -34,6 +34,8 @@ const STEPS = [
   `ALTER TABLE accounts ADD COLUMN code_key TEXT`,
   `ALTER TABLE accounts ADD COLUMN code_on INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE accounts ADD COLUMN code_step INTEGER NOT NULL DEFAULT 0`,
+  // La sesión que lo está activando: a las demás no se les muestra la clave.
+  `ALTER TABLE accounts ADD COLUMN code_session TEXT`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */

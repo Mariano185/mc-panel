@@ -124,6 +124,31 @@ test("la demo dice el código, también si se entra varias veces seguidas", asyn
   }
 });
 
+test("al activar el código se cierran las sesiones que entraron sin él, y ninguna otra ve la clave", async (t) => {
+  const { url, cookie, press, begin } = await panelWith(t);
+  const [me, other] = [cookie(undefined, DEMO_NEWCOMER), cookie(undefined, DEMO_NEWCOMER)];
+  const key = writtenKey(await begin(me));
+  const peek = await send(`${url}/cuenta?codigo`, { headers: { cookie: other } });
+  assert.equal(peek.status, 200);
+  assert.doesNotMatch(peek.body, /<code/);
+  assert.equal((await press(other, { accion: "activar-codigo", code: appCode(key) })).status, 400);
+
+  assert.equal((await press(me, { accion: "activar-codigo", code: appCode(key) })).status, 303);
+  assert.equal((await send(url, { headers: { cookie: other } })).headers.location, "/login");
+  assert.equal((await send(url, { headers: { cookie: me } })).status, 200);
+});
+
+test("ya activado, volver a activarlo no borra los intentos fallidos", async (t) => {
+  const { cookie, press, begin } = await panelWith(t);
+  const me = cookie(undefined, DEMO_NEWCOMER);
+  const key = writtenKey(await begin(me));
+  await press(me, { accion: "activar-codigo", code: appCode(key, -1) });
+  for (let i = 0; i < 3; i++) await press(me, { accion: "desactivar-codigo", current: "otra" });
+  assert.equal((await press(me, { accion: "activar-codigo", code: appCode(key) })).status, 400);
+  await press(me, { accion: "desactivar-codigo", current: "otra" });
+  assert.equal((await press(me, { accion: "desactivar-codigo", current: "otra" })).status, 429);
+});
+
 test("se desactiva con la contraseña, que cuenta para los límites", async (t) => {
   const { cookie, press, begin, myAccount, url } = await panelWith(t);
   const me = cookie(undefined, DEMO_NEWCOMER);
