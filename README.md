@@ -13,7 +13,7 @@ npm ci
 npm run demo
 ```
 
-Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`.
+Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`, y después escribí el código que muestra la pantalla.
 
 Para ver qué muestra el panel cuando algo sale mal, escribí en la Consola del panel, o en la terminal de la demo, `simular caida`, `simular arranque fallido` o `simular apagado trabado`. El server simulado contesta como Minecraft a los comandos comunes (`list`, `say`, `time set`, `kick`…), y `help` dice cuáles entiende.
 

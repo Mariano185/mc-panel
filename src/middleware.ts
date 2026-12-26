@@ -4,7 +4,7 @@ import { findServer } from "./lib/servers.ts";
 import { findSession, markSeen, SESSION_COOKIE } from "./lib/session.ts";
 
 /** Lo que se puede abrir sin haber entrado. */
-const PUBLIC = ["/login", "/invitacion/[secret]", "/clave/[secret]"];
+const PUBLIC = ["/login", "/login/codigo", "/invitacion/[secret]", "/clave/[secret]"];
 
 /** Lo que es solo del admin. */
 const ADMIN_ONLY = ["/cuentas"];

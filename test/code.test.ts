@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import jsQR from "jsqr";
-import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { DEMO_KEY, DEMO_NEWCOMER, DEMO_OWNER } from "../src/lib/demo.ts";
+import { PENDING_COOKIE } from "../src/lib/pending-login.ts";
+import { SESSION_COOKIE } from "../src/lib/session.ts";
 import { codeAt, stepAt } from "../src/lib/totp.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
@@ -15,6 +17,9 @@ async function panelWith(t: TestContext) {
     /** Aprieta un botón de Mi cuenta. */
     press,
     myAccount: async (cookie: string) => (await send(`${panel.url}/cuenta`, { headers: { cookie } })).body,
+    /** El primer paso del login, con la contraseña del dueño, que tiene el código activado. */
+    password: (options?: RequestOptions) => submit(`${panel.url}/login`, { name: DEMO_OWNER, password: "demo" }, options),
+    enterCode: (cookie: string, code: string, options?: RequestOptions) => submit(`${panel.url}/login/codigo`, { code }, { headers: { cookie }, ...options }),
     /** Empieza a activar el código y devuelve la pantalla con el QR. */
     begin: async (cookie: string) => {
       const { headers } = await press(cookie, { accion: "empezar-codigo" });
@@ -63,4 +68,58 @@ test("el QR y la clave escrita son los mismos, y se activa con un primer código
   assert.ok(!done.includes(key));
   // Ya activado, no se puede empezar de nuevo ni volver a ver la clave.
   assert.doesNotMatch(await begin(me), /<code/);
+});
+
+test("con el código activado, la contraseña sola no da acceso a nada", async (t) => {
+  const { url, password, enterCode } = await panelWith(t);
+  const first = await password();
+  assert.deepEqual([first.status, first.headers.location], [303, "/login/codigo"]);
+  assert.doesNotMatch(first.headers["set-cookie"]!.join(), new RegExp(SESSION_COOKIE));
+  const pending = first.cookie!;
+  for (const cookie of [pending, pending.replace(PENDING_COOKIE, SESSION_COOKIE)]) {
+    assert.equal((await send(url, { headers: { cookie } })).headers.location, "/login");
+    assert.equal((await send(`${url}/api/servers/1/events`, { headers: { cookie } })).status, 401);
+  }
+  assert.equal((await send(`${url}/login/codigo`)).headers.location, "/login");
+
+  const entered = await enterCode(pending, appCode(DEMO_KEY));
+  assert.deepEqual([entered.status, entered.headers.location], [303, "/"]);
+  const session = entered.headers["set-cookie"]!.find((cookie) => cookie.startsWith(SESSION_COOKIE))!.split(";")[0]!;
+  assert.equal((await send(url, { headers: { cookie: session } })).status, 200);
+  // Lo que se usó para entrar ya no sirve.
+  assert.equal((await enterCode(pending, appCode(DEMO_KEY, 1))).headers.location, "/login");
+});
+
+test("un código ya usado no sirve otra vez, ni a la vez desde dos lados", async (t) => {
+  const { password, enterCode } = await panelWith(t);
+  const [one, other] = [(await password()).cookie!, (await password()).cookie!];
+  const code = appCode(DEMO_KEY);
+  const replies = await Promise.all([enterCode(one, code), enterCode(other, code)]);
+  assert.deepEqual(replies.map(({ status }) => status).sort(), [303, 401]);
+  assert.equal((await enterCode((await password()).cookie!, code)).status, 401);
+});
+
+test("los códigos equivocados cuentan para los mismos límites que las contraseñas", async (t) => {
+  const { password, enterCode, url } = await panelWith(t);
+  // Poner bien la contraseña no borra los fallos: si no, se podrían probar códigos sin límite.
+  const from = "127.0.0.6";
+  const pending = (await password({ from })).cookie!;
+  for (let i = 0; i < 4; i++) assert.equal((await enterCode(pending, "000000", { from })).status, 401);
+  assert.equal((await enterCode(pending, appCode(DEMO_KEY), { from })).status, 429);
+  assert.equal((await password({ from })).status, 429);
+
+  // Van 5 fallos de la cuenta: con 15 más, vengan de donde vengan, no entra nadie más.
+  const replies = await Promise.all(Array.from({ length: 20 }, (_, i) => enterCode(pending, "000000", { from: `127.0.5.${i + 1}` })));
+  assert.deepEqual([401, 429].map((status) => replies.filter((reply) => reply.status === status).length), [15, 5]);
+  assert.equal((await submit(`${url}/login`, { name: DEMO_OWNER, password: "demo" })).status, 429);
+});
+
+test("la demo dice el código, también si se entra varias veces seguidas", async (t) => {
+  const { url, password, enterCode } = await panelWith(t);
+  for (let i = 0; i < 2; i++) {
+    const pending = (await password()).cookie!;
+    const page = (await send(`${url}/login/codigo`, { headers: { cookie: pending } })).body;
+    const code = /el código ahora es <strong>(\d{6})</.exec(page)?.[1] ?? assert.fail(page);
+    assert.equal((await enterCode(pending, code)).status, 303);
+  }
 });
