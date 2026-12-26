@@ -161,3 +161,15 @@ test("si se cambia de filtro mientras carga más atrás, no queda nada salteado"
   await older(page).click();
   await expect.poll(() => idsShown(page)).toEqual(all.slice(0, 99));
 });
+
+test("en el filtro están los que aparecen y los que van entrando, aunque el agente no estuviera al abrir", async ({ page, panel }) => {
+  const options = page.getByRole("combobox", { name: "Jugador" }).getByRole("option");
+  await panel.stopAgent();
+  await page.goto("/servers/1/bitacora");
+  await expect(options).toHaveText(["Todos"]);
+  // Uno que solo está en la lista, porque hace mucho que no entra. A los demás se los ve pasar.
+  await page.route("**/action", (route) => (route.request().postData()?.includes("activity.players") ? route.fulfill({ json: { data: ["Gaucho_5"] } }) : route.continue()));
+  await panel.startAgent();
+  await expect(options).toHaveText(["Todos", "Cactus_7", "ElZorro", "Gaucho_5", "Lunita22", "MateAmargo", "PampaDev", "RompeTodo99"]);
+  await expect(rows(page).first()).toContainText("ElZorro entró");
+});

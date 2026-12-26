@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { ActivityItem, ActivityPage, ServerStatus } from "../../agent/minecraft-server.ts";
 import { useActivityLog } from "@/hooks/use-activity-log";
+import { useActivityPlayers } from "@/hooks/use-activity-players";
 import { goTo, useAddressSearch } from "@/hooks/use-address";
 import { useAgentNow } from "@/hooks/use-agent-now";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -13,7 +14,7 @@ import { ActivityRow } from "./activity-row";
 
 interface Props {
   /** `players` son los que aparecen en la bitácora. */
-  initial: { status: ServerStatus | null; page: ActivityPage | null; players: string[] };
+  initial: { status: ServerStatus | null; page: ActivityPage | null; players: string[] | null };
   search: string;
 }
 
@@ -25,13 +26,14 @@ export function ActivityLog({ initial, search }: Props) {
   const { snapshot } = useLive();
   const status = snapshot?.status ?? initial.status;
   const filters = readFilters(useAddressSearch(search));
+  const players = useActivityPlayers(initial.players, status, snapshot?.activity);
   return (
     <div className="flex max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
       <header className="flex flex-col gap-2">
         <h1 className="font-display text-4xl leading-none font-semibold lg:text-5xl">Bitácora</h1>
         <p className="text-muted-foreground max-w-prose">Lo que va pasando en el server: quién entra, quién sale y cuándo se prende, se apaga o se cae.</p>
       </header>
-      <Filters filters={filters} players={initial.players} />
+      <Filters filters={filters} players={players} />
       {status ? <Log status={status} recent={snapshot?.activity} filters={filters} initial={initial.page} /> : <p className="text-muted-foreground">Esperando al agente…</p>}
     </div>
   );
