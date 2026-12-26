@@ -1,4 +1,6 @@
 ---
+import { BlockButton } from "./ui/block-button";
+
 interface Props {
   title: string;
   /** La dirección del enlace, sin el nombre del panel. */
@@ -18,8 +20,33 @@ const link = `${Astro.url.protocol}//${Astro.request.headers.get("host")}${path}
 <section aria-label="Enlace creado" class="bg-paper text-paper-foreground flex flex-col gap-3 rounded-md p-6">
   <h2 class="text-xl font-bold">{title}</h2>
   <p>Copialo ahora: después no se puede volver a ver. Sirve una sola vez y vence en {lasts}.</p>
-  <div class="flex flex-wrap gap-2.5">
+  <copy-link class="flex flex-wrap gap-2.5">
     <input readonly value={link} aria-label="Enlace" class="border-paper-border h-13 min-w-0 flex-[1_1_20rem] rounded-md border-2 bg-white px-3.5" />
+    <BlockButton type="button" hidden aria-live="polite">Copiar</BlockButton>
     <a href={back} class="border-paper-border flex min-h-13 items-center rounded-md border px-4.5 font-semibold">Listo</a>
-  </div>
+  </copy-link>
 </section>
+
+<script>
+  // Así, recargar la página no vuelve a mandar el formulario, que haría otro enlace.
+  history.replaceState(null, "");
+
+  customElements.define(
+    "copy-link",
+    class extends HTMLElement {
+      connectedCallback() {
+        const input = this.querySelector("input")!;
+        const button = this.querySelector("button")!;
+        button.hidden = false;
+        button.addEventListener("click", async () => {
+          input.focus();
+          input.select();
+          // Sin HTTPS no hay portapapeles: queda la forma vieja, que copia lo seleccionado.
+          const copyOldWay = () => (document as { execCommand(command: string): boolean }).execCommand("copy");
+          const copied = navigator.clipboard ? await navigator.clipboard.writeText(input.value).then(() => true, () => false) : copyOldWay();
+          button.textContent = copied ? "Copiado" : "Copialo a mano";
+        });
+      }
+    },
+  );
+</script>
