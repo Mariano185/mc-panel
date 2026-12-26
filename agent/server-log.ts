@@ -120,7 +120,7 @@ export class ServerLog {
     return this.#stopAskedAt;
   }
 
-  /** Todos los que aparecieron en el registro, en el orden en que llegaron por primera vez. */
+  /** Los que aparecieron en el registro, por lo último que hizo cada uno. De los que se fueron, solo los últimos. */
   players(): LoggedPlayer[] {
     return [...this.#players.values()].map((player) => ({ ...player }));
   }
