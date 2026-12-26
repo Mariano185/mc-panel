@@ -7,6 +7,7 @@ import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -136,7 +137,10 @@ final class OpWatch implements Listener {
   private void write() {
     try {
       Files.createDirectories(file.getParent());
-      Files.writeString(file, new Gson().toJson(known));
+      // Se escribe aparte y se cambia de una: si se corta en el medio, queda el de antes.
+      var next = file.resolveSibling(file.getFileName() + ".new");
+      Files.writeString(next, new Gson().toJson(known));
+      Files.move(next, file, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException error) {
       logger.log(Level.WARNING, "No se pudo guardar quiénes tienen op.", error);
     }
