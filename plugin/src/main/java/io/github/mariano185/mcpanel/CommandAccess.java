@@ -6,12 +6,16 @@ import org.bukkit.command.Command;
 import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.entity.Player;
 
-/** Si un jugador puede usar un comando: el que no puede no hizo nada. */
+/** Los comandos que hay, y si un jugador puede usarlos: el que no puede no hizo nada. */
 final class CommandAccess {
   private final Function<String, Command> commands;
 
   CommandAccess(Function<String, Command> commands) {
     this.commands = commands;
+  }
+
+  TypedCommand read(String typed) {
+    return TypedCommand.parse(typed, label -> commands.apply(label) != null);
   }
 
   boolean canUse(Player player, TypedCommand typed) {

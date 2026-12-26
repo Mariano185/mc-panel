@@ -26,7 +26,7 @@ final class CommandWatch implements Listener {
 
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onCommand(PlayerCommandPreprocessEvent event) {
-    var typed = TypedCommand.parse(event.getMessage());
+    var typed = access.read(event.getMessage());
     if (!CHEATS.contains(typed.name()) || !access.canUse(event.getPlayer(), typed)) return;
     var detail = new JsonObject();
     detail.addProperty("command", typed.name());

@@ -61,20 +61,20 @@ final class OpWatch implements Listener {
 
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onCommand(PlayerCommandPreprocessEvent event) {
-    var typed = TypedCommand.parse(event.getMessage());
+    var typed = access.read(event.getMessage());
     if (access.canUse(event.getPlayer(), typed)) remember(typed, event.getPlayer().getName());
   }
 
   /** Los bloques de comandos no cuentan: no se sabe de quién son. */
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onConsole(ServerCommandEvent event) {
-    if (event.getSender() instanceof ConsoleCommandSender) remember(TypedCommand.parse(event.getCommand()), null);
+    if (event.getSender() instanceof ConsoleCommandSender) remember(access.read(event.getCommand()), null);
   }
 
   /** Lo que llega por RCON también es la consola, pero el juego lo avisa aparte. */
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onRemote(RemoteServerCommandEvent event) {
-    remember(TypedCommand.parse(event.getCommand()), null);
+    remember(access.read(event.getCommand()), null);
   }
 
   private void remember(TypedCommand typed, String by) {
