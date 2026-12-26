@@ -2,9 +2,14 @@
 //   --lan  deja abrirla desde otro equipo de la red
 //   --dev  usa el panel sin compilar, que se recarga al cambiar el código
 import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { openAccounts } from "../src/lib/accounts-db.ts";
 import { askAgent } from "../src/lib/agent.ts";
+import { addDemoAccounts } from "../src/lib/demo.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
 const { values: options } = parseArgs({ options: { lan: { type: "boolean" }, dev: { type: "boolean" } } });
@@ -14,12 +19,22 @@ if (options.lan && options.dev) {
   process.exit(1);
 }
 
+// Las cuentas empiezan de cero cada vez, y se borran al salir.
+const dir = mkdtempSync(join(tmpdir(), "mc-panel-demo-"));
+process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+const PANEL_ACCOUNTS = join(dir, "accounts.sqlite");
+const accounts = openAccounts(PANEL_ACCOUNTS);
+addDemoAccounts(accounts);
+accounts.close();
+
 const env = {
   ...process.env,
   AGENT_MODE: "simulated",
   AGENT_READ_ONLY: "false",
   AGENT_SOCKET: `data/demo-${process.pid}.sock`,
   HOST: options.lan ? "0.0.0.0" : "127.0.0.1",
+  PANEL_ACCOUNTS,
+  PANEL_DEMO: "true",
   PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH,
   ASTRO_TELEMETRY_DISABLED: "1",
 };

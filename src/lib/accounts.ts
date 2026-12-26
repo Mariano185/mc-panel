@@ -2,7 +2,26 @@ import type { DatabaseSync } from "node:sqlite";
 import { transaction } from "./accounts-db.ts";
 import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
-import { hashPassword } from "./password.ts";
+import { hashPassword, verifyPassword } from "./password.ts";
+
+export interface Account {
+  id: number;
+  /** Como lo escribió al crearla. */
+  name: string;
+  isAdmin: boolean;
+}
+
+/** El hash de una contraseña que nadie conoce, para tardar lo mismo cuando el nombre no existe. */
+const NOBODY = "scrypt:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+/** La cuenta de quien entra, o null si algo está mal: no dice qué, para no contar quiénes tienen cuenta. */
+export async function findByPassword(db: DatabaseSync, name: string, password: string): Promise<Account | null> {
+  const row = db.prepare("SELECT id, name, is_admin, password_hash FROM accounts WHERE name = ?").get(name) as
+    | { id: number; name: string; is_admin: number; password_hash: string }
+    | undefined;
+  const right = await verifyPassword(password, row?.password_hash ?? NOBODY);
+  return row && right ? { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } : null;
+}
 
 export const hasAdmin = (db: DatabaseSync) => db.prepare("SELECT 1 FROM accounts WHERE is_admin = 1").get() !== undefined;
 

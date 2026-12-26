@@ -20,6 +20,9 @@ const focused = (page: Page) =>
 test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("Entrar al panel");
+  expect(await focused(page)).toEqual({ name: "name", visible: true });
+  await page.keyboard.type("MateAmargo");
+  await page.keyboard.press("Tab");
   expect(await focused(page)).toEqual({ name: "password", visible: true });
   await page.keyboard.type("demo");
   for (const name of ["Mostrar", "Entrar"]) {

@@ -17,6 +17,7 @@ const SERVER = "mc-panel-test-server.service";
 /** Privada y en la casa de root, como la de un server que corre con ese usuario. */
 const SERVER_DIR = "/root/mc-panel-test-server";
 const UNIT = join("/run/systemd/system", SERVER);
+const NAME = "Ada_1";
 const PASSWORD = "una clave de prueba";
 const HISTORY = "/var/lib/mc-panel/history.sqlite";
 const ACCOUNTS = "/var/lib/mc-panel-accounts/accounts.sqlite";
@@ -76,9 +77,19 @@ function publish(version: string, change: (dir: string) => void = () => {}, spoi
   if (spoil) output("tar", "-czf", join(folder, name), "-C", dir, "package.json");
 }
 
+/** Manda un formulario del panel con el nombre y la contraseña. La versión de antes de las cuentas no le hace caso al nombre. */
+function submit(url: string) {
+  return fetch(url, { method: "POST", redirect: "manual", headers: { origin: new URL(url).origin }, body: new URLSearchParams({ name: NAME, password: PASSWORD }) });
+}
+
+/** Crea la cuenta de admin con el enlace que mostró un comando. */
+async function createAdmin(output: string) {
+  const link = new RegExp(`http://127\\.0\\.0\\.1:${panelPort}/invitacion/[\\w-]{43}`).exec(output)?.[0] ?? assert.fail(output);
+  assert.equal((await submit(link)).status, 303);
+}
+
 async function login() {
-  const url = `http://127.0.0.1:${panelPort}`;
-  const response = await fetch(`${url}/login`, { method: "POST", redirect: "manual", headers: { origin: url }, body: new URLSearchParams({ password: PASSWORD }) });
+  const response = await submit(`http://127.0.0.1:${panelPort}/login`);
   return response.headers.get("set-cookie")?.split(";")[0] ?? assert.fail(`No dejó entrar: ${response.status}`);
 }
 
@@ -203,6 +214,7 @@ test("se instala, y muestra el server en solo lectura", async () => {
   // Una de dos: o el filtro de direcciones anda, o se avisa que no.
   const blocked = spawnSync("systemd-run", ["--quiet", "--wait", "--collect", "--property=IPAddressDeny=any", "bash", "-c", `: < /dev/tcp/127.0.0.1/${panelPort}`]).status !== 0;
   assert.equal(result.output.includes("Aviso: en esta máquina systemd no puede limitar"), !blocked, result.output);
+  await createAdmin(result.output);
   const snapshot = await nextEvent("snapshot");
   assert.match(snapshot, /"playersOnline":2/);
   assert.match(snapshot, /"readOnly":true/);
@@ -211,8 +223,6 @@ test("se instala, y muestra el server en solo lectura", async () => {
   for (const service of ["mc-panel", "mc-panel-agent"]) assert.equal(output("systemctl", "is-enabled", service), "enabled");
   assert.match((await install()).output, /Ya está instalada/);
   assert.match((await mcPanel("rollback")).output, /No hay una versión anterior/);
-  // La instalación ya ofrece el enlace del admin, y el comando da otro.
-  for (const { output } of [result, await mcPanel("admin")]) assert.match(output, new RegExp(`http://127\\.0\\.0\\.1:${panelPort}/invitacion/[\\w-]{43}`));
 });
 
 test("ninguno de los dos corre como root, y el panel no ve el server ni maneja servicios", () => {
@@ -268,7 +278,8 @@ test("desde la versión anterior a las cuentas se actualiza sin perder el histor
   const updated = await mcPanel("update", REAL_VERSION);
   assert.equal(updated.code, 0, updated.output);
   assert.equal(savedPlayers(at), 7);
-  assert.equal((await mcPanel("admin")).code, 0);
+  await createAdmin((await mcPanel("admin")).output);
+  await nextEvent("snapshot");
 
   const back = await mcPanel("rollback");
   assert.equal(back.code, 0, back.output);

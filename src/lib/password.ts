@@ -5,7 +5,7 @@ const SALT_BYTES = 16;
 const KEY_BYTES = 32;
 const FORMAT = /^scrypt:([\w-]{22}):([\w-]{43})$/;
 
-/** El hash de `demo`. Con este valor, la pantalla de login dice cuál es la contraseña. */
+/** El hash de `demo`, ya calculado para que la demo arranque enseguida. */
 export const DEMO_PASSWORD_HASH = "scrypt:WJBv-1WM84tk731QEFCFbQ:vHdYUqzPPQSwRIL5TiCuzpKjRjVX6_pvgYiLlVG-xyQ";
 
 function derive(password: string, salt: Buffer): Promise<Buffer> {

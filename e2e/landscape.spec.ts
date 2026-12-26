@@ -183,7 +183,7 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 768, height: 1024 
   test(`el login tiene el mismo paisaje, de noche, a ${viewport.width} px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/login");
-    await expect(page.getByLabel("Contraseña")).toBeFocused();
+    await expect(page.getByLabel("Nombre")).toBeFocused();
     const card = (await page.locator("form").boundingBox())!;
     const moon = (await page.locator("[data-state=stopped] .moon").boundingBox())!;
     expect(moon.y).toBeGreaterThan(0);
