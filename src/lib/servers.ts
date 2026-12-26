@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Account } from "./accounts.ts";
+import type { Account } from "./account.ts";
 
 /** Un server, para quien puede entrar. */
 export interface Server {
