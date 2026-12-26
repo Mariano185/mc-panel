@@ -1,5 +1,8 @@
 package io.github.mariano185.mcpanel;
 
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
+import java.time.Duration;
 import org.bukkit.GameMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,6 +101,16 @@ class CommandWatchTest {
     amargo.type("/");
     amargo.type("/ give @s diamond");
     game.expectNotes();
+  }
+
+  @Test
+  void unoArmadoParaTardarNoFrenaElJuego() {
+    // Mucho más largo que lo que deja el juego, para que se note.
+    assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+      amargo.type("/execute " + "run ".repeat(200_000));
+      amargo.type("/" + "execute run ".repeat(50_000) + "give @s diamond");
+    });
+    game.expectNotes("command MateAmargo {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true}");
   }
 
   @Test
