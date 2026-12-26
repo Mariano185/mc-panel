@@ -9,12 +9,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.mockito.Mockito;
 
@@ -28,10 +30,16 @@ final class FakeGame {
       new CheatLog(
           (type, player, detail) -> notes.add(type + " " + player + " " + detail),
           message -> chat.add(PlainTextComponentSerializer.plainText().serialize(message)));
-  private final ModeWatch modes = new ModeWatch(log);
+  private ModeWatch modes = new ModeWatch(log);
 
   FakePlayer join(String name, GameMode mode) {
-    return new FakePlayer(name, mode);
+    var player = new FakePlayer(name, mode);
+    player.joinAgain();
+    return player;
+  }
+
+  void restart() {
+    modes = new ModeWatch(log);
   }
 
   void expectChat(String... expected) {
@@ -54,6 +62,10 @@ final class FakeGame {
       when(player.getGameMode()).thenAnswer(_ -> this.mode);
       when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenAnswer(_ -> ticksPlayed);
       when(player.getPersistentDataContainer()).thenReturn(data);
+    }
+
+    void joinAgain() {
+      modes.onJoin(new PlayerJoinEvent(player, Component.empty()));
     }
 
     /** Como en el juego: primero avisa y después cambia. */
