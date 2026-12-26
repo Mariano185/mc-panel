@@ -50,7 +50,7 @@ test("el dueño suma a una cuenta, y le cambia lo que ve", async (t) => {
   assert.deepEqual([await status("/jugadores"), await status("/graficos"), await status("/consola")], [404, 200, 200]);
   assert.match(await members(), /Ve Gráficos, Consola</);
   await press({ accion: "guardar", id });
-  assert.match(await members(), /Ve solo el Inicio y la bitácora</);
+  assert.match(await members(), /Ve solo el Inicio, el historial de tramposos y la bitácora</);
 });
 
 test("para sacar a alguien hay que confirmarlo, y se lo puede volver a sumar", async (t) => {
