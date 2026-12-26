@@ -1125,7 +1125,7 @@ test("el server simulado inventa trampas que cierran con la bitácora", async (t
 test("en el server simulado, cambiar de modo es una trampa, y se acuerda si sale y vuelve", async (t) => {
   const { server, socketPath } = await agentWith(t);
   const before = (await ask(socketPath, "cheats.list")).data.at(-1).id;
-  const news = async () => (await ask(socketPath, "cheats.list")).data.filter(({ id }: any) => id > before).map(({ id, at, ...cheat }: any) => cheat);
+  const news = async () => (await ask(socketPath, "cheats.list")).data.filter(({ id, kind }: any) => id > before && kind === "mode").map(({ id, at, ...cheat }: any) => cheat);
   await ask(socketPath, "console.send", { command: "gamemode creative MateAmargo" });
   await ask(socketPath, "console.send", { command: "gamemode creative MateAmargo" });
   assert.deepEqual(await news(), [{ player: "MateAmargo", kind: "mode", mode: "creative" }]);

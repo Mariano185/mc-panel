@@ -37,7 +37,7 @@ test("se filtra por jugador y por tipo, y queda en la dirección", async ({ page
   await page.getByRole("combobox", { name: "Jugador" }).selectOption("Cactus_7");
   const wanted = all.filter(({ player }) => player === "Cactus_7").map(({ id }) => id);
   await expect.poll(() => idsShown(page)).toEqual(wanted.slice(0, 50));
-  const modes = all.filter(({ player, text }) => player === "Cactus_7" && !text.startsWith("sacó")).map(({ id }) => id).slice(0, 50);
+  const modes = all.filter(({ player, text }) => player === "Cactus_7" && /^(se pasó|volvió|entró)/.test(text)).map(({ id }) => id).slice(0, 50);
   await page.getByRole("button", { name: "Modo de juego" }).click();
   await expect(page).toHaveURL("/servers/1/tramposos?jugador=Cactus_7&ver=modo");
   await page.reload();
@@ -56,6 +56,26 @@ test("si sacó muchas cosas, están todas a un clic", async ({ page, server }) =
   await expect(all).toBeHidden();
   await row.getByText("Ver cuáles").click();
   await expect(all).toBeVisible();
+});
+
+test("los bloques que alguien puso y rompió están solo en la pantalla completa, con el detalle a un clic", async ({ page, server }) => {
+  server.build("ElZorro", { placed: { glass: 12 }, broken: { stone: 30, dirt: 4 } });
+  await server.sendCommand("gamemode survival ElZorro");
+  await page.goto("/servers/1");
+  const recent = page.getByRole("region", { name: "Historial de tramposos" }).getByRole("listitem");
+  await expect(recent.first()).toContainText("ElZorro volvió a supervivencia");
+  await expect(recent.nth(1)).toContainText("ElZorro sacó 10 bloques de diamante");
+  await expect(recent.filter({ hasText: "rompió" })).toHaveCount(0);
+
+  await page.goto("/servers/1/tramposos");
+  await page.getByRole("button", { name: "Bloques" }).click();
+  await expect(page).toHaveURL("/servers/1/tramposos?ver=bloques");
+  const row = rows(page).first();
+  await expect(row).toContainText("ElZorro rompió 34 bloques y puso 12 en creativo");
+  const detail = row.getByText("Rompió 30 de piedra y 4 de tierra. Puso 12 de vidrio.");
+  await expect(detail).toBeHidden();
+  await row.getByText("Ver cuáles").click();
+  await expect(detail).toBeVisible();
 });
 
 test("sin el plugin, la lista vacía no parece que nadie hizo trampa", async ({ page, server }) => {

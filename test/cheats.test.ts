@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Cheat, CHEAT_KINDS, type CheatDetail } from "../agent/minecraft-server.ts";
+import { type Amounts, type Cheat, CHEAT_KINDS, type CheatDetail } from "../agent/minecraft-server.ts";
 import { CHEAT_LOG, describeCheats } from "../src/lib/cheats.ts";
-import { filtersSearch, readFilters } from "../src/lib/logs.ts";
+import { filtersSearch, type LogEntry, readFilters } from "../src/lib/logs.ts";
 
 const texts = (...details: CheatDetail[]) => describeCheats(details.map((detail, i): Cheat => ({ id: i + 1, at: i * 1000, player: "ElZorro", ...detail }))).map(({ player, text }) => `${player} ${text}`);
 
@@ -29,4 +29,13 @@ test("lo que sacó va con los nombres en español, y lo que no entra queda en el
 
 test("cada tipo de trampa tiene su filtro en la dirección", () => {
   for (const kind of CHEAT_KINDS) assert.deepEqual(readFilters(CHEAT_LOG, filtersSearch(CHEAT_LOG, { kind })), { kind });
+});
+
+test("los bloques se cuentan en total, y por tipo en el detalle", () => {
+  const blocks = (placed: Amounts, broken: Amounts) => {
+    const [{ text, detail }] = describeCheats([{ id: 1, at: 0, player: "ElZorro", kind: "blocks", placed, broken }]) as [LogEntry];
+    return [text, detail];
+  };
+  assert.deepEqual(blocks({ glass: 12 }, { dirt: 4, stone: 30 }), ["rompió 34 bloques y puso 12 en creativo", "Rompió 30 de piedra y 4 de tierra. Puso 12 de vidrio."]);
+  assert.deepEqual(blocks({ torch: 1 }, {}), ["puso 1 bloque en creativo", "Puso 1 antorcha."]);
 });
