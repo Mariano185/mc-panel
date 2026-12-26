@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { SimulatedServer } from "../agent/simulated-server.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
-import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
 import { startPanel } from "./panel.ts";
 
 async function panelWith(t: TestContext) {
@@ -13,7 +11,7 @@ async function panelWith(t: TestContext) {
   const post = async (body: unknown, headers: Record<string, string> = {}) => {
     const response = await fetch(`${panel.url}/api/action`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", origin: panel.url, cookie: `${SESSION_COOKIE}=${createSession(DEMO_PASSWORD_HASH, Date.now())}`, ...headers },
+      headers: { "Content-Type": "application/json", origin: panel.url, cookie: panel.cookie(), ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
     return { status: response.status, body: response.headers.get("content-type")?.includes("json") ? await response.json() : await response.text() };

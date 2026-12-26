@@ -6,6 +6,7 @@ import { startAgent, type Agent } from "../agent/agent.ts";
 import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
+import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
 
 /** Deja pasar segundos en el server simulado. */
 export function wait(server: SimulatedServer, seconds: number) {
@@ -76,6 +77,8 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
   if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);
   return {
     url: panel.url,
+    /** La cookie de quien entró en ese momento, sin pasar por la pantalla de login. */
+    cookie: (now = Date.now()) => `${SESSION_COOKIE}=${createSession(DEMO_PASSWORD_HASH, now)}`,
     stopAgent,
     /** Vuelve a levantar el agente, con el mismo server o con otro. */
     startAgent: async (next: AnyServer = server) => void (agent = await startAgent({ server: next, socketPath })),

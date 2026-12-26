@@ -1,7 +1,5 @@
 import { test as base } from "@playwright/test";
 import { SimulatedServer } from "../agent/simulated-server.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
-import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
 import { startPanel } from "../test/panel.ts";
 
 /** Lo que se espera a que el panel escuche. */
@@ -12,7 +10,7 @@ interface Fixtures {
   server: SimulatedServer;
   panel: Awaited<ReturnType<typeof startPanel>>;
   /** Entra al panel sin pasar por la pantalla de login. */
-  logIn: () => Promise<void>;
+  logIn: (now?: number) => Promise<void>;
 }
 
 export const test = base.extend<Fixtures>({
@@ -28,7 +26,10 @@ export const test = base.extend<Fixtures>({
   ],
   baseURL: async ({ panel }, use) => use(panel.url),
   logIn: async ({ context, panel }, use) =>
-    use(() => context.addCookies([{ name: SESSION_COOKIE, value: createSession(DEMO_PASSWORD_HASH, Date.now()), url: panel.url }])),
+    use((now) => {
+      const [name, value] = panel.cookie(now).split("=") as [string, string];
+      return context.addCookies([{ name, value, url: panel.url }]);
+    }),
 });
 
 export { expect } from "@playwright/test";
