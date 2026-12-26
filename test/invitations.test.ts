@@ -108,6 +108,9 @@ test("la invitación vence a los 7 días", async (t) => {
   const late = await submit(invitation(Date.now() - 7 * DAY), LU);
   assert.deepEqual([late.status, /Este enlace venció/.test(late.body)], [410, true]);
   assert.match(await accountsPage(), /No hay ninguna\./);
+  for (const [left, words] of [[7 * DAY, "7 días"], [2.9 * DAY, "2 días"], [1.5 * DAY, "36 horas"]] as const) {
+    assert.match((await send(invitation(Date.now() - 7 * DAY + left - 1000))).body, new RegExp(`vence en ${words}`));
+  }
   const inTime = invitation(Date.now() - 7 * DAY + 60_000);
   assert.match(await accountsPage(), /Vence en 1 hora/);
   assert.equal((await submit(inTime, LU)).status, 303);
