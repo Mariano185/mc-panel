@@ -14,6 +14,7 @@ public final class McPanelPlugin extends JavaPlugin {
     file = new CheatFile(getDataPath(), Instant::now, () -> UUID.randomUUID().toString(), getLogger());
     // Así el panel se da cuenta si el server arrancó sin el plugin.
     file.add("started", null, new JsonObject());
+    getServer().getPluginManager().registerEvents(new ModeWatch(new CheatLog(file::add, getServer()::broadcast)), this);
   }
 
   @Override
