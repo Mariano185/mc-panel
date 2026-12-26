@@ -1,6 +1,7 @@
-import { ACTIVITY_FILTERS, type ActivityItem, type ActivityKind, type ActivityPage, type ActivityQuery } from "../../agent/minecraft-server.ts";
-import { isSeenName } from "../../agent/params.ts";
 import { isAboutServer, matchesActivity } from "../../agent/activity-page.ts";
+import type { ActivityItem, ActivityKind, ActivityQuery } from "../../agent/minecraft-server.ts";
+import type { Log, LogEntry } from "./logs.ts";
+import { sendAction } from "./send-action.ts";
 
 /** Lo que se dice de cada cosa. En las de un jugador, va después de su nombre. */
 const TEXTS: Record<ActivityKind, string> = {
@@ -16,19 +17,11 @@ const TEXTS: Record<ActivityKind, string> = {
 };
 const BACK_FROM_CRASH = "El server se cayó y volvió solo";
 
-export interface ActivityEntry {
-  id: number;
-  at: number;
-  /** Quién entró o salió. */
-  player?: string;
-  text: string;
-}
-
 /** La bitácora en palabras, con lo más nuevo primero. Una caída y el arranque que le sigue son una sola cosa. */
-export function describeActivity(activity: ActivityItem[]): ActivityEntry[] {
-  const entries: ActivityEntry[] = [];
+export function describeActivity(activity: ActivityItem[]): LogEntry[] {
+  const entries: LogEntry[] = [];
   /** La caída de la que todavía no volvió. */
-  let crash: ActivityEntry | null = null;
+  let crash: LogEntry | null = null;
   for (const item of activity) {
     const { id, at, kind, player } = item;
     if (kind === "started" && crash) {
@@ -43,36 +36,13 @@ export function describeActivity(activity: ActivityItem[]): ActivityEntry[] {
   return entries;
 }
 
-/** Lo que se eligió ver. */
-export type ActivityFilters = Pick<ActivityQuery, "player" | "kind">;
-
-/** Cómo se escriben en la dirección: es lo que se ve arriba en el navegador. */
-const KIND_WORDS = { players: "gente", server: "server" };
-
-/** `search` es la parte de la dirección que empieza con `?`. Lo que no se entiende no filtra. */
-export function readFilters(search: string): ActivityFilters {
-  const params = new URLSearchParams(search);
-  const player = params.get("jugador");
-  const kind = ACTIVITY_FILTERS.find((key) => KIND_WORDS[key] === params.get("ver"));
-  return { ...(isSeenName(player) && { player }), ...(kind && { kind }) };
-}
-
-/** Lo que va después de la dirección de la bitácora. */
-export function filtersSearch({ player, kind }: ActivityFilters): string {
-  const params = new URLSearchParams();
-  if (player) params.set("jugador", player);
-  if (kind) params.set("ver", KIND_WORDS[kind]);
-  const query = params.toString();
-  return query && `?${query}`;
-}
-
-/**
- * Suma a lo leído lo que fue pasando después. `recent` es lo último que pasó, sin filtrar. null si en el medio falta algo,
- * como después de un corte largo: hay que leer de nuevo.
- */
-export function addRecent<L extends ActivityPage>(log: L, recent: ActivityItem[], filters: ActivityFilters): L | null {
-  const fresh = recent.filter(({ id }) => id > log.newest);
-  if (fresh.length === 0) return log;
-  if (fresh[0]!.id > log.newest + 1) return null;
-  return { ...log, newest: fresh.at(-1)!.id, items: [...log.items, ...fresh.filter((item) => matchesActivity(item, filters))] };
-}
+export const ACTIVITY_LOG: Log<ActivityItem, NonNullable<ActivityQuery["kind"]>> = {
+  name: "la bitácora",
+  kinds: { players: { word: "gente", label: "Entradas y salidas" }, server: { word: "server", label: "El server" } },
+  page: (query) => sendAction("activity.page", query),
+  players: () => sendAction("activity.players", {}),
+  matches: matchesActivity,
+  describe: describeActivity,
+  empty: "Todavía no pasó nada.",
+  end: "Se guardan los últimos 30 días.",
+};

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActivityItem, ActivityKind } from "../agent/minecraft-server.ts";
-import { describeActivity, filtersSearch, readFilters } from "../src/lib/activity.ts";
+import { ACTIVITY_LOG, describeActivity } from "../src/lib/activity.ts";
+import { filtersSearch, readFilters } from "../src/lib/logs.ts";
 
 const activity = (...kinds: [ActivityKind, string?][]): ActivityItem[] => kinds.map(([kind, player], i) => ({ id: i + 1, at: i * 1000, kind, ...(player && { player }) }));
 const texts = (list: ActivityItem[]) => describeActivity(list).map(({ player, text }) => (player ? `${player} ${text}` : text));
@@ -34,6 +35,6 @@ test("lo que sale mal también se cuenta", () => {
 });
 
 test("los filtros van y vuelven de la dirección, y lo que no se entiende no filtra", () => {
-  for (const filters of [{}, { player: "ElZorro" }, { player: ".Pepe", kind: "server" }, { kind: "players" }] as const) assert.deepEqual(readFilters(filtersSearch(filters)), filters);
-  assert.deepEqual(readFilters("?jugador=%40a&ver=cualquiera"), {});
+  for (const filters of [{}, { player: "ElZorro" }, { player: ".Pepe", kind: "server" }, { kind: "players" }] as const) assert.deepEqual(readFilters(ACTIVITY_LOG, filtersSearch(ACTIVITY_LOG, filters)), filters);
+  assert.deepEqual(readFilters(ACTIVITY_LOG, "?jugador=%40a&ver=cualquiera"), {});
 });
