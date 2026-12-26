@@ -2,6 +2,7 @@ import type { MetricsSample, ServerStatus } from "../../agent/minecraft-server.t
 import { RECENT_MS } from "../../agent/recent.ts";
 import { areaPath, chartLines, FEW_PLAYERS, GAP_MS, linePath, MB_PER_GB, type Point } from "@/lib/chart";
 import { formatNumber } from "@/lib/format";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 interface Indicator {
   label: string;
@@ -75,6 +76,8 @@ export function Usage({ status, samples, now }: { status: ServerStatus; samples:
 
 /** `live` marca con un punto el valor de ahora. El número ya está escrito, así que el dibujo no se lee en voz alta. */
 function Chart({ lines, live }: { lines: Point[][]; live: boolean }) {
+  // La política de contenido no deja ubicar el punto desde el HTML: aparece recién en el navegador.
+  const hydrated = useHydrated();
   const end = lines.at(-1)?.at(-1);
   return (
     <div aria-hidden="true" className="relative mr-1.5 h-12 border-b">
@@ -87,7 +90,7 @@ function Chart({ lines, live }: { lines: Point[][]; live: boolean }) {
           </g>
         ))}
       </svg>
-      {live && end && <span data-now className="bg-chart ring-card absolute -mt-1 -ml-1 size-2 rounded-full ring-2" style={{ left: `${end.x * 100}%`, top: `${(1 - end.y) * 100}%` }} />}
+      {hydrated && live && end && <span data-now className="bg-chart ring-card absolute -mt-1 -ml-1 size-2 rounded-full ring-2" style={{ left: `${end.x * 100}%`, top: `${(1 - end.y) * 100}%` }} />}
     </div>
   );
 }
