@@ -1,10 +1,10 @@
 ---
 import CodeField from "../../components/code-field.astro";
+import DemoCode from "../../components/demo-code.astro";
 import { BlockButton } from "../../components/ui/block-button";
 import Paper from "../../layouts/paper.astro";
 import { accountsDb } from "../../lib/accounts-db";
 import { useCode } from "../../lib/code";
-import { demoCode, isDemo } from "../../lib/demo";
 import { enter } from "../../lib/enter";
 import { readForm } from "../../lib/form";
 import { loginAttempts, refuse } from "../../lib/login-attempts";
@@ -31,7 +31,6 @@ if (Astro.request.method === "POST") {
     error = "Ese código no es, o ya se usó. Fijate el que muestra ahora la app.";
   }
 }
-const shown = isDemo() ? demoCode(db, account.id) : undefined;
 ---
 
 <Paper title="Falta el código">
@@ -40,8 +39,7 @@ const shown = isDemo() ? demoCode(db, account.id) : undefined;
     <CodeField invalid={error !== null} />
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <BlockButton className="text-lg">Entrar</BlockButton>
-    {shown && <p>Es la demo, así que no hace falta un celular: el código ahora es <strong>{shown}</strong>.</p>}
-    {shown === null && <p>Es la demo, y ya usaste los códigos de este momento: recargá en unos segundos.</p>}
+    <DemoCode accountId={account.id} />
     <a href="/login" class="text-link flex min-h-11 items-center self-start font-semibold hover:underline">Volver</a>
   </form>
 </Paper>

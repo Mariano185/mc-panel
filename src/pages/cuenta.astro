@@ -85,7 +85,7 @@ const key = errors.code || Astro.url.searchParams.has("codigo") ? pendingKey(db,
           </>
         )
       ) : key ? (
-        <CodeSetup name={account.name} secretKey={key} error={errors.code ?? null} />
+        <CodeSetup account={account} secretKey={key} error={errors.code ?? null} />
       ) : (
         <form method="post" class="flex max-w-prose flex-col items-start gap-4">
           <p>Además de la contraseña, te pide un código de tu celular. Así, si alguien te la adivina, igual no entra.</p>

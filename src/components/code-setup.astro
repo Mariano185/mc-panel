@@ -1,27 +1,29 @@
 ---
+import type { Account } from "../lib/account";
 import { keyAddress } from "../lib/totp";
 import CodeField from "./code-field.astro";
+import DemoCode from "./demo-code.astro";
 import QrCode from "./qr-code.astro";
 import { BlockButton } from "./ui/block-button";
 
 interface Props {
-  /** El nombre de la cuenta. */
-  name: string;
+  account: Account;
   secretKey: string;
   error: string | null;
 }
 
-const { name, secretKey, error } = Astro.props;
+const { account, secretKey, error } = Astro.props;
 ---
 
 {/* Pasar la clave al celular, y confirmar con un primer código que quedó bien. */}
 <form method="post" action="/cuenta" class="bg-paper text-paper-foreground flex flex-wrap gap-6 rounded-md p-6">
-  <QrCode text={keyAddress(secretKey, name)} label="QR para la app de códigos" />
+  <QrCode text={keyAddress(secretKey, account.name)} label="QR para la app de códigos" />
   <div class="flex min-w-0 flex-[1_1_18rem] flex-col gap-4">
     <p>Escaneá este QR con una app de códigos, como Google Authenticator, y escribí los 6 números que te muestra.</p>
     <p class="text-paper-muted text-sm">
       Si estás en el celular, copiá esta clave en la app: <code class="text-paper-foreground text-base break-words select-all">{secretKey.match(/.{4}/g)!.join(" ")}</code>
     </p>
+    <DemoCode accountId={account.id} />
     <CodeField invalid={error !== null} />
     {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
     <div class="flex flex-wrap gap-2.5">
