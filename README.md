@@ -89,7 +89,7 @@ El admin invita a los demás desde **Cuentas**: cada invitación es un enlace qu
 
 En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
-De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
+De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La clave del código se guarda tal cual, porque hace falta para calcularlo: cuidá la base del panel y sus copias. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 
 ## Comandos
 
