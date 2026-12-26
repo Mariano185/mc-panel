@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { createAdminLink } from "../src/lib/links.ts";
 import { send, submit } from "./browser.ts";
-import { everythingIn, startPanel } from "./panel.ts";
+import { everythingIn, startPanel, turnOnCode } from "./panel.ts";
 
 const ADA = { name: "Ada_1", password: "una clave bien larga" };
 
@@ -42,8 +42,10 @@ test("con el enlace del admin se crea su cuenta, una sola vez", async (t) => {
 test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesiones, una sola vez", async (t) => {
   const { url, adminLink, accounts } = await panelWith(t);
   const enter = (password: string) => submit(`${url}/login`, { name: ADA.name, password });
-  await submit(adminLink(), ADA);
-  const { cookie } = await enter(ADA.password);
+  const { cookie } = await submit(adminLink(), ADA);
+  await turnOnCode(url, cookie!);
+  // Con el código activado, la contraseña sola lleva a la pantalla que lo pide.
+  assert.equal((await enter(ADA.password)).headers.location, "/login/codigo");
 
   const [old, link] = [adminLink(), adminLink()];
   assert.match((await submit(old, { password: "otra clave bien larga" })).body, /Este enlace se anuló/);
@@ -55,7 +57,9 @@ test("si ya hay un admin, el enlace le cambia la contraseña y cierra sus sesion
   const changed = await submit(link, { password: "otra clave bien larga" });
   assert.deepEqual([changed.status, changed.headers.location], [303, "/login"]);
   assert.equal((await send(`${url}/servers/1`, { headers: { cookie: cookie! } })).status, 303);
-  assert.deepEqual([(await enter(ADA.password)).status, (await enter("otra clave bien larga")).status], [401, 303]);
+  assert.equal((await enter(ADA.password)).status, 401);
+  // El enlace apagó el código: entra sin él.
+  assert.equal((await enter("otra clave bien larga")).headers.location, "/");
 
   const again = await submit(link, { password: "y otra clave más larga" });
   assert.deepEqual([again.status, /Este enlace ya se usó/.test(again.body)], [410, true]);

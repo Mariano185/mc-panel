@@ -3,6 +3,7 @@ import { accessChanged } from "./access.ts";
 import { type Account, ACCOUNT_COLUMNS, type AccountRow, toAccount } from "./account.ts";
 import { transaction } from "./accounts-db.ts";
 import { isAccountName, NAME_HELP, passwordProblem } from "./account-rules.ts";
+import { turnOffCode } from "./code.ts";
 import { findLink, type LinkProblem, spendLink } from "./links.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { registerFirstServer } from "./servers.ts";
@@ -61,7 +62,7 @@ export async function createAccount(db: DatabaseSync, secret: string, { name, pa
   });
 }
 
-/** Cambia la contraseña con un enlace, que queda gastado, y cierra las sesiones de esa cuenta. */
+/** Cambia la contraseña con un enlace, que queda gastado. Cierra las sesiones de esa cuenta y apaga su código: puede haber perdido el celular. */
 export async function resetPassword(db: DatabaseSync, secret: string, password: string): Promise<Failure | null> {
   const missing = passwordProblem(password);
   if (missing) return { error: `La contraseña es corta. ${missing}` };
@@ -73,6 +74,7 @@ export async function resetPassword(db: DatabaseSync, secret: string, password: 
     if (typeof link === "string") return { link };
     db.prepare("UPDATE accounts SET password_hash = ? WHERE id = ?").run(passwordHash, link.accountId);
     closeAll(db, link.accountId!);
+    turnOffCode(db, link.accountId!);
     spendLink(db, link);
     return null;
   });
