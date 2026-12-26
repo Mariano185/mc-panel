@@ -9,6 +9,7 @@ import { PENDING_COOKIE, setCookie } from "../../lib/cookies";
 import { DEMO_MEMBER, DEMO_NEWCOMER, DEMO_OWNER, DEMO_PASSWORD, isDemo } from "../../lib/demo";
 import { enter } from "../../lib/enter";
 import { readForm } from "../../lib/form";
+import { isKnownBrowser } from "../../lib/known-browser";
 import { BLOCK_MINUTES, loginAttempts, MAX_FAILURES, refuse } from "../../lib/login-attempts";
 import { PENDING_SECONDS, startLogin } from "../../lib/pending-login";
 
@@ -21,7 +22,8 @@ let blockedMs = loginAttempts.blockedFor(Astro.locals.visitorIp, Date.now());
 if (Astro.request.method === "POST") {
   const form = await readForm(Astro.request);
   name = form.name ?? "";
-  blockedMs = loginAttempts.count(Astro.locals.visitorIp, name, Date.now());
+  const known = isKnownBrowser(accountsDb(), Astro, name);
+  blockedMs = loginAttempts.count(Astro.locals.visitorIp, name, Date.now(), known);
   if (blockedMs === 0) {
     const account = await findByPassword(accountsDb(), name, form.password ?? "");
     if (account?.hasCode) {
@@ -30,7 +32,7 @@ if (Astro.request.method === "POST") {
       return Astro.redirect("/login/codigo", 303);
     }
     if (account) {
-      loginAttempts.succeed(name);
+      loginAttempts.succeed(name, known);
       enter(Astro, account.id);
       return Astro.redirect("/", 303);
     }

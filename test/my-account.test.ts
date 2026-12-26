@@ -110,9 +110,10 @@ test("equivocarse con la contraseña de ahora cuenta para los mismos límites qu
   assert.deepEqual([blocked.status, /Probá de nuevo en 15 minutos/.test(blocked.body)], [429, true]);
   assert.ok(Number(blocked.headers["retry-after"]) > 890);
 
-  // También para el de la cuenta: con 15 más desde otras direcciones, el login se bloquea.
+  // También para el de la cuenta: con 15 más desde otras direcciones, se bloquea. El de quien prueba desde afuera es aparte.
   const replies = await Promise.all(Array.from({ length: 15 }, (_, i) => attempt(`127.0.4.${i + 1}`)));
   assert.deepEqual([...new Set(replies.map(({ status }) => status))], [400]);
-  assert.equal(await logIn(CHROME), undefined);
+  assert.equal((await attempt("127.0.4.99", "demo")).status, 429);
+  assert.ok(await logIn(CHROME));
   assert.match(await myAccount(cookie), /Entraste como TintaRoja/);
 });

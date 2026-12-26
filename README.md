@@ -127,7 +127,7 @@ En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce
 
 Si alguien se olvidó la contraseña o perdió el celular, el admin le crea un enlace desde **Cuentas**. Sirve una sola vez, vence en 24 horas, y con él esa persona elige otra contraseña y se apaga su código. Hasta que lo use, la vieja sigue andando.
 
-De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La clave del código se guarda tal cual, porque hace falta para calcularlo: cuidá la base del panel y sus copias. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. Si se entra por un proxy, hay que [decírselo al panel](#atrás-de-un-proxy-con-https): si no, todos los visitantes comparten el límite.
+De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La clave del código se guarda tal cual, porque hace falta para calcularlo: cuidá la base del panel y sus copias. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. Los navegadores donde ya entraste tienen su propio límite: así, nadie te deja afuera probando contraseñas con tu nombre. Si se entra por un proxy, hay que [decírselo al panel](#atrás-de-un-proxy-con-https): si no, todos los visitantes comparten el límite.
 
 ## Comandos
 
