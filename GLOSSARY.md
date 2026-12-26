@@ -161,7 +161,7 @@ El dibujo de bloques del Inicio, que muestra si el server está prendido y quié
 _Evitar_: fondo, escena
 
 **Muñequito**:
-El dibujo de un jugador. En el paisaje del Inicio caminan los conectados. En el detalle de Jugadores está el elegido, que saluda si está conectado, duerme si no y tiene una reja si está baneado. La tabla muestra solo su cara.
+El dibujo de un jugador. En el paisaje del Inicio caminan los conectados, y vuelan los que están en creativo. En el detalle de Jugadores está el elegido, que saluda si está conectado, duerme si no y tiene una reja si está baneado. La tabla muestra solo su cara.
 _Evitar_: avatar, personaje, skin
 
 **Globito**:

@@ -13,11 +13,11 @@ export class HistoryError extends Error {}
 const readError = (error: unknown) => new HistoryError(`No se puede leer el historial: ${(error as Error).message}`);
 
 /** Lo que se avisa cuando la base no anda. */
-export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso ni la bitácora.";
+export const WITHOUT_HISTORY = "El agente sigue, sin guardar el historial de uso la bitácora ni las trampas.";
 
 /**
- * El historial de uso y la bitácora, en el SQLite que trae Node. Una muestra por minuto, con los peores valores
- * del minuto. Lo que tiene más de 30 días se borra solo. El chat no se guarda.
+ * El historial de uso, la bitácora y las trampas, en el SQLite que trae Node. Una muestra por minuto, con los peores valores
+ * del minuto. Lo que tiene más de 30 días se borra solo, menos las trampas, que no se borran nunca. El chat no se guarda.
  */
 export class History {
   readonly #db: DatabaseSync;
