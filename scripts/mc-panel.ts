@@ -309,11 +309,11 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
     removeEverything();
     throw error;
   }
-  const url = `http://${answers.host}:${answers.port}`;
-  if (!filtersAddresses(url)) {
+  const directUrl = `http://${answers.host}:${answers.port}`;
+  if (!filtersAddresses(directUrl)) {
     console.log("Aviso: en esta máquina systemd no puede limitar con qué direcciones habla cada servicio. Pasa en los contenedores sin privilegios. El resto de las restricciones no depende de eso. No abras el puerto del panel en el router.");
   }
-  console.log(`Listo, quedó instalada la ${version}: ${answers.url || url}`);
+  console.log(`Listo, quedó instalada la ${version}: ${answers.url || directUrl}`);
   admin("--if-missing");
 }
 
