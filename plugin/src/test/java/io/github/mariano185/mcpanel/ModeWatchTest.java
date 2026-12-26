@@ -64,6 +64,19 @@ class ModeWatchTest {
   }
 
   @Test
+  void siElServerLoDevuelveASupervivenciaAlEntrarTambienEsUnaVuelta() {
+    var zorro = game.join("ElZorro", GameMode.SURVIVAL);
+    zorro.changeMode(GameMode.CREATIVE);
+    zorro.play(30);
+    zorro.joinAgainForcedTo(GameMode.SURVIVAL);
+    zorro.joinAgain();
+    game.expectChat("ElZorro se pasó a creativo", "ElZorro volvió a supervivencia");
+    game.expectNotes(
+        "mode ElZorro {\"mode\":\"creative\"}",
+        "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\",\"seconds\":30}");
+  }
+
+  @Test
   void siYaEstabaEnCreativoAntesDeInstalarElPluginCuentaDesdeQueEntro() {
     var zorro = game.join("ElZorro", GameMode.CREATIVE);
     zorro.play(7);

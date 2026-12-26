@@ -81,6 +81,13 @@ final class FakeGame {
       modes.onJoin(new PlayerJoinEvent(player, Component.empty()));
     }
 
+    /** Con {@code force-gamemode}, el juego le cambia el modo mientras lo carga: cuando avisa, ya lo tiene cambiado. */
+    void joinAgainForcedTo(GameMode forced) {
+      mode = forced;
+      modes.onChange(new PlayerGameModeChangeEvent(player, forced, PlayerGameModeChangeEvent.Cause.DEFAULT_GAMEMODE, null));
+      joinAgain();
+    }
+
     /** Como en el juego: primero avisa y después cambia. */
     void changeMode(GameMode next) {
       modes.onChange(new PlayerGameModeChangeEvent(player, next, PlayerGameModeChangeEvent.Cause.COMMAND, null));
