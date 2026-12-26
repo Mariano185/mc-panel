@@ -93,7 +93,7 @@ No tiene comandos ni configuración, y nadie queda exceptuado.
 
 Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene con cada versión, en la carpeta `plugins` del server y reinicialo.
 
-Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera.
+Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera. En `ops.json`, al lado, recuerda quiénes tenían op: si se borra, empieza de nuevo.
 
 El agente copia lo anotado a su base, sin tocar los archivos, y el panel lo muestra en **Tramposos** y en el Inicio, a todos los que tienen acceso al server. No se borra nunca, aunque se borren los archivos, y si el agente estuvo apagado se pone al día al volver. Si el plugin no está, o el server arrancó sin él, lo avisa: que no haya nada anotado no quiere decir que nadie hizo trampa.
 
