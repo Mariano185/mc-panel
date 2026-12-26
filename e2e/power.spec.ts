@@ -81,6 +81,22 @@ test("el diálogo atrapa el foco, se cierra con Escape y lo devuelve al botón",
   expect((await server.status()).shutdown).toBeNull();
 });
 
+test("con el diálogo abierto, la página de atrás no se desplaza", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 400 });
+  await button(page, "Apagar").click();
+  await expect(dialog(page)).toBeVisible();
+  const before = await page.evaluate(() => scrollY);
+  await page.mouse.move(10, 200);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
+});
+
 test("cuando el botón desaparece, el foco queda en el mismo lugar", async ({ page, server }) => {
   await button(page, "Apagar").focus();
   await page.keyboard.press("Enter");

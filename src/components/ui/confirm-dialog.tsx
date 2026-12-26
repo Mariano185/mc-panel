@@ -41,7 +41,8 @@ export function ConfirmDialog({ trigger, title, children, fields, confirmLabel, 
     <AlertDialog.Root open={open} onOpenChange={change}>
       <AlertDialog.Trigger asChild>{trigger}</AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-20 grid place-items-center overflow-y-auto bg-black/70 p-4">
+        {/* Un `div` y no `AlertDialog.Overlay`, que frena la página de atrás con un estilo en línea. Acá lo hace global.css. */}
+        <div className="fixed inset-0 z-20 grid place-items-center overflow-y-auto bg-black/70 p-4">
           <AlertDialog.Content className="bg-paper text-paper-foreground w-full max-w-md rounded-lg p-7">
             <AlertDialog.Title className="text-xl font-bold [overflow-wrap:anywhere]">{title}</AlertDialog.Title>
             <form onSubmit={confirm}>
@@ -55,7 +56,7 @@ export function ConfirmDialog({ trigger, title, children, fields, confirmLabel, 
               </div>
             </form>
           </AlertDialog.Content>
-        </AlertDialog.Overlay>
+        </div>
       </AlertDialog.Portal>
     </AlertDialog.Root>
   );
