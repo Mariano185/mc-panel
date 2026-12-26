@@ -34,7 +34,7 @@ test("el dueño suma a una cuenta, y le cambia lo que ve", async (t) => {
   assert.match(form, /Sumar a TintaRoja<\/h2>/);
   // Recién sumado ve Jugadores y Gráficos, salvo que el dueño lo cambie.
   const marked = [...form.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([input]) => [/name="(\w+)"/.exec(input)?.[1], /\schecked/.test(input), /\sdisabled/.test(input)]);
-  assert.deepEqual(marked, [["players", true, false], ["charts", true, false], ["console", false, false]]);
+  assert.deepEqual(marked, [["players", true, false], ["charts", true, false], ["console", false, false], ...Array(3).fill([undefined, false, true])]);
   assert.equal(await status(), 404);
 
   const id = idIn(add);
