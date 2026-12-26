@@ -164,17 +164,40 @@ test("muchos intentos a la vez no esquivan el bloqueo", async (t) => {
   assert.equal(replies.filter((reply) => reply.status === 429).length, 7);
 });
 
+/** Muchos intentos a la vez con el mismo nombre, cada uno desde otra IP. Devuelve cuántos dieron cada respuesta. */
+async function fromManyAddresses(logIn: Awaited<ReturnType<typeof panelWith>>["logIn"], names: string[]) {
+  const replies = await Promise.all(Array.from({ length: 25 }, (_, i) => logIn("otra", { name: names[i % names.length], from: `127.0.3.${i + 1}` })));
+  return [401, 429].map((status) => replies.filter((reply) => reply.status === status).length);
+}
+
+test("después de 20 fallos bloquea la cuenta, vengan de donde vengan, y no cierra las sesiones abiertas", async (t) => {
+  const { get, logIn } = await panelWith(t);
+  const { cookie } = await logIn("demo");
+  assert.deepEqual(await fromManyAddresses(logIn, ["MateAmargo", "mateamargo", "MATEAMARGO"]), [20, 5]);
+
+  const blocked = await logIn("demo", { from: "127.0.0.9" });
+  assert.deepEqual([blocked.status, blocked.cookie], [429, undefined]);
+  assert.match(blocked.body, /Probá de nuevo en 15 minutos/);
+  assert.equal((await get("/", cookie)).status, 200);
+});
+
+test("un nombre que no existe se bloquea igual, y no molesta a los demás", async (t) => {
+  const { logIn } = await panelWith(t);
+  assert.deepEqual(await fromManyAddresses(logIn, ["NoExiste"]), [20, 5]);
+  assert.equal((await logIn("demo", { from: "127.0.3.1" })).status, 303);
+});
+
 test("el bloqueo dura 15 minutos y entrar bien borra los fallos", () => {
   const MINUTE = 60_000;
   const attempts = new LoginAttempts();
-  for (let i = 0; i < 5; i++) assert.equal(attempts.count("a", 0), 0);
-  assert.equal(attempts.count("a", 1 * MINUTE), 14 * MINUTE);
-  assert.equal(attempts.count("a", 15 * MINUTE), 0);
+  for (let i = 0; i < 5; i++) assert.equal(attempts.count("a", `Nombre${i}`, 0), 0);
+  assert.equal(attempts.count("a", "Otro", 1 * MINUTE), 14 * MINUTE);
+  assert.equal(attempts.count("a", "Otro", 15 * MINUTE), 0);
 
-  for (let i = 0; i < 4; i++) attempts.count("b", 0);
-  attempts.succeed("b");
-  for (let i = 0; i < 5; i++) assert.equal(attempts.count("b", 0), 0);
-  assert.equal(attempts.count("b", 0), 15 * MINUTE);
+  for (let i = 0; i < 4; i++) attempts.count("b", "Otro", 0);
+  attempts.succeed("b", "Otro");
+  for (let i = 0; i < 5; i++) assert.equal(attempts.count("b", "Otro", 0), 0);
+  assert.equal(attempts.count("b", "Otro", 0), 15 * MINUTE);
 });
 
 test("rechaza lo que viene de otro origen y acepta el nombre con el que se abrió el panel", async (t) => {
