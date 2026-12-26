@@ -35,8 +35,8 @@ test("manda primero la foto completa y después los cambios", async (t) => {
   await server.sendCommand("say antes");
   const tab = await openTab(t, panel);
   assert.match(tab.contentType!, /^text\/event-stream/);
-  await tab.next("snapshot");
-  const { snapshot } = tab.events[0];
+  const { snapshot } = await tab.next("snapshot");
+  assert.deepEqual(tab.events.slice(0, 2).map(({ type }) => type), ["access", "snapshot"]);
   assert.equal(snapshot.status.state, "running");
   assert.equal(snapshot.players.length, 6);
   assert.equal(snapshot.console.at(-1).text, "[Server] antes");
@@ -220,7 +220,7 @@ test("cuando se cierra una sesión se cortan sus eventos en el momento, y los de
   await eventually(() => left.ended, "el corte al salir");
   assert.equal(stayed.ended, false);
 
-  const { id } = db.prepare("SELECT id FROM accounts").get() as { id: number };
+  const { id } = db.prepare("SELECT id FROM accounts WHERE is_admin = 1").get() as { id: number };
   assert.equal((await submit(panel.url + createPasswordLink(db, id), { password: "una clave bien larga" })).status, 303);
   await eventually(() => stayed.ended, "el corte al cambiar la contraseña");
   await eventually(() => server.listeners === 0, "el agente las suelta");

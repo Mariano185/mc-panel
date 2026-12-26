@@ -3,6 +3,8 @@ import { onAccessChange } from "../../../../lib/access.ts";
 import { accountsDb } from "../../../../lib/accounts-db.ts";
 import { followAgent } from "../../../../lib/follow-agent.ts";
 import type { LiveEvent } from "../../../../lib/live.ts";
+import { accessTo } from "../../../../lib/permissions.ts";
+import { findServer } from "../../../../lib/servers.ts";
 import { isOpen, markSeen } from "../../../../lib/session.ts";
 import { visibleEvent } from "../../../../lib/visible.ts";
 
@@ -13,7 +15,7 @@ const RECONNECT_MS = 1000;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Los datos en vivo, por SSE. Cada pestaña tiene su propia conexión con el agente. */
-export const GET: APIRoute = ({ locals, request }) => {
+export const GET: APIRoute = ({ locals, params, request }) => {
   const encoder = new TextEncoder();
   let release = () => {};
 
@@ -21,24 +23,25 @@ export const GET: APIRoute = ({ locals, request }) => {
     start(controller) {
       const send = (event: LiveEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       controller.enqueue(encoder.encode(`retry: ${RECONNECT_MS}\n\n`));
-      const server = locals.server!;
+      const [session, server] = [locals.session!, locals.server!];
+      send({ type: "access", access: accessTo(server) });
       const unfollow = followAgent((event) => {
         const visible = visibleEvent(server, event);
         if (visible) send(visible);
       });
-      // Al cortarse, el navegador vuelve a pedir los eventos: si la sesión ya no sirve, recibe un 401.
+      // Al cortarse, el navegador vuelve a pedir los eventos: recibe un 401 si la sesión ya no sirve, y un 404 si lo sacaron del server.
       const cut = () => {
         release();
         controller.close();
       };
-      const session = locals.session!;
       const heartbeat = setInterval(() => {
         send({ type: "ping" });
         markSeen(accountsDb(), session);
       }, HEARTBEAT_MS);
       const expiry = setTimeout(cut, Math.min(session.expiresAt - Date.now(), MAX_TIMEOUT_MS));
       const forget = onAccessChange(() => {
-        if (!isOpen(accountsDb(), session)) cut();
+        const latest = isOpen(accountsDb(), session) && findServer(accountsDb(), session.account, params.server!);
+        if (!latest || accessTo(latest) !== accessTo(server)) cut();
       });
       release = () => {
         unfollow();

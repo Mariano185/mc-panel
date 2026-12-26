@@ -24,6 +24,8 @@ export type HomeSnapshot = Omit<Snapshot, "players"> & { players: PlayerBasics[]
 /** Lo que llega al navegador por `/api/servers/…/events`. */
 export type LiveEvent =
   | { type: "snapshot"; snapshot: Snapshot }
+  /** Lo primero que llega. Si no es lo mismo que cuando se armó la página, quedó vieja. */
+  | { type: "access"; access: string }
   | { type: "agent_down" }
   /** El latido: sirve para darse cuenta de que la conexión sigue viva. */
   | { type: "ping" }
@@ -38,7 +40,7 @@ export interface Live {
 export function applyEvent(live: Live, event: LiveEvent): Live {
   if (event.type === "snapshot") return { connection: "live", snapshot: event.snapshot };
   if (event.type === "agent_down") return { ...live, connection: "agent_down" };
-  if (event.type === "ping" || !live.snapshot) return live;
+  if (event.type === "ping" || event.type === "access" || !live.snapshot) return live;
   return { ...live, snapshot: applyChange(live.snapshot, event) };
 }
 

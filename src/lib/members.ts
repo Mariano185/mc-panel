@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { accessChanged } from "./access.ts";
 import type { Permission } from "./permissions.ts";
 
 export type Sees = Record<Permission, boolean>;
@@ -33,7 +34,10 @@ export function saveMember(db: DatabaseSync, serverId: number, accountId: number
   db.prepare(`INSERT INTO members (server_id, account_id, sees_players, sees_charts, sees_console) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT DO UPDATE SET sees_players = excluded.sees_players, sees_charts = excluded.sees_charts, sees_console = excluded.sees_console`)
     .run(serverId, accountId, Number(sees.players), Number(sees.charts), Number(sees.console));
+  accessChanged();
 }
 
-export const removeMember = (db: DatabaseSync, serverId: number, accountId: number) =>
-  void db.prepare("DELETE FROM members WHERE server_id = ? AND account_id = ?").run(serverId, accountId);
+export function removeMember(db: DatabaseSync, serverId: number, accountId: number) {
+  db.prepare("DELETE FROM members WHERE server_id = ? AND account_id = ?").run(serverId, accountId);
+  accessChanged();
+}

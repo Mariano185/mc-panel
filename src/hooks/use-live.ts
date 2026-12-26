@@ -35,7 +35,12 @@ function connect() {
   source.onopen = watchSilence;
   source.onmessage = ({ data }) => {
     watchSilence();
-    update(applyEvent(live, JSON.parse(data) as LiveEvent));
+    const event = JSON.parse(data) as LiveEvent;
+    if (event.type === "access") {
+      // Le cambiaron lo que puede ver: la página se arma de nuevo, con el menú y las pantallas que ahora le tocan.
+      if (document.querySelector<HTMLElement>("[data-access]")!.dataset.access !== event.access) location.reload();
+    }
+    update(applyEvent(live, event));
   };
   source.onerror = () => {
     update({ ...live, connection: "panel_down" });
@@ -64,6 +69,8 @@ async function recover() {
   // EventSource no dice por qué lo rechazaron: hay que preguntar aparte.
   const response = await fetch(`${serverApi()}/events`, { method: "HEAD", signal: AbortSignal.timeout(RECOVER_TIMEOUT_MS) }).catch(() => null);
   if (response?.status === 401) return location.assign("/login");
+  // Lo sacaron del server. Al recargar, el panel le dice que acá no hay nada.
+  if (response?.status === 404) return location.reload();
   if (listeners.size > 0) retry = setTimeout(connect, RETRY_MS);
 }
 

@@ -18,6 +18,9 @@ export function canAsk(server: Server, action: string): boolean {
   return needs === null || (needs !== undefined && server.sees[needs]);
 }
 
+/** Qué puede hacer esta cuenta en el server, para darse cuenta de si cambió. */
+export const accessTo = ({ role, sees }: Server) => [role, ...Object.keys(PERMISSIONS).filter((key) => sees[key as Permission])].join(" ");
+
 /** Las pantallas de un server, en el orden del menú, y qué piden. */
 const SCREENS: { path: string; label: string; needs: Permission | "owner" | null }[] = [
   { path: "", label: "Inicio", needs: null },
