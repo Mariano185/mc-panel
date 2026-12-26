@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Account } from "./account.ts";
+import type { Permission } from "./permissions.ts";
 
 /** Un server, para quien puede entrar. */
 export interface Server {
@@ -9,6 +10,8 @@ export interface Server {
   path: string;
   /** Por qué puede entrar esta cuenta. */
   role: "owner" | "admin";
+  /** Qué puede ver, además del Inicio. */
+  sees: Record<Permission, boolean>;
 }
 
 interface ServerRow {
@@ -38,6 +41,11 @@ export const listServers = (db: DatabaseSync, account: Account) =>
 
 const who = ({ id, isAdmin }: Account) => ({ account: id, admin: isAdmin ? 1 : 0 });
 
-const toServer = (row: ServerRow, account: Account): Server => ({
-  id: row.id, name: `El server de ${row.owner_name}`, path: `/servers/${row.id}`, role: row.owner_id === account.id ? "owner" : "admin",
-});
+function toServer(row: ServerRow, account: Account): Server {
+  const role = row.owner_id === account.id ? "owner" : "admin";
+  return {
+    id: row.id, name: `El server de ${row.owner_name}`, path: `/servers/${row.id}`, role,
+    // Ser el admin no alcanza para leer la consola: tiene lo que escriben todos.
+    sees: { console: role === "owner" },
+  };
+}

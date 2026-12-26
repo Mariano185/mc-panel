@@ -22,7 +22,10 @@ export const GET: APIRoute = ({ locals, request }) => {
       const send = (event: LiveEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       controller.enqueue(encoder.encode(`retry: ${RECONNECT_MS}\n\n`));
       const server = locals.server!;
-      const unfollow = followAgent((event) => send(visibleEvent(server, event)));
+      const unfollow = followAgent((event) => {
+        const visible = visibleEvent(server, event);
+        if (visible) send(visible);
+      });
       // Al cortarse, el navegador vuelve a pedir los eventos: si la sesión ya no sirve, recibe un 401.
       const cut = () => {
         release();
