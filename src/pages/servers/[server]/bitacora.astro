@@ -10,7 +10,7 @@ const { search } = Astro.url;
 const [status, page, players] = await Promise.all([
   statusFor(Astro.locals.server!),
   askAgent("activity.page", readFilters(search)).catch(() => null),
-  askAgent("activity.players", {}).catch(() => []),
+  askAgent("activity.players", {}).catch(() => null),
 ]);
 ---
 
