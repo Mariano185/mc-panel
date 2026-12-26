@@ -34,6 +34,9 @@ export interface Link {
   expiresAt: number;
 }
 
+/** Ni se usó ni se anuló. */
+const UNSPENT = "used_at IS NULL AND cancelled_at IS NULL";
+
 interface NewLink {
   kind: LinkKind;
   forAdmin?: boolean;
@@ -62,13 +65,13 @@ function createLink(db: DatabaseSync, { kind, forAdmin = false, accountId = null
 
 /** El enlace con el que se crea la cuenta de admin. Anula el que se haya dado antes. Devuelve su dirección, sin el nombre del panel. */
 export function createAdminLink(db: DatabaseSync, now = Date.now()): string {
-  db.prepare("UPDATE links SET cancelled_at = ? WHERE for_admin = 1 AND used_at IS NULL AND cancelled_at IS NULL").run(now);
+  db.prepare(`UPDATE links SET cancelled_at = ? WHERE for_admin = 1 AND ${UNSPENT}`).run(now);
   return `/invitacion/${createLink(db, { kind: "account", forAdmin: true, lifeMs: LINK_HOURS * HOUR, now })}`;
 }
 
 /** El enlace con el que esa cuenta se pone otra contraseña. Anula el que se le haya dado antes. */
 export function createPasswordLink(db: DatabaseSync, accountId: number, now = Date.now()): string {
-  db.prepare("UPDATE links SET cancelled_at = ? WHERE kind = 'password' AND account_id = ? AND used_at IS NULL AND cancelled_at IS NULL").run(now, accountId);
+  db.prepare(`UPDATE links SET cancelled_at = ? WHERE kind = 'password' AND account_id = ? AND ${UNSPENT}`).run(now, accountId);
   return `/clave/${createLink(db, { kind: "password", accountId, lifeMs: LINK_HOURS * HOUR, now })}`;
 }
 
@@ -86,10 +89,10 @@ export interface Invitation {
 /** Las invitaciones que todavía se pueden usar, de la más nueva a la más vieja. */
 export const openInvitations = (db: DatabaseSync, now = Date.now()) =>
   db.prepare(`SELECT rowid AS id, note, expires_at AS expiresAt FROM links
-    WHERE kind = 'account' AND for_admin = 0 AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ? ORDER BY rowid DESC`).all(now) as unknown as Invitation[];
+    WHERE kind = 'account' AND for_admin = 0 AND ${UNSPENT} AND expires_at > ? ORDER BY rowid DESC`).all(now) as unknown as Invitation[];
 
 export function cancelInvitation(db: DatabaseSync, id: number, now = Date.now()) {
-  db.prepare("UPDATE links SET cancelled_at = ? WHERE rowid = ? AND kind = 'account' AND for_admin = 0 AND used_at IS NULL AND cancelled_at IS NULL").run(now, id);
+  db.prepare(`UPDATE links SET cancelled_at = ? WHERE rowid = ? AND kind = 'account' AND for_admin = 0 AND ${UNSPENT}`).run(now, id);
 }
 
 /** El enlace, o por qué no sirve. Mirarlo no lo gasta. */
