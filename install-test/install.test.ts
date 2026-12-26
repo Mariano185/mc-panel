@@ -21,6 +21,8 @@ const PASSWORD = "una clave de prueba";
 const HISTORY = "/var/lib/mc-panel/history.sqlite";
 const ACCOUNTS = "/var/lib/mc-panel-accounts/accounts.sqlite";
 const REAL_VERSION = `v${(JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version}`;
+/** La última publicada antes de las cuentas. Se prueba la verdadera, bajada de GitHub. */
+const BEFORE_ACCOUNTS = "v0.1.0";
 /** Versiones inventadas a partir de la verdadera. */
 const NEXT = "v99.0.0";
 const BROKEN = "v99.0.1";
@@ -45,9 +47,10 @@ async function command(program: string, ...args: string[]) {
   return child.then(({ stdout, stderr }) => ({ code: 0, output: stdout + stderr }), ({ code, stdout, stderr }) => ({ code: code as number, output: `${stdout}${stderr}` }));
 }
 const mcPanel = (...args: string[]) => command("/usr/local/bin/mc-panel", ...args);
-const install = (options: Record<string, string> = {}, ...more: string[]) => {
+const install = (options: Record<string, string> = {}, ...more: string[]) => installWith("release/mc-panel.ts", options, ...more);
+const installWith = (script: string, options: Record<string, string> = {}, ...more: string[]) => {
   const all = { dir: SERVER_DIR, service: SERVER, "game-port": gamePort, host: "127.0.0.1", port: String(panelPort), ...options };
-  return command(resolve("release/mc-panel.ts"), "install", ...more, ...Object.entries(all).flatMap(([name, value]) => [`--${name}`, value]));
+  return command(resolve(script), "install", ...more, ...Object.entries(all).flatMap(([name, value]) => [`--${name}`, value]));
 };
 
 /** Lo que una instalación podría dejar: archivos, usuarios y servicios. */
@@ -91,6 +94,22 @@ async function nextEvent(type: string) {
   return assert.fail(`No llegó ${type}`);
 }
 
+/** Guarda en el historial un minuto inventado, de hace una hora y con 7 jugadores. */
+function saveMinute(): number {
+  const at = Math.floor(Date.now() / 60_000) * 60_000 - 3_600_000;
+  const db = new DatabaseSync(HISTORY);
+  db.prepare("INSERT OR REPLACE INTO samples VALUES (?, 20, 1024, 10, 7)").run(at);
+  db.close();
+  return at;
+}
+
+function savedPlayers(at: number): number | undefined {
+  const db = new DatabaseSync(HISTORY, { readOnly: true });
+  const row = db.prepare("SELECT players FROM samples WHERE at = ?").get(at) as { players: number } | undefined;
+  db.close();
+  return row?.players;
+}
+
 const versionInUse = () => (JSON.parse(readFileSync("/usr/local/lib/mc-panel/current/package.json", "utf8")) as { version: string }).version;
 
 async function waitFor(what: string, isReady: () => boolean | Promise<boolean>) {
@@ -123,6 +142,13 @@ before(async () => {
   gamePort = readFileSync(portFile, "utf8");
 
   cpSync("release", join(work, "download", REAL_VERSION), { recursive: true });
+  const old = join(work, "download", BEFORE_ACCOUNTS);
+  mkdirSync(old);
+  for (const name of ["mc-panel.ts", `mc-panel-${BEFORE_ACCOUNTS}.tar.gz`, "SHA256SUMS"]) {
+    const response = await fetch(`https://github.com/Mariano185/mc-panel/releases/download/${BEFORE_ACCOUNTS}/${name}`);
+    assert.ok(response.ok, `${name}: ${response.status}`);
+    writeFileSync(join(old, name), Buffer.from(await response.arrayBuffer()), { mode: 0o755 });
+  }
   publish(NEXT);
   publish(BROKEN, (dir) => writeFileSync(join(dir, "agent/main.ts"), 'throw new Error("esta versión no anda");'));
   publish(TAMPERED, undefined, true);
@@ -184,6 +210,7 @@ test("se instala, y muestra el server en solo lectura", async () => {
   // Son los que se prenden con la máquina.
   for (const service of ["mc-panel", "mc-panel-agent"]) assert.equal(output("systemctl", "is-enabled", service), "enabled");
   assert.match((await install()).output, /Ya está instalada/);
+  assert.match((await mcPanel("rollback")).output, /No hay una versión anterior/);
   // La instalación ya ofrece el enlace del admin, y el comando da otro.
   for (const { output } of [result, await mcPanel("admin")]) assert.match(output, new RegExp(`http://127\\.0\\.0\\.1:${panelPort}/invitacion/[\\w-]{43}`));
 });
@@ -231,27 +258,38 @@ test("si se cae el agente, el panel lo dice y vuelve solo; si se cae el panel, e
   assert.equal(mainPid(SERVER), server);
 });
 
+test("desde la versión anterior a las cuentas se actualiza sin perder el historial, y se puede volver", async () => {
+  await mcPanel("uninstall", "--yes");
+  const installed = await installWith(join(work, "download", BEFORE_ACCOUNTS, "mc-panel.ts"), {}, BEFORE_ACCOUNTS);
+  assert.equal(installed.code, 0, installed.output);
+  const at = saveMinute();
+
+  // La actualización la hace el comando de la versión vieja, que no sabe de cuentas.
+  const updated = await mcPanel("update", REAL_VERSION);
+  assert.equal(updated.code, 0, updated.output);
+  assert.equal(savedPlayers(at), 7);
+  assert.equal((await mcPanel("admin")).code, 0);
+
+  const back = await mcPanel("rollback");
+  assert.equal(back.code, 0, back.output);
+  assert.equal(`v${versionInUse()}`, BEFORE_ACCOUNTS);
+  assert.equal(savedPlayers(at), 7);
+  await nextEvent("snapshot");
+
+  const again = await mcPanel("update", REAL_VERSION);
+  assert.equal(again.code, 0, again.output);
+  await nextEvent("snapshot");
+});
+
 test("al actualizar y al volver atrás se conserva el historial, y el server no se toca", async () => {
   const server = mainPid(SERVER);
-  const db = new DatabaseSync(HISTORY);
-  // Un minuto inventado, de hace una hora.
-  const at = Math.floor(Date.now() / 60_000) * 60_000 - 3_600_000;
-  db.prepare("INSERT INTO samples VALUES (?, 20, 1024, 10, 7)").run(at);
-  db.close();
-  const kept = () => {
-    const history = new DatabaseSync(HISTORY, { readOnly: true });
-    const row = history.prepare("SELECT players FROM samples WHERE at = ?").get(at) as { players: number } | undefined;
-    history.close();
-    return row?.players;
-  };
-
-  assert.match((await mcPanel("rollback")).output, /No hay una versión anterior/);
+  const at = saveMinute();
   assert.match((await mcPanel("update")).output, /Ya está instalada/);
 
   const updated = await mcPanel("update", NEXT);
   assert.equal(updated.code, 0, updated.output);
   assert.equal(`v${versionInUse()}`, NEXT);
-  assert.equal(kept(), 7);
+  assert.equal(savedPlayers(at), 7);
 
   const tampered = await mcPanel("update", TAMPERED);
   assert.equal(tampered.code, 1);
@@ -265,7 +303,7 @@ test("al actualizar y al volver atrás se conserva el historial, y el server no 
   const back = await mcPanel("rollback");
   assert.equal(back.code, 0, back.output);
   assert.equal(`v${versionInUse()}`, REAL_VERSION);
-  assert.equal(kept(), 7);
+  assert.equal(savedPlayers(at), 7);
   await nextEvent("snapshot");
   assert.equal(mainPid(SERVER), server);
 });
