@@ -79,6 +79,17 @@ class OpWatchTest {
   }
 
   @Test
+  void dosComandosSeguidosNoSeMezclan() {
+    amargo.type("/op Lunita22");
+    game.op("Lunita22");
+    game.typeInConsole("op Lunita22");
+    amargo.type("/deop Lunita22");
+    game.deop("Lunita22");
+    game.after(1);
+    game.expectChat("MateAmargo le dio op a Lunita22", "MateAmargo le sacó el op a Lunita22");
+  }
+
+  @Test
   void unComandoParaVariosValeParaTodos() {
     amargo.type("/op @a");
     game.op("Lunita22");
