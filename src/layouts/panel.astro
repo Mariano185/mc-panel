@@ -15,7 +15,7 @@ const SECTIONS = [
   server ? [
     { href: server.path, label: "Inicio" },
     ...(server.sees.console ? [{ href: `${server.path}/consola`, label: "Consola" }] : []),
-    { href: `${server.path}/jugadores`, label: "Jugadores" },
+    ...(server.sees.players ? [{ href: `${server.path}/jugadores`, label: "Jugadores" }] : []),
     { href: `${server.path}/graficos`, label: "Gráficos" },
   ] : [],
   session?.account.isAdmin ? [{ href: "/cuentas", label: "Cuentas" }] : [],

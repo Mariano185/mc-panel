@@ -6,7 +6,7 @@ import { askAgent } from "../lib/agent";
 import { summary } from "../lib/server-state";
 import { listServers } from "../lib/servers";
 
-const ROLES = { owner: "Sos el dueño", admin: "Lo ves por ser el admin" };
+const ROLES = { owner: "Sos el dueño", member: "Sos miembro", admin: "Lo ves por ser el admin" };
 const servers = listServers(accountsDb(), Astro.locals.session!.account);
 // Por ahora hay un solo agente, que mira un solo server.
 const status = servers.length > 0 ? await askAgent("server.status", {}).catch(() => null) : null;

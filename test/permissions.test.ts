@@ -4,6 +4,7 @@ import { type ActionName, actions } from "../agent/actions.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { saveMember, type Sees } from "../src/lib/members.ts";
 import { send } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 import { openTab } from "./tab.ts";
@@ -18,6 +19,7 @@ async function panelWith(t: TestContext) {
   const as = (name?: string) => {
     const cookie = panel.cookie(undefined, name);
     return {
+      cookie,
       open: (path = "") => send(`${panel.url}/servers/1${path}`, { headers: { cookie } }),
       /** Pide una acción como el navegador. */
       ask: async (action: ActionName, params: object = {}) => {
@@ -28,7 +30,13 @@ async function panelWith(t: TestContext) {
       openTab: () => openTab(t, panel, cookie),
     };
   };
-  return { ...panel, server, db, admin: as(), owner: as(DEMO_NEWCOMER) };
+  /** Una cuenta nueva, sumada al server con esos permisos. */
+  const member = (sees: Partial<Sees> = {}, name = "Tincho_7") => {
+    const { lastInsertRowid } = db.prepare("INSERT INTO accounts (name, password_hash, created_at) VALUES (?, '', 0)").run(name);
+    saveMember(db, 1, Number(lastInsertRowid), { players: false, charts: false, console: false, ...sees });
+    return as(name);
+  };
+  return { ...panel, server, db, member, admin: as(), owner: as(DEMO_NEWCOMER) };
 }
 
 test("las acciones que cambian algo las puede pedir solo el dueño, y a los demás les llega que es solo para mirar", async (t) => {
@@ -75,4 +83,33 @@ test("el admin no lee la consola de un server que no es suyo: le llegan solo los
   assert.deepEqual(menu((await admin.open()).body), ["", "jugadores", "graficos"]);
   assert.deepEqual(menu((await owner.open()).body), ["", "consola", "jugadores", "graficos"]);
   assert.equal((await owner.open("/consola")).status, 200);
+});
+
+test("sin Jugadores se ve quién está conectado y desde cuándo, sin estadísticas ni baneos", async (t) => {
+  const { url, server, member } = await panelWith(t);
+  const [without, with_] = [member(), member({ players: true }, "Tincho_8")];
+  assert.equal((await without.open()).status, 200);
+  assert.equal((await without.open("/jugadores")).status, 404);
+  for (const action of ["players.list", "whitelist.get"] as const) {
+    assert.equal((await without.ask(action)).code, "forbidden");
+    assert.equal((await with_.ask(action)).status, 200);
+  }
+  const [tab, all] = [await without.openTab(), await with_.openTab()];
+  const { snapshot } = await tab.next("snapshot");
+  assert.equal(snapshot.players.length, 3);
+  for (const player of snapshot.players) assert.deepEqual(Object.keys(player).sort(), ["name", "since", "status"]);
+  assert.equal(snapshot.whitelist, null);
+  assert.equal((await all.next("snapshot")).snapshot.players.length, 6);
+  await server.kick("ElZorro");
+  assert.deepEqual((await tab.next("players")).players.map(({ status }: any) => status), ["online", "online"]);
+  await server.addToWhitelist("ElZorro");
+  await all.next("whitelist");
+  assert.ok(!tab.events.some(({ type }) => type === "whitelist"));
+
+  const home = (await without.open()).body;
+  assert.ok(!menu(home).includes("jugadores"));
+  assert.doesNotMatch(home, /playedMinutes|RompeTodo99|\/jugadores/);
+  assert.ok(menu((await with_.open()).body).includes("jugadores"));
+  assert.match((await with_.open("/jugadores")).body, /RompeTodo99/);
+  assert.match((await send(url, { headers: { cookie: without.cookie } })).body, /Sos miembro/);
 });

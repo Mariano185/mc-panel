@@ -1,5 +1,5 @@
-import type { Player } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "@/lib/format";
+import type { PlayerBasics } from "@/lib/live";
 import { playersSearch } from "@/lib/players";
 
 function withoutNames(count: number) {
@@ -8,15 +8,16 @@ function withoutNames(count: number) {
 }
 
 interface Props {
-  players: Player[];
+  players: PlayerBasics[];
   count: number;
   running: boolean;
-  serverPath: string;
+  /** La dirección de Jugadores, o null si esta cuenta no la puede ver. */
+  playersPath: string | null;
   now: number;
 }
 
 /** Los conectados, por escrito: el paisaje no lo ve todo el mundo. `count` es cuántos dice el juego que hay, y `now` la hora del agente. */
-export function PlayersOnline({ players, count, running, serverPath, now }: Props) {
+export function PlayersOnline({ players, count, running, playersPath, now }: Props) {
   return (
     <section aria-labelledby="players-online">
       <h2 id="players-online" className="mb-2 text-xl font-semibold">Jugando ahora</h2>
@@ -27,9 +28,11 @@ export function PlayersOnline({ players, count, running, serverPath, now }: Prop
           {players.map(({ name, since }) => (
             <li key={name} className="flex min-h-13 items-center gap-4 border-b">
               <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{name}</span> <span className="text-muted-foreground">Hace {formatDuration(now - since)}</span>{" "}
-              <a href={`${serverPath}/jugadores${playersSearch({ player: name })}`} aria-label={`Ver a ${name}`} className="text-link-light flex min-h-11 items-center px-2 font-semibold hover:underline">
-                Ver
-              </a>
+              {playersPath && (
+                <a href={`${playersPath}${playersSearch({ player: name })}`} aria-label={`Ver a ${name}`} className="text-link-light flex min-h-11 items-center px-2 font-semibold hover:underline">
+                  Ver
+                </a>
+              )}
             </li>
           ))}
         </ul>

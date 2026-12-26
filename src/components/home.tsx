@@ -1,6 +1,6 @@
 import { useAgentNow } from "@/hooks/use-agent-now";
 import { useLive } from "@/hooks/use-live";
-import type { Snapshot } from "@/lib/live";
+import type { HomeSnapshot } from "@/lib/live";
 import { Landscape } from "./landscape";
 import { PlayersOnline } from "./players-online";
 import { PowerControls } from "./power-controls";
@@ -9,13 +9,13 @@ import { ServerState } from "./server-state";
 import { Usage } from "./usage";
 import { Walkers } from "./walkers";
 
-/** `initial` es lo que se sabía al armar la página, para no mostrarla vacía. */
-export function Home({ initial, serverPath }: { initial: Snapshot | null; serverPath: string }) {
+/** `initial` es lo que se sabía al armar la página, para no mostrarla vacía. `playersPath` es null si esta cuenta no puede ver Jugadores. */
+export function Home({ initial, playersPath }: { initial: HomeSnapshot | null; playersPath: string | null }) {
   const snapshot = useLive().snapshot ?? initial;
-  return snapshot && <LiveHome snapshot={snapshot} serverPath={serverPath} />;
+  return snapshot && <LiveHome snapshot={snapshot} playersPath={playersPath} />;
 }
 
-function LiveHome({ snapshot, serverPath }: { snapshot: Snapshot; serverPath: string }) {
+function LiveHome({ snapshot, playersPath }: { snapshot: HomeSnapshot; playersPath: string | null }) {
   const { status, players, console: lines, activity, metrics } = snapshot;
   const now = useAgentNow(status);
   const online = players.filter((player) => player.status === "online").sort((a, b) => a.since - b.since);
@@ -35,7 +35,7 @@ function LiveHome({ snapshot, serverPath }: { snapshot: Snapshot; serverPath: st
       </section>
       <Usage status={status} samples={metrics} now={now} />
       <div className="grid gap-10 px-4 py-8 md:px-8 lg:grid-cols-2">
-        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} serverPath={serverPath} now={now} />
+        <PlayersOnline players={online} count={status.playersOnline} running={status.state === "running"} playersPath={playersPath} now={now} />
         <RecentActivity activity={activity} players={online.length} now={now} />
       </div>
     </>

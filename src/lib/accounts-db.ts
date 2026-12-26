@@ -38,6 +38,11 @@ const STEPS = [
   `ALTER TABLE accounts ADD COLUMN code_session TEXT`,
   // Cuándo usó el panel por última vez. Va acá porque las sesiones se borran al salir.
   `ALTER TABLE accounts ADD COLUMN last_seen_at INTEGER; UPDATE accounts SET last_seen_at = (SELECT MAX(seen_at) FROM sessions WHERE account_id = accounts.id)`,
+  // Quién más entra a cada server, y qué ve. El dueño no está acá.
+  `CREATE TABLE members (
+    server_id INTEGER NOT NULL REFERENCES servers (id), account_id INTEGER NOT NULL REFERENCES accounts (id),
+    sees_players INTEGER NOT NULL, sees_charts INTEGER NOT NULL, sees_console INTEGER NOT NULL, PRIMARY KEY (server_id, account_id)
+  ) STRICT`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */

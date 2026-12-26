@@ -1,4 +1,4 @@
-import type { ServerStatus } from "../../agent/minecraft-server.ts";
+import type { Player, ServerStatus } from "../../agent/minecraft-server.ts";
 import { inBubble } from "./bubbles.ts";
 import type { LiveEvent, Snapshot } from "./live.ts";
 import type { Server } from "./servers.ts";
@@ -11,12 +11,18 @@ import type { Server } from "./servers.ts";
 /** Para quien no es el dueño, el server es de solo lectura. */
 export const visibleStatus = (server: Server, status: ServerStatus): ServerStatus => ({ ...status, readOnly: status.readOnly || server.role !== "owner" });
 
+/** Sin permiso para ver Jugadores, solo los conectados y desde cuándo: lo que hace falta para el Inicio. */
+const visiblePlayers = (server: Server, players: Player[]) =>
+  server.sees.players ? players : players.filter(({ status }) => status === "online").map(({ name, status, since }) => ({ name, status, since }) as Player);
+
 export function visibleSnapshot(server: Server, snapshot: Snapshot): Snapshot {
-  const { status, console: lines } = snapshot;
+  const { status, players, console: lines, whitelist } = snapshot;
   return {
     ...snapshot,
     status: visibleStatus(server, status),
     console: server.sees.console ? lines : lines.filter((line) => inBubble(line, status.now)),
+    players: visiblePlayers(server, players),
+    whitelist: server.sees.players ? whitelist : null,
   };
 }
 
@@ -24,6 +30,8 @@ export function visibleSnapshot(server: Server, snapshot: Snapshot): Snapshot {
 export function visibleEvent(server: Server, event: LiveEvent): LiveEvent | null {
   if (event.type === "snapshot") return { ...event, snapshot: visibleSnapshot(server, event.snapshot) };
   if (event.type === "status") return { ...event, status: visibleStatus(server, event.status) };
+  if (event.type === "players") return { ...event, players: visiblePlayers(server, event.players) };
+  if (event.type === "whitelist" && !server.sees.players) return null;
   if (event.type === "console" && !server.sees.console && event.line.kind !== "chat") return null;
   return event;
 }

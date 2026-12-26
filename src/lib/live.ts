@@ -4,6 +4,7 @@ import { addActivity, addConsoleLine, addSample } from "../../agent/recent.ts";
 /** Todo lo que hace falta para dibujar las pantallas en un momento dado. */
 export interface Snapshot {
   status: ServerStatus;
+  /** Sin permiso para ver Jugadores vienen solo los conectados, y de cada uno solo lo de `PlayerBasics`. */
   players: Player[];
   /** De la línea más vieja a la más nueva. */
   console: ConsoleLine[];
@@ -14,6 +15,11 @@ export interface Snapshot {
   /** null si no se sabe. */
   whitelist: Whitelist | null;
 }
+
+export type PlayerBasics = Pick<Player, "name" | "status" | "since">;
+
+/** Lo que puede usar el Inicio, que lo ven todos los que entran al server. */
+export type HomeSnapshot = Omit<Snapshot, "players"> & { players: PlayerBasics[] };
 
 /** Lo que llega al navegador por `/api/servers/…/events`. */
 export type LiveEvent =
