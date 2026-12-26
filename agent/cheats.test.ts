@@ -184,6 +184,26 @@ test("copia los bloques que alguien puso y rompió en creativo", async (t) => {
   assert.equal(warnings.length, 1);
 });
 
+test("copia quién recibió o perdió op, y se busca por cualquiera de los dos", async (t) => {
+  const { write, ...where } = files(t);
+  write({ type: "op", player: "MateAmargo", detail: { given: true, to: "Lunita22", extra: 1 } });
+  write({ type: "op", player: "Lunita22", detail: { given: false, console: true } });
+  write({ type: "op", player: "Cactus_7", detail: { given: true } });
+  write({ player: "ElZorro" });
+  for (const detail of [{}, { given: "si" }, { given: true, to: "<b>" }, { given: true, console: "si" }, { given: true, to: "Lunita22", console: true }]) write({ type: "op", detail });
+  const { all, page, players, warnings } = await startAgent(t, where);
+  const [byPlayer, byConsole, unknown] = await all();
+  assert.deepEqual([byPlayer, byConsole, unknown], [
+    { id: 1, at: T0 + 1, player: "MateAmargo", kind: "op", given: true, to: "Lunita22" },
+    { id: 2, at: T0 + 2, player: "Lunita22", kind: "op", given: false, console: true },
+    { id: 3, at: T0 + 3, player: "Cactus_7", kind: "op", given: true },
+  ]);
+  assert.deepEqual((await page({ kind: "commands" })).items.map(({ id }) => id), [1, 2, 3]);
+  assert.deepEqual((await page({ player: "lunita22" })).items.map(({ id }) => id), [1, 2]);
+  assert.deepEqual(await players(), ["Cactus_7", "ElZorro", "Lunita22", "MateAmargo"]);
+  assert.deepEqual(warnings, ["En cheats-2026-12.jsonl hay 5 líneas que no se entienden: se saltean."]);
+});
+
 test("las trampas no se borran nunca, aunque la bitácora guarde 30 días", async (t) => {
   const { write, ...where } = files(t);
   write({ at: T0 - 400 * 24 * HOUR });

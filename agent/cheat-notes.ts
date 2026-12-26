@@ -35,6 +35,12 @@ const DETAILS: Record<string, (detail: Record<string, unknown>) => CheatDetail |
     const [placed, broken] = [amounts(detail.placed), amounts(detail.broken)];
     return placed && broken && !(isEmpty(placed) && isEmpty(broken)) ? { kind: "blocks", placed, broken } : null;
   },
+  op: ({ given, to, console: fromConsole }) => {
+    if (typeof given !== "boolean") return null;
+    if (to !== undefined) return isSeenName(to) && fromConsole === undefined ? { kind: "op", given, to } : null;
+    if (fromConsole !== undefined && fromConsole !== true) return null;
+    return { kind: "op", given, ...(fromConsole && { console: true }) };
+  },
 };
 
 /** Entiende una línea del archivo del plugin, o null si está dañada o es de un tipo que no conoce. */

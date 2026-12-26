@@ -212,21 +212,26 @@ export type CheatDetail =
   /** Sacó algo del menú del creativo. */
   | { kind: "take"; items: Amounts }
   /** Los bloques que puso y rompió en un rato en creativo, sin decir dónde. */
-  | ({ kind: "blocks" } & BlockWork);
+  | ({ kind: "blocks" } & BlockWork)
+  /** Le dio op a otro, o se lo sacó. */
+  | { kind: "op"; given: boolean; to: string }
+  /** Recibió o perdió op. Si no fue desde la consola, no se sabe quién lo hizo. */
+  | { kind: "op"; given: boolean; console?: true };
 
 /** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
 export type Cheat = { id: number; at: number; player: string } & CheatDetail;
 
 /** Los tipos de trampa, para filtrar. */
-export const CHEAT_KINDS = ["mode", "take", "blocks"] as const satisfies CheatDetail["kind"][];
+export const CHEAT_KINDS = ["mode", "take", "blocks", "commands"] as const;
+export type CheatKind = (typeof CHEAT_KINDS)[number];
 
 export interface CheatQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */
   before?: number;
-  /** Solo las de este jugador. */
+  /** Solo las de este jugador, o las que le hicieron. */
   player?: string;
   /** Solo las de este tipo. */
-  kind?: CheatDetail["kind"];
+  kind?: CheatKind;
 }
 
 export type CheatPage = Page<Cheat>;

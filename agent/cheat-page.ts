@@ -1,10 +1,13 @@
-import type { Cheat, CheatPage, CheatQuery } from "./minecraft-server.ts";
-import { takePage } from "./pages.ts";
+import type { Cheat, CheatKind, CheatPage, CheatQuery } from "./minecraft-server.ts";
+import { involved, takePage } from "./pages.ts";
 import { sameName } from "./params.ts";
+
+/** Con qué filtro se ve cada trampa. */
+const FILTERS: Record<Cheat["kind"], CheatKind> = { mode: "mode", take: "take", blocks: "blocks", op: "commands" };
 
 /** Si una trampa entra en lo que se está mirando. */
 export const matchesCheat = (cheat: Cheat, { player, kind }: Pick<CheatQuery, "player" | "kind">) =>
-  (player === undefined || sameName(cheat.player, player)) && (kind === undefined || cheat.kind === kind);
+  (player === undefined || involved(cheat).some((name) => sameName(name, player))) && (kind === undefined || FILTERS[cheat.kind] === kind);
 
 /** Arma la página pedida del historial de tramposos. */
 export const cheatPage = (newestFirst: Iterable<Cheat>, { before, ...filters }: CheatQuery): CheatPage =>

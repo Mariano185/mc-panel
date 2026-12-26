@@ -1,6 +1,7 @@
 import { matchesCheat } from "../../agent/cheat-page.ts";
 import { isCheatMode, MODE_NAMES } from "../../agent/game-modes.ts";
-import type { Cheat, CheatQuery } from "../../agent/minecraft-server.ts";
+import type { Cheat, CheatKind } from "../../agent/minecraft-server.ts";
+import { sameName } from "../../agent/params.ts";
 import { formatDuration } from "./format.ts";
 import { fitsInList, listItems } from "./items.ts";
 import type { Log, LogEntry } from "./logs.ts";
@@ -13,6 +14,8 @@ function describe(cheat: Cheat): Pick<LogEntry, "text" | "detail"> {
       return { text: describeMode(cheat) };
     case "blocks":
       return describeBlocks(cheat);
+    case "op":
+      return { text: describeOp(cheat) };
     case "take":
       return { text: `sacó ${listItems(cheat.items)} del creativo`, ...(!fitsInList(cheat.items) && { detail: `${listItems(cheat.items, Infinity)}.` }) };
   }
@@ -35,12 +38,21 @@ function describeMode(cheat: Extract<Cheat, { kind: "mode" }>): string {
   return `${verb} a ${mode}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODE_NAMES[cheat.from]}`;
 }
 
+function describeOp(cheat: Extract<Cheat, { kind: "op" }>): string {
+  if ("to" in cheat) {
+    if (sameName(cheat.player, cheat.to)) return cheat.given ? "se dio op" : "se sacó el op";
+    return `${cheat.given ? "le dio op" : "le sacó el op"} a ${cheat.to}`;
+  }
+  if (cheat.console) return `${cheat.given ? "recibió op" : "perdió el op"} desde la consola`;
+  return cheat.given ? "quedó como op" : "dejó de ser op";
+}
+
 /** El historial de tramposos en palabras, con lo más nuevo primero. */
 export const describeCheats = (cheats: Cheat[]): LogEntry[] => cheats.map((cheat) => ({ id: cheat.id, at: cheat.at, player: cheat.player, ...describe(cheat) })).reverse();
 
-export const CHEAT_LOG: Log<Cheat, NonNullable<CheatQuery["kind"]>> = {
+export const CHEAT_LOG: Log<Cheat, CheatKind> = {
   name: "el historial de tramposos",
-  kinds: { mode: { word: "modo", label: "Modo de juego" }, take: { word: "saco", label: "Lo que sacaron" }, blocks: { word: "bloques", label: "Bloques" } },
+  kinds: { mode: { word: "modo", label: "Modo de juego" }, take: { word: "saco", label: "Lo que sacaron" }, blocks: { word: "bloques", label: "Bloques" }, commands: { word: "comandos", label: "Op y comandos" } },
   page: (query) => sendAction("cheats.page", query),
   players: () => sendAction("cheats.players", {}),
   matches: matchesCheat,
