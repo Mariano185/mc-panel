@@ -62,7 +62,7 @@ curl -fLO https://github.com/Mariano185/mc-panel/releases/latest/download/mc-pan
 node mc-panel.ts install
 ```
 
-Pregunta la carpeta del server, su servicio, el puerto del juego, y dónde abrir el panel. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
+Pregunta la carpeta del server, su servicio, el puerto del juego y dónde abrir el panel. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
 
 | Comando | Qué hace |
 |---|---|
@@ -83,7 +83,7 @@ Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos
 
 ## Las cuentas
 
-Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas.
+Cada persona entra con su nombre y su contraseña. La primera cuenta es la de admin: el instalador muestra un enlace para crearla, y si no la tenés, `mc-panel admin` da otro (`npm run admin` cuando corrés el panel a mano). Si venís de la v0.1.0, que tenía una sola contraseña para todos, después de actualizar corré `mc-panel admin`. Si volvés a ella, sigue andando con la contraseña de antes. Si te olvidaste la contraseña del admin, el mismo comando da un enlace para poner otra, que cierra las sesiones abiertas.
 
 De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La sesión dura 30 días. 5 intentos fallidos bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. El bloqueo mira la IP de la conexión, así que está pensado para entrar directo al panel, sin un proxy en el medio.
 

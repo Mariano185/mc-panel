@@ -283,6 +283,7 @@ test("desde la versión anterior a las cuentas se actualiza sin perder el histor
   const back = await mcPanel("rollback");
   assert.equal(back.code, 0, back.output);
   assert.equal(`v${versionInUse()}`, BEFORE_ACCOUNTS);
+  assert.match(back.output, /no usa cuentas.*quedan guardadas/);
   assert.equal(savedPlayers(at), 7);
   await nextEvent("snapshot");
 

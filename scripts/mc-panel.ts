@@ -349,22 +349,27 @@ async function update(asked: string | undefined) {
     for (const name of readdirSync(VERSIONS)) if (!kept.includes(name)) rmSync(join(VERSIONS, name), { recursive: true });
   }
   console.log(`Listo, de la ${from} a la ${version}. Para volver: mc-panel rollback`);
-  if (existsSync(join(CURRENT, "scripts/admin-link.ts"))) admin("--if-missing");
+  if (hasAccounts()) admin("--if-missing");
 }
+
+const adminScript = () => join(CURRENT, "scripts/admin-link.ts");
+/** Si la versión en uso tiene cuentas: las primeras no tenían. */
+const hasAccounts = () => existsSync(adminScript());
 
 async function rollback() {
   const from = installedVersion();
   const version = versionAt(PREVIOUS) ?? fail("No hay una versión anterior guardada.");
   await switchTo(version, from);
   console.log(`Listo, de la ${from} a la ${version}. El historial y la configuración siguen igual.`);
+  // Desinstalar lo hace el comando de la versión que quedó, y ese no sabe que hay una carpeta de cuentas.
+  if (!hasAccounts()) console.log(`La ${version} no usa cuentas. Las que hay quedan guardadas en ${ACCOUNTS}: si vas a desinstalar, primero volvé a actualizar, o borrá esa carpeta a mano.`);
 }
 
 /** Da el enlace con el usuario del panel, que es el único que entra en la base de cuentas. */
 function admin(...options: string[]) {
   const { HOST, PORT } = panelAddress();
-  const script = join(CURRENT, "scripts/admin-link.ts");
-  if (!existsSync(script)) fail(`La ${installedVersion()} no tiene cuentas.`);
-  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, nodePath(), script, ...options], { stdio: ["ignore", "inherit", "inherit"] });
+  if (!hasAccounts()) fail(`La ${installedVersion()} no tiene cuentas.`);
+  run("runuser", ["-u", PANEL, "--", "env", `PANEL_ACCOUNTS=${ACCOUNTS}/accounts.sqlite`, `HOST=${HOST}`, `PORT=${PORT}`, nodePath(), adminScript(), ...options], { stdio: ["ignore", "inherit", "inherit"] });
 }
 
 async function uninstall(yes: boolean) {
