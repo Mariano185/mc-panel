@@ -51,6 +51,18 @@ test("el dueño suma a una cuenta, y le cambia lo que ve", async (t) => {
   assert.match(await members(), /Ve solo el Inicio</);
 });
 
+test("para sacar a alguien hay que confirmarlo, y se lo puede volver a sumar", async (t) => {
+  const { members, press, link, status } = await panelWith(t);
+  const add = await link("Sumar a TintaRoja");
+  await press({ accion: "guardar", id: idIn(add) });
+  const ask = await link("Sacar a TintaRoja");
+  assert.match(await members(ask), /¿Sacar a TintaRoja del server\?/);
+  assert.equal(await status(), 200);
+  await press({ accion: "sacar", id: idIn(ask) });
+  assert.equal(await status(), 404);
+  assert.equal(await link("Sumar a TintaRoja"), add);
+});
+
 test("solo el dueño entra a Miembros", async (t) => {
   const { url, accounts, press, owner, newcomer, status, link } = await panelWith(t);
   const id = idIn(await link("Sumar a TintaRoja"));

@@ -34,3 +34,6 @@ export function saveMember(db: DatabaseSync, serverId: number, accountId: number
     ON CONFLICT DO UPDATE SET sees_players = excluded.sees_players, sees_charts = excluded.sees_charts, sees_console = excluded.sees_console`)
     .run(serverId, accountId, Number(sees.players), Number(sees.charts), Number(sees.console));
 }
+
+export const removeMember = (db: DatabaseSync, serverId: number, accountId: number) =>
+  void db.prepare("DELETE FROM members WHERE server_id = ? AND account_id = ?").run(serverId, accountId);
