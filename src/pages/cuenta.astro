@@ -10,6 +10,7 @@ import { accountsDb } from "../lib/accounts-db";
 import { confirmCode, pendingKey, startCode, turnOffCode } from "../lib/code";
 import { readForm } from "../lib/form";
 import { formatDuration } from "../lib/format";
+import { rememberBrowser } from "../lib/known-browser";
 import { loginAttempts, refuse } from "../lib/login-attempts";
 import { closeOther, openSessions } from "../lib/session";
 
@@ -20,13 +21,13 @@ const { account } = session;
 /** Qué salió mal en cada formulario. */
 const errors: { code?: string | null; codePassword?: string | null; password?: string | null } = {};
 
-/** Revisa algo que se podría adivinar probando, con los mismos límites que el login. Devuelve qué salió mal, o null. */
+/** Revisa algo que se podría adivinar probando, con los mismos límites que el login: acá ya se entró, así que el navegador es conocido. Devuelve qué salió mal, o null. */
 async function guarded(check: () => string | null | Promise<string | null>): Promise<string | null> {
-  const blockedMs = loginAttempts.count(Astro.locals.visitorIp, account.name, Date.now());
+  const blockedMs = loginAttempts.count(Astro.locals.visitorIp, account.name, Date.now(), true);
   if (blockedMs > 0) return refuse(Astro.response, blockedMs);
   const problem = await check();
   if (problem) Astro.response.status = 400;
-  else loginAttempts.succeed(account.name);
+  else loginAttempts.succeed(account.name, true);
   return problem;
 }
 
@@ -62,7 +63,10 @@ if (Astro.request.method === "POST") {
     const missing = passwordProblem(password);
     if (missing) Astro.response.status = 400;
     errors.password = missing ? `La contraseña nueva es corta. ${missing}` : await guarded(() => changePassword(db, session, current, password));
-    if (!errors.password) return Astro.redirect("/cuenta?listo", 303);
+    if (!errors.password) {
+      rememberBrowser(Astro, account.id);
+      return Astro.redirect("/cuenta?listo", 303);
+    }
   }
 }
 

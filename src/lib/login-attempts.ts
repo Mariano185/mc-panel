@@ -7,11 +7,14 @@ interface Failure {
   ip: string;
   /** El nombre que se escribió, exista o no: si no se contaran los que no existen, el bloqueo diría quién tiene cuenta. */
   name: string;
+  /** Si vino de un navegador donde ya se había entrado con esa cuenta. */
+  known: boolean;
   at: number;
 }
 
 /**
  * Los intentos fallidos de los últimos 15 minutos. Hay un límite para cada IP y otro para cada cuenta, vengan de donde vengan.
+ * Los navegadores donde ya se entró tienen el suyo: si no, cualquiera dejaría sin entrar al dueño probando con su nombre.
  * Vive en memoria: reiniciar el panel lo borra.
  */
 export class LoginAttempts {
@@ -27,16 +30,16 @@ export class LoginAttempts {
    * Anota el intento como fallido antes de revisar la contraseña, así muchos pedidos
    * a la vez no esquivan el límite. Devuelve cuánto falta para poder probar, o 0 si ya se puede.
    */
-  count(ip: string, name: string, now: number): number {
+  count(ip: string, name: string, now: number, known = false): number {
     const key = accountKey(name);
-    const blocked = Math.max(this.blockedFor(ip, now), this.#wait((failure) => failure.name === key, MAX_ACCOUNT_FAILURES, now));
-    if (blocked === 0) this.#failures = [...this.#failures.filter(({ at }) => at > now - WINDOW_MS), { ip, name: key, at: now }];
+    const blocked = Math.max(this.blockedFor(ip, now), this.#wait((failure) => failure.name === key && failure.known === known, MAX_ACCOUNT_FAILURES, now));
+    if (blocked === 0) this.#failures = [...this.#failures.filter(({ at }) => at > now - WINDOW_MS), { ip, name: key, known, at: now }];
     return blocked;
   }
 
-  /** Olvida los fallos con esa cuenta. Los que esa IP tuvo con otras siguen contando. */
-  succeed(name: string) {
-    this.#failures = this.#failures.filter((failure) => failure.name !== accountKey(name));
+  /** Olvida los fallos con esa cuenta. Los que esa IP tuvo con otras siguen contando, y los de afuera también si se entró desde un navegador conocido. */
+  succeed(name: string, known = false) {
+    this.#failures = this.#failures.filter((failure) => failure.name !== accountKey(name) || (known && !failure.known));
   }
 
   /** Cuánto falta para que queden menos de `max`. */

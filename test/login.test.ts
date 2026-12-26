@@ -181,6 +181,32 @@ test("después de 20 fallos bloquea la cuenta, vengan de donde vengan, y no cier
   assert.equal((await get("/", cookie)).status, 200);
 });
 
+/** La cookie que queda en el navegador donde se entró, y que no se borra al salir. */
+const knownCookie = (reply: Awaited<ReturnType<typeof submit>>) => reply.headers["set-cookie"]!.find((cookie) => cookie.startsWith("mc-panel-known="))!.split(";")[0]!;
+
+test("aunque otros bloqueen la cuenta, se entra desde un navegador donde ya se entró, que tiene su propio límite", async (t) => {
+  const { logIn } = await panelWith(t);
+  const [mine, foreign] = [knownCookie(await logIn("demo")), knownCookie(await logIn("demo", { name: "ElZorro" }))];
+  const [cookie, invented] = [{ cookie: mine }, { cookie: mine.replace(/.$/, (last) => (last === "A" ? "B" : "A")) }];
+  await fromManyAddresses(logIn, ["TintaRoja"]);
+  for (const headers of [{ cookie: foreign }, invented]) assert.equal((await logIn("demo", { headers })).status, 429, headers.cookie);
+  assert.equal((await logIn("demo", { headers: cookie })).status, 303);
+
+  // Con ella tampoco se puede probar sin fin.
+  const replies = await Promise.all(Array.from({ length: 25 }, (_, i) => logIn("otra", { headers: cookie, from: `127.0.5.${i + 1}` })));
+  assert.deepEqual([401, 429].map((status) => replies.filter((reply) => reply.status === status).length), [20, 5]);
+});
+
+test("al cambiar la contraseña, el navegador donde se cambió sigue siendo conocido, y los demás no", async (t) => {
+  const { url, logIn, cookie } = await panelWith(t);
+  const before = knownCookie(await logIn("demo"));
+  const password = "otra clave bien larga";
+  const changed = await submit(`${url}/cuenta`, { accion: "contraseña", current: "demo", password }, { headers: { cookie: cookie(undefined, DEMO_NEWCOMER) } });
+  await fromManyAddresses(logIn, ["TintaRoja"]);
+  assert.equal((await logIn(password, { headers: { cookie: before } })).status, 429);
+  assert.equal((await logIn(password, { headers: { cookie: knownCookie(changed) } })).status, 303);
+});
+
 test("un nombre que no existe se bloquea igual, y no molesta a los demás", async (t) => {
   const { logIn } = await panelWith(t);
   assert.deepEqual(await fromManyAddresses(logIn, ["NoExiste"]), [20, 5]);
@@ -198,6 +224,14 @@ test("el bloqueo dura 15 minutos y entrar bien borra los fallos", () => {
   attempts.succeed("Otro");
   for (let i = 0; i < 5; i++) assert.equal(attempts.count("b", "Otro", 0), 0);
   assert.equal(attempts.count("b", "Otro", 0), 15 * MINUTE);
+});
+
+test("entrar bien desde un navegador conocido no le da más intentos a los demás", () => {
+  const attempts = new LoginAttempts();
+  for (let i = 0; i < 20; i++) attempts.count(`ip${i}`, "Otro", 0);
+  assert.equal(attempts.count("propia", "Otro", 0, true), 0);
+  attempts.succeed("Otro", true);
+  assert.notEqual(attempts.count("otra", "Otro", 0), 0);
 });
 
 test("entrar con la cuenta propia no borra los fallos con la de otro", () => {

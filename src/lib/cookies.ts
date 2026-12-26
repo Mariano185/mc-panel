@@ -11,6 +11,9 @@ export const SESSION_COOKIE: Cookie = { name: "mc-panel-session", path: "/" };
 /** Quién puso bien la contraseña y le falta el código. */
 export const PENDING_COOKIE: Cookie = { name: "mc-panel-code", path: "/login" };
 
+/** En qué navegadores ya se entró. No da acceso a nada: ver known-browser.ts. */
+export const KNOWN_COOKIE: Cookie = { name: "mc-panel-known", path: "/" };
+
 /**
  * Con una dirección de afuera, el nombre le pide al navegador que la acepte solo por HTTPS. De paso deja de valer
  * la que haya quedado de antes, que viajaba sin cifrar.
