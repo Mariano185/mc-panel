@@ -60,7 +60,8 @@ function machine(): string[] {
   const files = output("find", "/etc", "/usr/local", "/run/systemd/system", "-maxdepth", "4", "-not", "-name", "*-", "-not", "-name", "ld.so.cache", "-printf", "%p %M %u:%g %l\n");
   const data = readdirSync("/var/lib").sort().join("\n");
   const users = ["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"].map((path) => readFileSync(path, "utf8"));
-  const units = output("systemctl", "list-unit-files", "--no-legend", "--no-pager");
+  // Las pasajeras (`transient`) las crea la máquina mientras trabaja y no dejan archivo.
+  const units = output("systemctl", "list-unit-files", "--no-legend", "--no-pager").split("\n").filter((line) => !/\stransient\s/.test(line)).join("\n");
   return [...files.split("\n").sort(), data, ...users, units, output("systemctl", "is-active", SERVER)].flatMap((text) => text.split("\n"));
 }
 
