@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { runPanel } from "./panel.ts";
 
 function folder(t: TestContext) {
@@ -12,7 +11,7 @@ function folder(t: TestContext) {
   return dir;
 }
 
-const start = (path: string) => runPanel({ PANEL_ACCOUNTS: path, PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH });
+const start = (path: string) => runPanel({ PANEL_ACCOUNTS: path });
 
 test("si la base de cuentas no se puede abrir, el panel no arranca y dice por qué", async (t) => {
   const dir = folder(t);

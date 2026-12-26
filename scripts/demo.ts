@@ -10,7 +10,6 @@ import { parseArgs } from "node:util";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { askAgent } from "../src/lib/agent.ts";
 import { addDemoAccounts } from "../src/lib/demo.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 
 const { values: options } = parseArgs({ options: { lan: { type: "boolean" }, dev: { type: "boolean" } } });
 if (options.lan && options.dev) {
@@ -35,7 +34,6 @@ const env = {
   HOST: options.lan ? "0.0.0.0" : "127.0.0.1",
   PANEL_ACCOUNTS,
   PANEL_DEMO: "true",
-  PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH,
   ASTRO_TELEMETRY_DISABLED: "1",
 };
 const run = (...args: string[]) => spawn(process.execPath, args, { env, stdio: ["ignore", "inherit", "inherit"] });

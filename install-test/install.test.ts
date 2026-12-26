@@ -195,7 +195,6 @@ test("con algo mal no se instala, y no queda nada a medias", async () => {
     [{ port: gamePort }, [], /ya lo use otro/],
     [{}, ["v0.0.0"], /404/],
     [{}, ["../v1"], /no es una versión/],
-    // Ni siquiera llega a pedir la contraseña.
     [{}, [TAMPERED], /no coincide con su suma/],
     // Pasa todos los controles, y recién al arrancar se ve que no anda.
     [{}, [BROKEN], /mc-panel-agent no quedó andando/],

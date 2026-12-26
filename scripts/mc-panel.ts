@@ -270,13 +270,11 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
   if (!(await canListen(answers.host, Number(answers.port)))) throw new Problem(`No se puede abrir ${answers.host}:${answers.port}. Puede que ya lo use otro programa.`);
   const version = await chooseVersion(asked);
   const files = await fetchVersion(version);
-  // La contraseña se escribe ahí mismo: acá llega solo su hash.
-  const passwordLine = run(nodePath(), [join(files, "scripts/password.ts")], { stdio: ["inherit", "pipe", "inherit"] }).trim();
 
   try {
     run("useradd", ["--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", PANEL]);
     run("useradd", ["--system", "--gid", PANEL, "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", AGENT]);
-    writeConfig(answers, passwordLine);
+    writeConfig(answers);
     store(version, files);
     activate(version);
     symlinkSync(join(CURRENT, "scripts/mc-panel.ts"), COMMAND);
@@ -301,12 +299,12 @@ function filtersAddresses(url: string): boolean {
   return !works("systemd-run", "--quiet", "--wait", "--collect", "--property=IPAddressDeny=any", nodePath(), "-e", visit);
 }
 
-function writeConfig({ dir, service, "game-port": gamePort, host, port }: Answers, passwordLine: string) {
+function writeConfig({ dir, service, "game-port": gamePort, host, port }: Answers) {
   mkdirSync(CONFIG, { mode: 0o755 });
   // Los lee systemd antes de cambiar de usuario: no hace falta que los pueda leer nadie más que root.
   const write = (name: string, lines: string[]) => writeFileSync(join(CONFIG, name), `${lines.join("\n")}\n`, { mode: 0o600 });
   write("agent.env", ["AGENT_MODE=real", "AGENT_READ_ONLY=true", `MINECRAFT_DIR=${dir}`, `MINECRAFT_SERVICE=${service}`, `MINECRAFT_PORT=${gamePort}`]);
-  write("panel.env", [`HOST=${host}`, `PORT=${port}`, passwordLine]);
+  write("panel.env", [`HOST=${host}`, `PORT=${port}`]);
   const [panel, agent] = LOCAL_CONFIG as [string, string];
   for (const path of [panel, agent]) mkdirSync(path, { mode: 0o755 });
   writeFileSync(join(panel, "server.conf"), `# El panel no ve la carpeta del server.\n[Service]\nInaccessiblePaths=-${dir}\n`, { mode: 0o644 });

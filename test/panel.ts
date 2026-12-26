@@ -8,7 +8,6 @@ import { addDemoAccounts, DEMO_OWNER } from "../src/lib/demo.ts";
 import { startAgent, type Agent } from "../agent/agent.ts";
 import { SHUTDOWN_NOTICE_SECONDS, type AnyServer } from "../agent/minecraft-server.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
-import { DEMO_PASSWORD_HASH } from "../src/lib/password.ts";
 import { createSession, SESSION_COOKIE } from "../src/lib/session.ts";
 
 /** Deja pasar segundos en el server simulado. */
@@ -32,7 +31,7 @@ const START_TIMEOUT_MS = 15_000;
 /** Corre el panel compilado, o la demo, hasta que escucha o hasta que termina sin haber arrancado. */
 export async function runPanel(env: Record<string, string | undefined>, args = ["scripts/start.ts"], startTimeoutMs = START_TIMEOUT_MS) {
   const child = spawn(process.execPath, args, {
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PANEL_PASSWORD_HASH: undefined, PANEL_ACCOUNTS: ":memory:", ...env },
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PANEL_ACCOUNTS: ":memory:", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
@@ -79,7 +78,7 @@ export async function startPanel(options: { server?: AnyServer; env?: Record<str
     await agent?.close();
     agent = null;
   };
-  const env = { AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_DEMO: "true", PANEL_PASSWORD_HASH: DEMO_PASSWORD_HASH, ...options.env };
+  const env = { AGENT_SOCKET: socketPath, PANEL_ACCOUNTS: accounts, PANEL_DEMO: "true", ...options.env };
   const start = async () => {
     const panel = await runPanel(env, undefined, options.startTimeoutMs);
     if (!panel.url) throw new Error(`El panel no arrancó:\n${panel.output()}`);

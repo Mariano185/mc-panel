@@ -1,9 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { DEMO_PASSWORD_HASH } from "./password.ts";
 
 /** La cuenta que trae la demo. El login dice cómo entrar. */
 export const DEMO_OWNER = "MateAmargo";
 export const DEMO_PASSWORD = "demo";
+/** Su hash, ya calculado para que la demo arranque enseguida. */
+const DEMO_PASSWORD_HASH = "scrypt:WJBv-1WM84tk731QEFCFbQ:vHdYUqzPPQSwRIL5TiCuzpKjRjVX6_pvgYiLlVG-xyQ";
 
 export const isDemo = () => process.env.PANEL_DEMO === "true";
 
