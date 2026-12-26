@@ -7,3 +7,4 @@
 {"id":"00000000-0000-4000-8000-000000000007","at":1798304297408,"type":"mode","player":"Lunita22","detail":{"mode":"spectator","joined":true}}
 {"id":"00000000-0000-4000-8000-000000000008","at":1798304309408,"type":"mode","player":"Lunita22","detail":{"mode":"survival","from":"spectator","seconds":12}}
 {"id":"00000000-0000-4000-8000-000000000009","at":1798304909408,"type":"mode","player":"ElZorro","detail":{"mode":"creative"}}
+{"id":"00000000-0000-4000-8000-00000000000a","at":1798304969408,"type":"command","player":"MateAmargo","detail":{"command":"give","args":"@s golden_apple 3"}}

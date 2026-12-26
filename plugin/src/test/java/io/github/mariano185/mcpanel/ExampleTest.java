@@ -54,6 +54,11 @@ class ExampleTest {
       lunita.changeMode(GameMode.SURVIVAL);
       after(600);
       game.join("ElZorro", GameMode.SURVIVAL).changeMode(GameMode.CREATIVE);
+      after(60);
+      game.addCommands("give");
+      var amargo = game.join("MateAmargo", GameMode.SURVIVAL);
+      amargo.allow("minecraft.command.give");
+      amargo.type("/give @s golden_apple 3");
     }
     assertEquals(Files.readString(Path.of("example", FILE)), Files.readString(dir.resolve(FILE)));
   }

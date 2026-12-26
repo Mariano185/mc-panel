@@ -1,0 +1,99 @@
+package io.github.mariano185.mcpanel;
+
+import org.bukkit.GameMode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CommandWatchTest {
+  private final FakeGame game = new FakeGame();
+  private FakeGame.FakePlayer amargo;
+
+  @BeforeEach
+  void unJugadorQuePuedeTodo() {
+    game.addCommands("give", "item", "xp", "experience", "enchant", "effect", "tp", "gamemode", "execute", "say", "msg");
+    game.addPluginCommand("Essentials", "fly");
+    game.addPluginCommand("Essentials", "god");
+    game.addPluginCommand("AuthMe", "login");
+    amargo = game.join("MateAmargo", GameMode.SURVIVAL);
+    for (var name : new String[] {"give", "item", "xp", "experience", "enchant", "effect", "tp", "gamemode", "execute", "say", "msg"}) amargo.allow("minecraft.command." + name);
+    amargo.allow("essentials.fly", "essentials.god", "authme.login");
+  }
+
+  private static String note(String command, String args) {
+    return "command MateAmargo {\"command\":\"" + command + "\",\"args\":\"" + args + "\"}";
+  }
+
+  @Test
+  void anotaCadaComandoDeLaListaSinAvisarEnElChat() {
+    amargo.type("/give @s diamond 3");
+    amargo.type("/item replace entity @s armor.head with elytra");
+    amargo.type("/xp add @s 30 levels");
+    amargo.type("/experience add @s 30");
+    amargo.type("/enchant @s sharpness 5");
+    amargo.type("/effect give @s speed 60");
+    amargo.type("/fly");
+    amargo.type("/god");
+    game.expectNotes(
+        note("give", "@s diamond 3"), note("item", "replace entity @s armor.head with elytra"), note("xp", "add @s 30 levels"), note("experience", "add @s 30"),
+        note("enchant", "@s sharpness 5"), note("effect", "give @s speed 60"), note("fly", ""), note("god", ""));
+    game.expectChat();
+  }
+
+  @Test
+  void tambienConElNombreDelPluginOAdentroDeExecute() {
+    amargo.type("/minecraft:give @s diamond");
+    amargo.type("/Essentials:FLY");
+    amargo.type("/GIVE   @s diamond ");
+    amargo.type("/execute as Lunita22 at @s run give @s diamond");
+    amargo.type("/minecraft:execute run execute as @a run minecraft:effect give @s speed");
+    game.expectNotes(
+        note("give", "@s diamond"), note("fly", ""), note("give", "@s diamond"),
+        "command MateAmargo {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true}",
+        "command MateAmargo {\"command\":\"effect\",\"args\":\"give @s speed\",\"execute\":true}");
+  }
+
+  @Test
+  void sinPermisoNoSeAnota() {
+    var lunita = game.join("Lunita22", GameMode.SURVIVAL);
+    lunita.type("/give @s diamond 3");
+    lunita.type("/fly");
+    lunita.allow("minecraft.command.give");
+    // Puede dar cosas, pero no usar execute.
+    lunita.type("/execute as @a run give @s diamond");
+    // Un comando que no existe.
+    amargo.type("/otro:give @s diamond");
+    game.expectNotes();
+    lunita.type("/give @s diamond 3");
+    game.expectNotes("command Lunita22 {\"command\":\"give\",\"args\":\"@s diamond 3\"}");
+  }
+
+  @Test
+  void unoDePluginSePuedeUsarConElPermisoDeCualquieraDeLasDosFormasComunes() {
+    game.addPluginCommand("OtroPlugin", "fly");
+    var lunita = game.join("Lunita22", GameMode.SURVIVAL);
+    lunita.allow("otroplugin.command.fly");
+    lunita.type("/fly");
+    game.expectNotes("command Lunita22 {\"command\":\"fly\",\"args\":\"\"}");
+  }
+
+  @Test
+  void ningunOtroComandoLlegaAlArchivo() {
+    amargo.type("/tp Lunita22");
+    amargo.type("/login secreto");
+    amargo.type("/authme:login secreto");
+    amargo.type("/gamemode creative");
+    amargo.type("/execute as @a run tp @s MateAmargo");
+    amargo.type("/execute run say anda a correr run give @s secreto");
+    amargo.type("/msg Lunita22 /give secreto");
+    amargo.type("/execute as @a");
+    amargo.type("/");
+    amargo.type("/ give @s diamond");
+    game.expectNotes();
+  }
+
+  @Test
+  void unoLarguisimoSeCorta() {
+    amargo.type("/give @s " + "a".repeat(250));
+    game.expectNotes(note("give", "@s " + "a".repeat(117) + "…"));
+  }
+}
