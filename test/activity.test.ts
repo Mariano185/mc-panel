@@ -18,6 +18,10 @@ test("una caída se cuenta junto con el arranque que le sigue", () => {
   assert.deepEqual(others.map(({ text }) => text), ["Entró Lunita22"]);
 });
 
+test("una caída se junta con su arranque aunque en el medio se anote quién salió", () => {
+  assert.deepEqual(texts(activity(["crashed"], ["leave", "Lunita22"], ["started"])), ["Salió Lunita22", "Se cayó y volvió a prender"]);
+});
+
 test("mientras no volvió, una caída no dice que volvió", () => {
   assert.deepEqual(texts(activity(["crashed"])), ["Se cayó"]);
   assert.deepEqual(texts(activity(["crashed"], ["start_failed"], ["started"])), ["Se prendió", "No logró arrancar", "Se cayó"]);
