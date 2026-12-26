@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { LoginAttempts } from "../src/lib/login-attempts.ts";
-import { DEMO_OWNER } from "../src/lib/demo.ts";
+import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { SESSION_COOKIE } from "../src/lib/session.ts";
 import { type RequestOptions, send, submit } from "./browser.ts";
 import { everythingIn, startPanel } from "./panel.ts";
@@ -21,7 +21,7 @@ async function panelWith(t: TestContext, env: Record<string, string> = {}) {
       return panel.url;
     },
     post: (path: string, { headers, ...options }: RequestOptions = {}) => send(panel.url + path, { method: "POST", headers: { origin: panel.url, ...headers }, ...options }),
-    logIn: (password: string, { name = DEMO_OWNER, ...options }: RequestOptions & { name?: string } = {}) => submit(`${panel.url}/login`, { name, password }, options),
+    logIn: (password: string, { name = DEMO_NEWCOMER, ...options }: RequestOptions & { name?: string } = {}) => submit(`${panel.url}/login`, { name, password }, options),
     get: (path: string, cookie?: string) => send(panel.url + path, { headers: cookie ? { cookie } : {} }),
   };
 }
@@ -36,7 +36,7 @@ async function allRoutes() {
 
 test("sin sesión, las páginas llevan al login y la API contesta 401", async (t) => {
   const { get, post } = await panelWith(t);
-  const routes = (await allRoutes()).filter((route) => !["/login", "/invitacion/[secret]", "/clave/[secret]"].includes(route));
+  const routes = (await allRoutes()).filter((route) => !["/login", "/login/codigo", "/invitacion/[secret]", "/clave/[secret]"].includes(route));
   assert.ok(routes.includes("/") && routes.some((route) => route.startsWith("/api/")));
 
   for (const route of [...routes, "/no-existe", "/login/otra", "/_image?href=/x.png", "/_server-islands/x", "/api/no-existe"]) {
@@ -64,7 +64,7 @@ test("fuera de la demo, el login no habla de ella", async (t) => {
 
 test("entra con el nombre sin importar las mayúsculas", async (t) => {
   const { logIn } = await panelWith(t);
-  for (const name of ["MateAmargo", "mateamargo", "MATEAMARGO"]) assert.equal((await logIn("demo", { name })).status, 303, name);
+  for (const name of ["TintaRoja", "tintaroja", "TINTAROJA"]) assert.equal((await logIn("demo", { name })).status, 303, name);
 });
 
 test("un nombre que no existe recibe la misma respuesta que una contraseña equivocada, y tarda lo mismo", async (t) => {
@@ -77,7 +77,7 @@ test("un nombre que no existe recibe la misma respuesta que una contraseña equi
   };
   const [existing, missing]: number[][] = [[], []];
   for (let i = 2; i < 7; i++) {
-    const [wrong, unknown] = [await attempt("MateAmargo", `127.0.0.${i}`), await attempt("NoExiste", `127.0.1.${i}`)];
+    const [wrong, unknown] = [await attempt("TintaRoja", `127.0.0.${i}`), await attempt("NoExiste", `127.0.1.${i}`)];
     assert.deepEqual([unknown.status, unknown.body], [401, wrong.body]);
     existing!.push(wrong.ms);
     missing!.push(unknown.ms);
@@ -100,7 +100,7 @@ test("entra con la contraseña y sale", async (t) => {
   assert.match(attributes, /SameSite=Lax/i);
   assert.match(attributes, /Max-Age=2592000/i);
   assert.doesNotMatch(attributes, /Secure/i);
-  assert.equal((await get("/servers/1", right.cookie)).status, 200);
+  assert.equal((await get("/", right.cookie)).status, 200);
   assert.equal((await get("/login", right.cookie)).headers.location, "/");
 
   const out = await post("/logout", { headers: { cookie: right.cookie! } });
@@ -111,26 +111,26 @@ test("entra con la contraseña y sale", async (t) => {
 test("una cookie vencida, modificada o inventada no sirve", async (t) => {
   const { get, cookie } = await panelWith(t);
   const valid = cookie();
-  assert.equal((await get("/servers/1", valid)).status, 200);
-  assert.equal((await get("/servers/1", cookie(Date.now() - 30 * DAY + 60_000))).status, 200);
+  assert.equal((await get("/", valid)).status, 200);
+  assert.equal((await get("/", cookie(Date.now() - 30 * DAY + 60_000))).status, 200);
   const invalid = {
     vencida: cookie(Date.now() - 30 * DAY),
     "con una letra cambiada": valid.replace(/.$/, (last) => (last === "A" ? "B" : "A")),
     vacía: `${SESSION_COOKIE}=`,
     basura: `${SESSION_COOKIE}=hola.chau`,
   };
-  for (const [name, value] of Object.entries(invalid)) assert.equal((await get("/servers/1", value)).status, 303, name);
+  for (const [name, value] of Object.entries(invalid)) assert.equal((await get("/", value)).status, 303, name);
 });
 
 test("la sesión sigue después de reiniciar el panel, y al salir deja de servir", async (t) => {
   const panel = await panelWith(t);
   const { cookie } = await panel.logIn("demo");
   await panel.restart();
-  assert.equal((await panel.get("/servers/1", cookie)).status, 200);
+  assert.equal((await panel.get("/", cookie)).status, 200);
   const other = (await panel.logIn("demo")).cookie!;
   await panel.post("/logout", { headers: { cookie: cookie! } });
-  assert.equal((await panel.get("/servers/1", cookie)).status, 303);
-  assert.equal((await panel.get("/servers/1", other)).status, 200);
+  assert.equal((await panel.get("/", cookie)).status, 303);
+  assert.equal((await panel.get("/", other)).status, 200);
 });
 
 test("con lo que hay en la base no se puede entrar", async (t) => {
@@ -140,7 +140,7 @@ test("con lo que hay en la base no se puede entrar", async (t) => {
   assert.match(saved, /MateAmargo/);
   assert.ok(!saved.includes(cookie!.split("=")[1]!));
   const hash = /"hash":"([^"]+)"/.exec(saved)![1];
-  assert.equal((await get("/servers/1", `${SESSION_COOKIE}=${hash}`)).status, 303);
+  assert.equal((await get("/", `${SESSION_COOKIE}=${hash}`)).status, 303);
 });
 
 test("después de 5 fallos bloquea esa IP, aunque la contraseña esté bien", async (t) => {
@@ -173,12 +173,12 @@ async function fromManyAddresses(logIn: Awaited<ReturnType<typeof panelWith>>["l
 test("después de 20 fallos bloquea la cuenta, vengan de donde vengan, y no cierra las sesiones abiertas", async (t) => {
   const { get, logIn } = await panelWith(t);
   const { cookie } = await logIn("demo");
-  assert.deepEqual(await fromManyAddresses(logIn, ["MateAmargo", "mateamargo", "MATEAMARGO"]), [20, 5]);
+  assert.deepEqual(await fromManyAddresses(logIn, ["TintaRoja", "tintaroja", "TINTAROJA"]), [20, 5]);
 
   const blocked = await logIn("demo", { from: "127.0.0.9" });
   assert.deepEqual([blocked.status, blocked.cookie], [429, undefined]);
   assert.match(blocked.body, /Probá de nuevo en 15 minutos/);
-  assert.equal((await get("/servers/1", cookie)).status, 200);
+  assert.equal((await get("/", cookie)).status, 200);
 });
 
 test("un nombre que no existe se bloquea igual, y no molesta a los demás", async (t) => {

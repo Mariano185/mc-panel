@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { DEMO_KEY } from "../src/lib/demo.ts";
+import { codeAt, stepAt } from "../src/lib/totp.ts";
 import { expect, test } from "./fixtures.ts";
 
 /** Lo que tiene el foco, y si el borde que lo marca se ve. */
@@ -29,6 +31,10 @@ test("se entra, se recorre y se sale solo con el teclado", async ({ page }) => {
     await page.keyboard.press("Tab");
     expect(await focused(page)).toEqual({ name, visible: true });
   }
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("Falta el código");
+  expect(await focused(page)).toEqual({ name: "code", visible: true });
+  await page.keyboard.type(codeAt(DEMO_KEY, stepAt(Date.now())));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Mis servers" })).toBeVisible();
   for (const name of ["Mis servers", "Cuentas", "Mi cuenta", "Salir", "El server de MateAmargo"]) {

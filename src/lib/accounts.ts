@@ -29,6 +29,9 @@ export const findAdmin = (db: DatabaseSync) => (db.prepare("SELECT id FROM accou
 export const listAccounts = (db: DatabaseSync): Account[] =>
   (db.prepare(`SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY id`).all() as unknown as AccountRow[]).map(toAccount);
 
+/** El hash de su contraseña, para saber si cambió. */
+export const passwordHashOf = (db: DatabaseSync, id: number) => (db.prepare("SELECT password_hash FROM accounts WHERE id = ?").get(id) as { password_hash: string }).password_hash;
+
 /** El nombre de una cuenta que existe. */
 export const accountName = (db: DatabaseSync, id: number) => (db.prepare("SELECT name FROM accounts WHERE id = ?").get(id) as { name: string }).name;
 

@@ -1,0 +1,47 @@
+---
+import CodeField from "../../components/code-field.astro";
+import { BlockButton } from "../../components/ui/block-button";
+import Paper from "../../layouts/paper.astro";
+import { accountsDb } from "../../lib/accounts-db";
+import { useCode } from "../../lib/code";
+import { demoCode, isDemo } from "../../lib/demo";
+import { enter } from "../../lib/enter";
+import { readForm } from "../../lib/form";
+import { loginAttempts, refuse } from "../../lib/login-attempts";
+import { findLogin, finishLogin, PENDING_COOKIE } from "../../lib/pending-login";
+
+const db = accountsDb();
+const cookie = Astro.cookies.get(PENDING_COOKIE)?.value;
+const account = findLogin(db, cookie);
+if (!account) return Astro.redirect("/login", 303);
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const { code = "" } = await readForm(Astro.request);
+  const blockedMs = loginAttempts.count(Astro.clientAddress, account.name, Date.now());
+  if (blockedMs > 0) error = refuse(Astro.response, blockedMs);
+  else if (useCode(db, account.id, code)) {
+    loginAttempts.succeed(account.name);
+    finishLogin(cookie!);
+    Astro.cookies.delete(PENDING_COOKIE, { path: "/login" });
+    enter(Astro, account.id);
+    return Astro.redirect("/", 303);
+  } else {
+    Astro.response.status = 401;
+    error = "Ese código no es, o ya se usó. Fijate el que muestra ahora la app.";
+  }
+}
+const shown = isDemo() ? demoCode(db, account.id) : undefined;
+---
+
+<Paper title="Falta el código">
+  <form method="post" class="flex flex-col gap-4">
+    <p>Abrí tu app de códigos en el celular y escribí los 6 números que te muestra para Panel de Minecraft.</p>
+    <CodeField invalid={error !== null} />
+    {error && <p id="error" role="alert" class="text-destructive font-semibold">{error}</p>}
+    <BlockButton className="text-lg">Entrar</BlockButton>
+    {shown && <p>Es la demo, así que no hace falta un celular: el código ahora es <strong>{shown}</strong>.</p>}
+    {shown === null && <p>Es la demo, y ya usaste los códigos de este momento: recargá en unos segundos.</p>}
+    <a href="/login" class="text-link flex min-h-11 items-center self-start font-semibold hover:underline">Volver</a>
+  </form>
+</Paper>
