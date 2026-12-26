@@ -52,7 +52,7 @@ test("el login y sus archivos se ven sin sesión, y la demo dice su contraseña"
   const { get } = await panelWith(t);
   const page = await get("/login");
   assert.equal(page.status, 200);
-  assert.match(page.body, /Entrá como <strong>MateAmargo<\/strong>, con la contraseña <strong>demo<\/strong>/);
+  assert.match(page.body, /Entrá como <strong>MateAmargo<\/strong>.*La contraseña es <strong>demo<\/strong>/);
   const stylesheet = /href="(\/_astro\/[^"]+\.css)"/.exec(page.body)?.[1];
   assert.equal((await get(stylesheet!)).status, 200);
 });

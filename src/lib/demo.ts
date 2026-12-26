@@ -1,9 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
+import { saveMember } from "./members.ts";
 import { registerFirstServer } from "./servers.ts";
 import { codeAt, stepAt } from "./totp.ts";
 
 /** Las cuentas que trae la demo, todas con la misma contraseña. El login dice cómo entrar. */
 export const DEMO_OWNER = "MateAmargo";
+/** Un miembro: ve Jugadores y Gráficos, pero no la consola. */
+export const DEMO_MEMBER = "ElZorro";
 /** Recién creada: no está en ningún server. */
 export const DEMO_NEWCOMER = "TintaRoja";
 export const DEMO_PASSWORD = "demo";
@@ -22,6 +25,8 @@ export function addDemoAccounts(db: DatabaseSync) {
   const owner = add(DEMO_OWNER, 1);
   db.prepare("UPDATE accounts SET code_key = ?, code_on = 1 WHERE id = ?").run(DEMO_KEY, owner);
   registerFirstServer(db, owner);
+  const { id } = db.prepare("SELECT id FROM servers").get() as { id: number };
+  saveMember(db, id, add(DEMO_MEMBER, 0), { players: true, charts: true, console: false });
   add(DEMO_NEWCOMER, 0);
 }
 
