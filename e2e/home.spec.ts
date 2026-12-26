@@ -93,6 +93,13 @@ test("las últimas trampas están abajo a la derecha, por día, y las nuevas apa
   await expect(page).toHaveURL("/servers/1/tramposos");
 });
 
+test("en el celular las trampas van últimas: los días aparecen después de cargar y empujarían lo de abajo", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/servers/1");
+  const tops = await Promise.all([playing(page), activity(page), cheats(page)].map(async (section) => (await section.boundingBox())!.y));
+  expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+});
+
 test("las últimas trampas siguen en el Inicio aunque sean de hace días", async ({ page, server }) => {
   await stopServer(server);
   wait(server, 5 * 24 * 60 * 60);

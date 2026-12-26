@@ -10,7 +10,8 @@ const SHOWN = 5;
 
 /**
  * Las últimas trampas, separadas por día, aunque sean de hace mucho. `now` es la hora del agente y `path`, la dirección del historial entero.
- * Va abajo de los jugadores, y `players` es cuántos hay: al cambiar, todo se corre.
+ * Va abajo de los jugadores, y `players` es cuántos hay: al cambiar, todo se corre. En pantallas angostas va última, para que los días,
+ * que aparecen recién en el navegador, no empujen nada.
  */
 export function RecentCheats({ cheats, plugin, players, now, path }: { cheats: Cheat[]; plugin: PluginState; players: number; now: number; path: string }) {
   const entries = describeCheats(cheats).slice(0, SHOWN);
@@ -19,7 +20,7 @@ export function RecentCheats({ cheats, plugin, players, now, path }: { cheats: C
   // El panel no sabe en qué día cae cada una para quien mira.
   const days = useHydrated() ? groupByDay(entries, now) : [[" ", entries] as const];
   return (
-    <section ref={section} aria-labelledby="recent-cheats">
+    <section ref={section} aria-labelledby="recent-cheats" className="lg:col-start-2 lg:row-start-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <h2 id="recent-cheats" className="text-cheat text-xl font-semibold">Historial de tramposos</h2>
         <a href={path} aria-label="Ver todo el historial de tramposos" className="text-link-light flex min-h-11 items-center font-semibold hover:underline">Ver todo</a>
