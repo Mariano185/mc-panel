@@ -179,6 +179,7 @@ export interface ActivityItem {
   player?: string;
 }
 
+/** De qué se puede filtrar la bitácora. */
 export const ACTIVITY_FILTERS = ["players", "server"] as const;
 
 export interface ActivityQuery {

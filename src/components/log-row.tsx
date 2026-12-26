@@ -1,5 +1,5 @@
 import { useHydrated } from "@/hooks/use-hydrated";
-import type { ActivityEntry } from "@/lib/activity";
+import type { LogEntry } from "@/lib/logs";
 import { WalkerFace } from "./walker-drawing";
 
 /** Un bloque de pasto, para lo que es del server y no de alguien. */
@@ -11,8 +11,8 @@ const ServerBlock = () => (
   </svg>
 );
 
-/** Un renglón de la bitácora. `format` escribe la hora, que sale recién en el navegador: el panel no sabe en qué zona está quien mira. */
-export function ActivityRow({ entry: { id, at, player, text }, format }: { entry: ActivityEntry; format: (at: number) => string }) {
+/** Un renglón de la bitácora o de algo parecido. `format` escribe la hora, que sale recién en el navegador: el panel no sabe en qué zona está quien mira. */
+export function LogRow({ entry: { id, at, player, text }, format }: { entry: LogEntry; format: (at: number) => string }) {
   const hydrated = useHydrated();
   return (
     <li data-id={id} className="flex min-h-10 items-center gap-3">

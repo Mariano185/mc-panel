@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import type { ActivityItem, ServerStatus } from "../../agent/minecraft-server.ts";
+import type { ServerStatus } from "../../agent/minecraft-server.ts";
 import { nameKey } from "../../agent/params.ts";
-import { sendAction } from "@/lib/send-action";
+import type { Log } from "@/lib/logs";
 
 /**
- * Los que aparecen en la bitácora, por orden alfabético. Se suman los que van entrando, que están en `recent`. Si no vinieron
+ * Los que aparecen en la bitácora, o en algo parecido, por orden alfabético. Se suman los que van entrando, que están en `recent`. Si no vinieron
  * con la página (`initial` es null), se piden, y se vuelve a probar cuando cambia el estado.
  */
-export function useActivityPlayers(initial: string[] | null, status: ServerStatus | null, recent: ActivityItem[] | undefined): string[] {
+export function useLogPlayers<Item extends { player?: string }>(
+  log: Pick<Log<Item, never>, "players">, initial: string[] | null, status: ServerStatus | null, recent: Item[] | undefined,
+): string[] {
   const [players, setPlayers] = useState(initial);
   useEffect(() => {
-    // Si no se puede, se filtra igual con lo demás: por qué no anda lo dice la bitácora.
-    if (!players && status) void sendAction("activity.players", {}).then(setPlayers, () => {});
+    // Si no se puede, se filtra igual con lo demás: por qué no anda lo dice la pantalla.
+    if (!players && status) void log.players().then(setPlayers, () => {});
   }, [players, status]);
   useEffect(() => {
     if (!players || !recent) return;
