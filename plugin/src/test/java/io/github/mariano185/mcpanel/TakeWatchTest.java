@@ -1,5 +1,6 @@
 package io.github.mariano185.mcpanel;
 
+import java.util.Map;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,8 +53,6 @@ class TakeWatchTest {
     zorro.empty(41);
     zorro.throwAway(Material.DIAMOND, 32);
     game.after(10);
-    zorro.closeInventory();
-    game.after(10);
     game.expectNotes();
     game.expectChat();
   }
@@ -78,15 +77,20 @@ class TakeWatchTest {
   }
 
   @Test
-  void loQueSeQuedoEnLaManoAlCerrarNoTapaLoQueSacaDespues() {
-    zorro.put(36, Material.DIAMOND, 64);
+  void arrastrarConElClicDelMedioDejaUnaPilaEnCadaLugar() {
+    zorro.drag(Material.DIAMOND_BLOCK, 1, 0, Map.of(0, 64, 1, 64, 2, 64));
     game.after(3);
-    zorro.empty(36);
-    zorro.closeInventory();
+    game.expectNotes("take ElZorro {\"items\":{\"diamond_block\":191}}");
+  }
+
+  @Test
+  void arrastrarParaRepartirNoEsSacar() {
+    zorro.put(0, Material.DIAMOND, 10);
+    game.after(3);
     game.forget();
-    zorro.put(36, Material.DIAMOND, 64);
+    zorro.drag(Material.DIAMOND, 21, 1, Map.of(0, 20, 1, 10));
     game.after(3);
-    game.expectNotes("take ElZorro {\"items\":{\"diamond\":64}}");
+    game.expectNotes();
   }
 
   @Test

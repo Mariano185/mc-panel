@@ -27,8 +27,8 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -196,8 +196,12 @@ final class FakeGame {
       for (var i = 0; i < times; i++) builds.onBreak(new BlockBreakEvent(block(type), player));
     }
 
-    void closeInventory() {
-      takes.onClose(new InventoryCloseEvent(view));
+    /** Arrastra lo que lleva por varios lugares de un cofre. {@code amounts} es cuánto queda en cada uno. */
+    void drag(Material type, int carried, int left, Map<Integer, Integer> amounts) {
+      Map<Integer, ItemStack> next = new HashMap<>();
+      amounts.forEach((slot, amount) -> next.put(slot, stack(type, amount)));
+      takes.onDrag(new InventoryDragEvent(view, left == 0 ? null : stack(type, left), stack(type, carried), false, next));
+      slots.putAll(next);
     }
 
     void quit() {

@@ -13,8 +13,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
@@ -28,7 +28,7 @@ final class TakeWatch implements Listener {
 
   private static final class Haul {
     private final Player player;
-    /** Lo que ya agarró pero todavía no apoyó resta. */
+    /** Lo que agarró y todavía no apoyó resta, aunque cierre la pantalla: al volver a abrirla lo sigue llevando. */
     private final Tally grown = new Tally();
     private int quietSeconds;
 
@@ -64,11 +64,16 @@ final class TakeWatch implements Listener {
     if (event.getPlayer().getGameMode() == GameMode.CREATIVE && event.getSourceSlot() < 0) add(event.getPlayer(), event.getItem(), 1);
   }
 
-  /** Lo que tenía en la mano y no apoyó ya no vuelve. */
-  @EventHandler(priority = EventPriority.MONITOR)
-  void onClose(InventoryCloseEvent event) {
-    var haul = hauls.get(event.getPlayer().getUniqueId());
-    if (haul != null) haul.grown.forgiveDebts();
+  /** Arrastrar reparte lo que lleva, y en creativo, con el clic del medio, deja una pila entera en cada lugar. */
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+  void onDrag(InventoryDragEvent event) {
+    if (!(event.getWhoClicked() instanceof Player player) || player.getGameMode() != GameMode.CREATIVE) return;
+    event.getNewItems().forEach((slot, item) -> {
+      add(player, event.getView().getItem(slot), -1);
+      add(player, item, 1);
+    });
+    add(player, event.getOldCursor(), -1);
+    add(player, event.getCursor(), 1);
   }
 
   @EventHandler(priority = EventPriority.MONITOR)

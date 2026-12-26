@@ -27,11 +27,6 @@ final class Tally {
     return taken;
   }
 
-  /** Se olvida de lo que da menos que cero. */
-  void forgiveDebts() {
-    amounts.values().removeIf(amount -> amount <= 0);
-  }
-
   static JsonObject toJson(Map<String, Integer> amounts) {
     var json = new JsonObject();
     amounts.forEach(json::addProperty);
