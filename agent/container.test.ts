@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { ask, serve, statusOf } from "../test/agent.ts";
+import { container, type FakeContainer, startFakeDocker } from "../test/fake-docker.ts";
+import { ServerContainer } from "./container.ts";
+import type { GameStatus } from "./game-status.ts";
+import { RealServer } from "./real-server.ts";
+
+const S = 1000;
+const MIN = 60 * S;
+/** La hora en que empieza cada test. */
+const T0 = Date.UTC(2026, 0, 31, 12);
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] };
+
+/** Mira un server que corre en un Docker de mentira. Se controla qué contesta Docker, qué contesta el juego y qué hora es. */
+async function watch(t: TestContext, first: { container: FakeContainer; game?: GameStatus | null }) {
+  const docker = await startFakeDocker(t);
+  docker.container = first.container;
+  const world = { game: first.game ?? null, now: T0 };
+  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 200 });
+  const server = new RealServer({ service: () => own.look(), askGame: async () => world.game, now: () => world.now });
+  await server.look();
+  const { socketPath } = await serve(t, server);
+  return {
+    docker,
+    status: () => statusOf(socketPath),
+    /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar. */
+    after: async (elapsed: number, changes: { container?: FakeContainer; game?: GameStatus | null } = {}) => {
+      world.now += elapsed;
+      if (changes.game !== undefined) world.game = changes.game;
+      if (changes.container !== undefined) docker.container = changes.container;
+      await server.look();
+      return statusOf(socketPath);
+    },
+    activity: async () => (await ask(socketPath, "activity.list")).data.map(({ kind, at }: { kind: string; at: number }) => [kind, at - T0]) as [string, number][],
+  };
+}
+
+const RUNNING = container("prendido", { startedAt: T0 - 60 * MIN });
+
+test("un arranque: apagado, prendiendo hasta que el juego contesta, y prendido", async (t) => {
+  const { status, after, activity } = await watch(t, { container: container("nunca se creó") });
+  assert.equal((await status()).state, "stopped");
+  assert.equal((await after(2 * S, { container: container("creado") })).state, "stopped");
+  const starting = await after(8 * S, { container: container("prendido", { startedAt: T0 + 9 * S }) });
+  assert.deepEqual([starting.state, starting.since], ["starting", T0 + 9 * S]);
+  const on = await after(40 * S, { game: GAME });
+  assert.deepEqual([on.state, on.since, on.playersOnline, on.version], ["running", T0 + 50 * S, 2, "Paper 26.4"]);
+  assert.deepEqual(await activity(), [["started", 50 * S]]);
+});
+
+test("lo que no se entiende de Docker no se adivina", async (t) => {
+  const { after, docker } = await watch(t, { container: RUNNING, game: GAME });
+  await assert.rejects(after(S, { container: container("prendido", { Status: "bailando" }) }), /Docker.*bailando/);
+  await assert.rejects(after(S, { container: container("prendido", { StartedAt: "ayer" }) }), /Docker.*ayer/);
+  for (const text of ["", "hola", "[]", "{}"]) {
+    docker.answer = (_, response) => response.writeHead(200).end(text);
+    await assert.rejects(after(S), /Docker/, text);
+  }
+  docker.answer = (_, response) => response.writeHead(500).end('{"message":"se rompió algo"}');
+  await assert.rejects(after(S), /Docker.*se rompió algo/);
+});

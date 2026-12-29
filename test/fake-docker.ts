@@ -1,0 +1,57 @@
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../agent/samples/${name}`, import.meta.url), "utf8"));
+/** Lo que contesta Docker sobre un contenedor en cada situación. */
+const samples: Record<string, { State: Record<string, unknown>; RestartCount: number } | null> = read("docker.json");
+
+const iso = (at: number) => new Date(at).toISOString();
+
+/** Una situación de ejemplo, con las horas (en milisegundos) y los datos que necesite el test. */
+export function container(sample: string, { startedAt, finishedAt, ...state }: { startedAt?: number; finishedAt?: number; [property: string]: unknown } = {}, restarts?: number) {
+  const found = samples[sample];
+  if (found === undefined) throw new Error(`No hay un ejemplo "${sample}"`);
+  if (!found) return null;
+  const times = { ...(startedAt !== undefined && { StartedAt: iso(startedAt) }), ...(finishedAt !== undefined && { FinishedAt: iso(finishedAt) }) };
+  return { ...found, RestartCount: restarts ?? found.RestartCount, State: { ...found.State, ...times, ...state } };
+}
+
+export type FakeContainer = ReturnType<typeof container>;
+
+/** Un Docker de mentira en su propio socket, con un solo contenedor. Contesta como el verdadero. */
+export async function startFakeDocker(t: TestContext, name = "server-de-prueba") {
+  const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
+  const docker = {
+    socketPath: join(dir, "docker.sock"),
+    container: null as FakeContainer,
+    /** Si falta, contesta bien. */
+    answer: null as ((request: IncomingMessage, response: ServerResponse) => void) | null,
+    /** Lo que le pidieron: el método y la dirección, sin la versión. */
+    requests: [] as string[],
+    close: () => new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    }),
+    open: () => new Promise<void>((resolve) => server.listen(docker.socketPath, resolve)),
+  };
+  const server = createServer((request, response) => {
+    const { pathname } = new URL(request.url!, "http://docker");
+    const path = pathname.replace(/^\/v1\.\d+/, "");
+    docker.requests.push(`${request.method} ${path}`);
+    if (docker.answer) return docker.answer(request, response);
+    const send = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body) + "\n");
+    const { container } = docker;
+    if (!container || path !== `/containers/${name}/json`) return send(404, { message: `No such container: ${name}` });
+    send(200, container);
+  });
+  await docker.open();
+  t.after(async () => {
+    await docker.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  return docker;
+}
