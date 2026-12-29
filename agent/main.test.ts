@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ask, statusOf } from "../test/agent.ts";
+import { container, startFakeDocker } from "../test/fake-docker.ts";
 import { answerWell, startFakeGame } from "../test/fake-game.ts";
 import { startFakeRcon, tpsReply } from "../test/fake-rcon.ts";
 import { copySampleServer } from "../test/sample-server.ts";
@@ -63,6 +64,30 @@ test("si algo está mal configurado no arranca, y dice qué", (t) => {
     assert.match(failsToStart({ ...env, ...changes }), message, JSON.stringify(changes));
   }
   assert.deepEqual(calls(), []);
+});
+
+/** Lo que hace falta para mirar un server en un Docker de mentira. */
+async function dockerEnv(t: TestContext) {
+  const { env, dir } = fakeSystemctl(t);
+  const docker = await startFakeDocker(t);
+  const { MINECRAFT_SERVICE: _, ...others } = env;
+  return { docker, dir, env: { ...others, AGENT_MODE: "docker", MINECRAFT_CONTAINER: "server-de-prueba", DOCKER_SOCKET: docker.socketPath } };
+}
+
+test("para mirar un server en Docker también dice todo lo que falta o está mal", async (t) => {
+  const { env, docker } = await dockerEnv(t);
+  const nothing = failsToStart({ PATH: env.PATH, AGENT_SOCKET: env.AGENT_SOCKET, AGENT_MODE: "docker" });
+  for (const name of ["MINECRAFT_DIR", "MINECRAFT_PORT", "MINECRAFT_CONTAINER", "DOCKER_SOCKET"]) assert.match(nothing, new RegExp(`Falta ${name}`));
+  assert.doesNotMatch(nothing, /MINECRAFT_SERVICE/);
+  for (const [changes, message] of [
+    [{ MINECRAFT_CONTAINER: "../info" }, /MINECRAFT_CONTAINER/],
+    [{ MINECRAFT_CONTAINER: "a b" }, /MINECRAFT_CONTAINER/],
+    [{ DOCKER_SOCKET: "tcp://192.0.2.1:2375" }, /DOCKER_SOCKET/],
+    [{ AGENT_READ_ONLY: "false" }, /AGENT_READ_ONLY/],
+  ] as const) {
+    assert.match(failsToStart({ ...env, ...changes }), message, JSON.stringify(changes));
+  }
+  assert.deepEqual(docker.requests, []);
 });
 
 test("si no puede mirar el servicio no arranca, y dice por qué", (t) => {
@@ -128,6 +153,26 @@ test("sigue de punta a punta un arranque y un apagado hechos por fuera, sin pedi
   assert.equal(await stop(), 0);
   assert.ok(calls().length > 4);
   for (const call of calls()) assert.match(call, /^show --timestamp=unix --property=[A-Za-z,]+ -- minecraft\.service$/);
+});
+
+test("sigue de punta a punta un server en Docker, sin pedir nada más que mirar", async (t) => {
+  const { env, docker } = await dockerEnv(t);
+  const game = await startFakeGame(t, answerWell({ online: 4 }));
+  docker.container = container("prendido", { startedAt: Date.now() - 60_000 });
+  await docker.close();
+  // Docker todavía no arrancó: el agente lo espera, y mientras tanto lo dice.
+  const { greeting, stop, stderr } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+  assert.match(greeting, /solo lectura/);
+  assert.equal((await statusOf(env.AGENT_SOCKET)).problem, "docker_silent");
+  await docker.open();
+  const { playersOnline, simulated } = await until(env.AGENT_SOCKET, "running");
+  assert.deepEqual([playersOnline, simulated], [4, false]);
+  assert.match(stderr(), /server-de-prueba.*Docker no contesta/);
+  for (const action of ["server.start", "server.stop", "server.restart", "console.send"]) assert.equal((await ask(env.AGENT_SOCKET, action)).error.code, "read_only");
+  docker.container = container("apagado pedido", { finishedAt: Date.now() });
+  await until(env.AGENT_SOCKET, "stopped");
+  assert.equal(await stop(), 0);
+  for (const request of docker.requests) assert.match(request, /^GET \/(containers\/[a-z0-9-]+\/(json|stats)|events)$/);
 });
 
 test("lo que escriben en el chat llega al agente en menos de un segundo", async (t) => {
