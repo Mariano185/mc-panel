@@ -1,3 +1,4 @@
+import { type ContainerOptions, containerTemplate } from "./container-template.ts";
 import { Docker } from "./docker.ts";
 import type { Service } from "./service.ts";
 import type { Usage } from "./usage.ts";
@@ -70,6 +71,16 @@ export class ServerContainer {
       default:
         return misunderstood(State.Status);
     }
+  }
+
+  /**
+   * Lo crea, apagado, con la plantilla. Solo en un Docker sin root: en uno con root, el server tendría todos los permisos
+   * sobre su carpeta y el agente sobre la máquina.
+   */
+  async create(options: ContainerOptions): Promise<void> {
+    const info = (await this.#docker.get("/info")) as { SecurityOptions?: string[] } | null;
+    if (!info?.SecurityOptions?.includes("name=rootless")) throw new Error("Docker tiene que correr sin root.");
+    await this.#docker.post(`/containers/create?name=${encodeURIComponent(this.#name)}`, containerTemplate(options));
   }
 
   /** Lo que gasta ahora. Docker lo saca del mismo lado que el agente cuando mira un servicio. */

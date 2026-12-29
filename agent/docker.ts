@@ -23,18 +23,18 @@ export class Docker {
   }
 
   /** `path` ya viene armado: quien llama se ocupa de escapar lo que haga falta. */
-  ask(method: "GET", path: string): Promise<DockerReply> {
+  ask(method: "GET" | "POST", path: string, body?: object): Promise<DockerReply> {
     return new Promise((resolve, reject) => {
       const down = (reason: string) => reject(new DockerDown(`Docker no contesta. ${reason}`));
       const signal = AbortSignal.timeout(this.#timeoutMs);
-      const sent = request({ socketPath: this.#socketPath, method, path: API + path, signal, agent: false }, (response) => {
+      const sent = request({ socketPath: this.#socketPath, method, path: API + path, signal, agent: false, headers: { "content-type": "application/json" } }, (response) => {
         let text = "";
         response.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
         response.on("end", () => resolve({ status: response.statusCode!, text }));
         response.on("error", (error) => down(error.message));
       });
       sent.on("error", (error) => down(signal.aborted ? "Tarda demasiado." : error.message));
-      sent.end();
+      sent.end(body && JSON.stringify(body));
     });
   }
 
@@ -42,8 +42,14 @@ export class Docker {
   async get(path: string): Promise<unknown> {
     const { status, text } = await this.ask("GET", path);
     if (status === 404) return null;
-    if (status !== 200) throw new Error(`Docker contestó ${status}: ${text.trim()}`);
+    if (status !== 200) throw unexpected(status, text);
     return parse(text);
+  }
+
+  /** Le pide un cambio. */
+  async post(path: string, body?: object): Promise<void> {
+    const { status, text } = await this.ask("POST", path, body);
+    if (status < 200 || status > 299) throw unexpected(status, text);
   }
 
   /** Lo que ya pasó con un contenedor, de a una cosa por línea. Docker solo se acuerda de lo último. */
@@ -51,10 +57,12 @@ export class Docker {
     const filters = JSON.stringify({ type: ["container"], container: [container], event: [event] });
     const query = new URLSearchParams({ since: String(since / 1000), until: String(Date.now() / 1000), filters });
     const { status, text } = await this.ask("GET", `/events?${query}`);
-    if (status !== 200) throw new Error(`Docker contestó ${status}: ${text.trim()}`);
+    if (status !== 200) throw unexpected(status, text);
     return text.split("\n").filter(Boolean).map(parse);
   }
 }
+
+const unexpected = (status: number, text: string) => new Error(`Docker contestó ${status}: ${text.trim()}`);
 
 function parse(text: string): unknown {
   try {
