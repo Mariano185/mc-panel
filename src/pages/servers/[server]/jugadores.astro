@@ -3,9 +3,10 @@ import { Players } from "../../../components/players";
 import Panel from "../../../layouts/panel.astro";
 import { takeSnapshot } from "../../../lib/snapshot";
 
-const snapshot = await takeSnapshot(Astro.locals.server!);
+const server = Astro.locals.server!;
+const snapshot = await takeSnapshot(server);
 ---
 
 <Panel title="Jugadores">
-  <Players client:load initial={snapshot} search={Astro.url.search} />
+  <Players client:load initial={snapshot} search={Astro.url.search} can={server.can} />
 </Panel>

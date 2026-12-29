@@ -15,14 +15,16 @@ interface Props {
   whitelist: Whitelist;
   players: Player[];
   status: ServerStatus;
+  /** Si esta cuenta la puede cambiar. */
+  manages: boolean;
 }
 
 /**
  * Si está prendida, quiénes figuran y cómo cambiarla. Es opcional: el panel nunca la prende solo ni la recomienda.
- * Prenderla y sacar a alguien preguntan antes; agregar y apagarla, no. En solo lectura se ve, pero no se cambia.
+ * Prenderla y sacar a alguien preguntan antes; agregar y apagarla, no. Sin permiso, o en solo lectura, se ve pero no se cambia.
  * Lo que se ve sale de lo que informa el agente, no de lo que se apretó.
  */
-export function WhitelistSection({ whitelist: { enabled, names }, players, status }: Props) {
+export function WhitelistSection({ whitelist: { enabled, names }, players, status, manages }: Props) {
   const heading = useId();
   const moment = `${status.state} ${enabled} ${names.join(" ")}`;
   const { send, busy, error } = useAction(moment);
@@ -36,13 +38,12 @@ export function WhitelistSection({ whitelist: { enabled, names }, players, statu
   const lastName = lastNameWarning({ enabled, names });
   // Prendida, los que juegan sin figurar se quedan hasta que salen. Apagada, la confirmación avisa lo mismo antes de prenderla.
   const outside = outsiders(players, names);
-  const changes = !status.readOnly;
   return (
     <section {...group} aria-labelledby={heading} className="flex flex-col gap-3 border-t pt-6 outline-none">
       <h2 id={heading} className="text-2xl font-bold">Lista blanca</h2>
       <p>{enabled ? "Prendida: solo pueden entrar los que figuran en ella." : "Apagada: puede entrar cualquiera que no esté baneado."}</p>
       {enabled && outside.length > 0 && <p className="bg-muted rounded-md px-3 py-2">{outsidersWarning(outside)}</p>}
-      {changes && (
+      {manages && (
         <div className="flex flex-wrap items-center gap-2.5">
           {enabled ? (
             <BlockButton variant="neutral" aria-disabled={disabled} onClick={() => !disabled && send("whitelist.disable", {})}>
@@ -70,7 +71,7 @@ export function WhitelistSection({ whitelist: { enabled, names }, players, statu
             <li key={name} className="flex min-h-11 items-center gap-3 border-b py-1">
               <WalkerFace name={name} />
               <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-              {changes && (
+              {manages && (
                 <ConfirmDialog
                   trigger={
                     <button
@@ -94,9 +95,9 @@ export function WhitelistSection({ whitelist: { enabled, names }, players, statu
           ))}
         </ul>
       )}
-      {changes && <AddForm names={names} disabled={disabled} hydrated={hydrated} onAdd={(name) => send("whitelist.add", { name })} />}
-      {changes && blocked && <p className="text-muted-foreground">{blocked}</p>}
-      {changes && <p role="alert" className={error ? "bg-destructive text-destructive-foreground rounded-sm px-4 py-2 font-medium" : undefined}>{error}</p>}
+      {manages && <AddForm names={names} disabled={disabled} hydrated={hydrated} onAdd={(name) => send("whitelist.add", { name })} />}
+      {manages && blocked && <p className="text-muted-foreground">{blocked}</p>}
+      {manages && <p role="alert" className={error ? "bg-destructive text-destructive-foreground rounded-sm px-4 py-2 font-medium" : undefined}>{error}</p>}
     </section>
   );
 }
