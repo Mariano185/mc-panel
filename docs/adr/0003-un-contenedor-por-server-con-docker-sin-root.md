@@ -10,5 +10,7 @@ El panel va a poder crear servers, y cada uno necesita su Java, su carpeta, su p
 ## Consecuencias
 
 - El agente es lo único que habla con Docker. Arma cada contenedor con una plantilla fija, y nada de lo que llega del navegador se convierte en una opción de Docker.
-- Se usa la imagen `itzg/minecraft-server` con la versión fijada, que ya resuelve Paper, Java y la consola.
+- Se usa la imagen oficial de Java (`eclipse-temurin`), con la versión fija, y el programa que el server ya tiene en su carpeta. La primera idea era `itzg/minecraft-server`, que ya resuelve Paper, pero a un server que ya está armado le puede cambiar la configuración. Se vuelve a mirar cuando se creen servers desde el panel.
+- El contenedor ve solo la carpeta de su server y no tiene ningún permiso especial. Hacia afuera abre solo el puerto del juego: el de RCON queda para la misma máquina.
+- Docker sin root, como viene, le muestra al server la misma IP para todos los jugadores. Hay que configurarlo para que llegue la verdadera.
 - Los contenedores separan los servers de un grupo de amigos. No están pensados para alojar a desconocidos.
