@@ -6,7 +6,7 @@ import { codeAt, stepAt } from "./totp.ts";
 
 /** Las cuentas que trae la demo, todas con la misma contraseña. El login dice cómo entrar. */
 export const DEMO_OWNER = "MateAmargo";
-/** Un miembro: ve Jugadores y Gráficos, pero no la consola. */
+/** Un miembro: ve Jugadores y Gráficos, y puede prender y apagar. */
 export const DEMO_MEMBER = "ElZorro";
 /** Recién creada: no está en ningún server. */
 export const DEMO_NEWCOMER = "TintaRoja";
@@ -27,7 +27,7 @@ export function addDemoAccounts(db: DatabaseSync) {
   db.prepare("UPDATE accounts SET code_key = ?, code_on = 1 WHERE id = ?").run(DEMO_KEY, owner);
   registerFirstServer(db, owner);
   const { id } = db.prepare("SELECT id FROM servers").get() as { id: number };
-  saveMember(db, id, add(DEMO_MEMBER, 0), { ...NOTHING, players: true, charts: true });
+  saveMember(db, id, add(DEMO_MEMBER, 0), { ...NOTHING, players: true, charts: true, power: true });
   add(DEMO_NEWCOMER, 0);
 }
 
