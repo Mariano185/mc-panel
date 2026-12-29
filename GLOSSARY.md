@@ -107,7 +107,7 @@ El server se cortó sin que nadie lo pidiera, aunque después vuelva solo.
 _Evitar_: apagado
 
 **Bitácora**:
-Lo normal que pasa en un server: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal. Guarda 30 días y no incluye el chat. En el código es `activity`.
+Lo normal que pasa en un server: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal, y lo que cada cuenta hizo desde el panel. Guarda 30 días y no incluye el chat. En el código es `activity`.
 _Evitar_: actividad, eventos, historial
 
 **Trampa**:

@@ -2,7 +2,7 @@
 
 Panel web para controlar un server de Minecraft propio: ver si está prendido, quién juega y cómo anda, y manejarlo sin entrar por SSH.
 
-> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió y cuándo se prendió, se apagó o se cayó en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo o espectador, qué sacó y qué construyó ahí, quién recibió op y quién usó comandos para darse cosas o volar, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
+> En construcción. Con el server simulado ya andan el login, un Inicio con un paisaje animado que muestra en vivo el estado, quién juega, cómo anda y lo último de la bitácora, con botones para prenderlo, apagarlo y reiniciarlo, una Bitácora con quién entró, quién salió, cuándo se prendió, se apagó o se cayó y qué hizo cada cuenta desde el panel en los últimos 30 días, por día y con filtros, un Historial de tramposos con quién se puso en creativo o espectador, qué sacó y qué construyó ahí, quién recibió op y quién usó comandos para darse cosas o volar, una Consola para leer el registro en vivo, con filtros y un buscador, y mandarle comandos, y una pantalla de Jugadores con todos los que jugaron, sus números y si están conectados o baneados, desde donde se los puede echar, banear (por nombre, y también su IP) y sacarles el ban, y manejar la lista blanca, que es opcional. En Gráficos está la historia de las últimas 24 horas, 7 días o 30 días: TPS, memoria, procesador y jugadores, con el promedio y el peor momento de cada uno, también en una tabla. De un server de verdad se ve lo mismo, por ahora sin poder cambiar nada, y se puede instalar como servicio.
 
 ## Probarlo
 
@@ -130,6 +130,8 @@ El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores,
 - **Mandar comandos**: incluye ver Consola, y equivale a ser operador en el juego. Marcáselo solo a alguien de mucha confianza. Para apagar o reiniciar escribiendo `stop` o `restart` hace falta también el de prender y apagar.
 
 Sin nada de eso, entran solo a mirar. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. El admin ve, prende y apaga cualquier server, pero no lee la consola de uno ajeno ni maneja sus jugadores, salvo que el dueño se lo marque.
+
+Prender, apagar, reiniciar, echar, banear y cambiar la lista blanca queda en la bitácora con la cuenta que lo hizo, como "MateAmargo apagó el server". Lo ven todos los que entran al server.
 
 En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
