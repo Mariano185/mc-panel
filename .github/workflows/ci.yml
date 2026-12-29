@@ -29,6 +29,8 @@ jobs:
       # Va en este trabajo porque es el que hace falta para unir un cambio.
       - run: npm run plugin
       - run: npm test
+      - run: sh .github/rootless-docker.sh
+      - run: npm run test:container
       - run: npm run build
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run e2e
