@@ -3,12 +3,13 @@ import { spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { ask, serve } from "../test/agent.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import type { GameStatus } from "./game-status.ts";
 import { History } from "./history.ts";
-import type { HistoryRange, MetricsSample, UsageHistory } from "./minecraft-server.ts";
+import type { ActivityItem, HistoryRange, MetricsSample, UsageHistory } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 import type { Usage } from "./usage.ts";
 
@@ -99,6 +100,69 @@ test("los gráficos chicos y la bitácora siguen ahí después de reiniciar el a
   assert.ok(after.every(({ at }) => at >= T0 && at <= T0 + 11 * MIN));
   assert.equal(after.at(-1)!.memoryMb, before.at(-1)!.memoryMb);
   assert.deepEqual(await second.activity(), [["stopped", 12 * MIN + 2 * S]]);
+});
+
+/** Hace algo con la base como la versión 0.2.0, que solo conocía las tablas de entonces. */
+function asBefore<T>(path: string, use: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(path);
+  db.exec("CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, player TEXT); CREATE INDEX IF NOT EXISTS activity_at ON activity (at);");
+  try {
+    return use(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** Anota algo como la versión 0.2.0: con el número que sigue al último que conocía. */
+const noteAsBefore = (path: string, at: number, kind: string, player: string | null = null) =>
+  asBefore(path, (db) => {
+    const { last } = db.prepare("SELECT COALESCE(MAX(id), 0) AS last FROM activity").get() as { last: number };
+    db.prepare("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)").run(last + 1, at, kind, player);
+  });
+
+test("lo que se hizo desde el panel se guarda, y se puede volver a la versión anterior sin perder nada", async (t) => {
+  const path = dataDir(t);
+  noteAsBefore(path, T0 - 9 * MIN, "started");
+  noteAsBefore(path, T0 - 8 * MIN, "join", "ElZorro");
+  const save = (...items: ActivityItem[]) => {
+    const history = History.open(path, () => T0);
+    items.forEach((item) => history.addActivity(item));
+    history.close();
+  };
+  const ban = { id: 3, at: T0 - 7 * MIN, kind: "ban", player: "ElZorro", withIp: true, by: "MateAmargo" } as const;
+  const stop = { id: 5, at: T0 - 5 * MIN, kind: "stop", by: "TintaRoja" } as const;
+  save(ban, { id: 4, at: T0 - 6 * MIN, kind: "leave", player: "ElZorro" }, stop);
+
+  const seen = async () => {
+    const watched = await watchHistory(t, path, T0);
+    const { items } = (await ask(watched.socketPath, "activity.page")).data as { items: ActivityItem[] };
+    watched.close();
+    return items;
+  };
+  const kinds = ["started", "join", "ban", "leave", "stop"];
+  const items = await seen();
+  assert.deepEqual(items.map(({ kind }) => kind), kinds);
+  assert.deepEqual([items[2], items[4]], [ban, stop]);
+
+  // La anterior la abre, no ve lo que no entiende, y sigue anotando.
+  noteAsBefore(path, T0 - 4 * MIN, "stopped");
+  noteAsBefore(path, T0 - 3 * MIN, "started");
+  assert.deepEqual(asBefore(path, (db) => db.prepare("SELECT kind FROM activity ORDER BY id").all().map(({ kind }) => kind)), ["started", "join", "leave", "stopped", "started"]);
+  // Al actualizar de nuevo está todo, en orden y con números distintos, aunque la anterior haya repetido alguno.
+  const again = await seen();
+  assert.deepEqual(again.map(({ kind }) => kind), [...kinds, "stopped", "started"]);
+  // Siguen después del último, salteando uno: así, una pantalla que quedó abierta se da cuenta de que tiene que leer de nuevo.
+  assert.deepEqual(again.map(({ id }) => id), [8, 9, 10, 11, 12, 13, 14]);
+  assert.deepEqual(await seen(), again);
+});
+
+test("lo que se hizo desde el panel también se borra a los 30 días", async (t) => {
+  const history = History.open(dataDir(t), () => T0);
+  t.after(() => history.close());
+  history.addActivity({ id: 1, at: T0 - 30 * DAY - MIN, kind: "stop", by: "MateAmargo" });
+  history.addActivity({ id: 2, at: T0 - 29 * DAY, kind: "start", by: "MateAmargo" });
+  history.addMinute({ at: T0, tps: 20, memoryMb: 2048, cpuPercent: 10, players: 0 });
+  assert.deepEqual([...history.activity()].map(({ id }) => id), [2]);
 });
 
 test("cada minuto se guarda con sus peores valores, y apagado queda un hueco", async (t) => {
