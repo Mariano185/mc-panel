@@ -158,6 +158,16 @@ test("si no logra arrancar en 5 minutos queda con problemas, aunque el servicio 
   assert.deepEqual([late.state, late.problem], ["running", null]);
 });
 
+test("si se cae después de un rato largo prendido, está volviendo a prender: no es que no logra arrancar", async (t) => {
+  const { after, activity } = await watch(t, { service: systemctlShow("nunca se prendió") });
+  await after(10 * S, { service: systemctlShow("prendido", { startedAt: T0 + 9 * S, activeAt: T0 + 9 * S }) });
+  await after(50 * S, { game: GAME });
+  const fell = { startedAt: T0 + 60 * MIN, activeAt: T0 + 9 * S, endedAt: T0 + 60 * MIN, offAt: T0 + 60 * MIN };
+  const waiting = await after(59 * MIN + 2 * S, { service: systemctlShow("esperando para volver", fell), game: null });
+  assert.deepEqual([waiting.state, waiting.since, waiting.crashedAt], ["starting", T0 + 60 * MIN, T0 + 60 * MIN]);
+  assert.deepEqual(await activity(), [["started", 60 * S], ["crashed", 60 * MIN]]);
+});
+
 test("si sigue prendido pero el juego nunca contesta, no dice que no arrancó", async (t) => {
   const { after, activity } = await watch(t, { service: systemctlShow("nunca se prendió") });
   const service = systemctlShow("prendido", { startedAt: T0, activeAt: T0 });

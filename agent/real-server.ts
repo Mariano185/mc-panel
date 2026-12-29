@@ -593,6 +593,7 @@ export class RealServer implements ReadOnlyServer {
       return now > late + STOP_MARGIN ? as("problem", late, "stop_stuck") : as("stopping", since);
     }
     if (active && this.#run) {
+      this.#tryingSince = null;
       const { since, answeredAt } = this.#run;
       return now - answeredAt > SILENCE_LIMIT ? as("problem", answeredAt, "not_responding") : as("running", since);
     }
