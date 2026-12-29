@@ -1,0 +1,6 @@
+{
+  "read": "2026-12-29T22:47:03.592935252Z",
+  "cpu_stats": { "cpu_usage": { "total_usage": 39694000, "usage_in_kernelmode": 16284000, "usage_in_usermode": 23409000 }, "system_cpu_usage": 1317401250000000, "online_cpus": 4 },
+  "memory_stats": { "usage": 696320, "stats": { "anon": 212992, "file": 0, "inactive_file": 0, "shmem": 0, "slab": 299608 }, "limit": 8589934592 },
+  "pids_stats": { "current": 2, "limit": 19015 }
+}

@@ -8,6 +8,7 @@ import { RealServer } from "./real-server.ts";
 
 const S = 1000;
 const MIN = 60 * S;
+const MB = 1024 * 1024;
 /** La hora en que empieza cada test. */
 const T0 = Date.UTC(2026, 0, 31, 12);
 const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] };
@@ -18,11 +19,13 @@ async function watch(t: TestContext, first: { container: FakeContainer; game?: G
   docker.container = first.container;
   const world = { game: first.game ?? null, now: T0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 200 });
-  const server = new RealServer({ service: () => own.look(), askGame: async () => world.game, now: () => world.now });
+  const server = new RealServer({ service: () => own.look(), askGame: async () => world.game, usage: (id) => own.usage(id), cpus: 4, now: () => world.now });
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
     docker,
+    server,
+    samples: async () => (await ask(socketPath, "metrics.recent")).data as object[],
     status: () => statusOf(socketPath),
     /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar. */
     after: async (elapsed: number, changes: { container?: FakeContainer; killedAt?: number; game?: GameStatus | null } = {}) => {
@@ -90,6 +93,22 @@ test("si lo cortaron a la fuerza lo dice, y si se quedó sin memoria es una caí
   assert.equal((await forced.after(6 * S, { container: container("apagado pedido", cut), game: null })).problem, "stop_forced");
   const killed = await watch(t, { container: RUNNING, game: GAME });
   assert.equal((await killed.after(6 * S, { container: container("esperando para volver", { ...cut, OOMKilled: true }), game: null })).crashedAt, T0 + 4 * S);
+});
+
+test("la memoria va sin los archivos en caché, y el procesador es el del total de la máquina", async (t) => {
+  const { docker, server, after, samples } = await watch(t, { container: RUNNING, game: GAME });
+  docker.usage = { memoryBytes: 2048 * MB, cachedBytes: 500 * MB, cpuUsec: 1_000_000 };
+  await server.measureUsage();
+  // Dos segundos con un procesador entero de los cuatro.
+  docker.usage.cpuUsec += 2_000_000;
+  await after(2 * S);
+  await server.measureUsage();
+  const sample = { at: T0 + 2 * S, tps: null, memoryMb: 2048, cpuPercent: 25, players: 2 };
+  assert.deepEqual(await samples(), [sample]);
+  // Sin los permisos que le hacen falta, Docker no dice la memoria: no hay muestra, en vez de un cero.
+  docker.answer = (_, response) => response.writeHead(200).end('{"cpu_stats":{"cpu_usage":{"total_usage":5}},"memory_stats":{}}');
+  await assert.rejects(server.measureUsage(), /memoria/);
+  assert.deepEqual(await samples(), [sample]);
 });
 
 test("lo que no se entiende de Docker no se adivina", async (t) => {

@@ -7,8 +7,9 @@ import type { TestContext } from "node:test";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../agent/samples/${name}`, import.meta.url), "utf8"));
 /** Lo que contesta Docker sobre un contenedor en cada situación, y su aviso de que alguien pidió apagarlo. */
-const samples: Record<string, { State: Record<string, unknown>; RestartCount: number } | null> = read("docker.json");
+const samples: Record<string, { Id: string; State: Record<string, unknown>; RestartCount: number } | null> = read("docker.json");
 const KILL = read("docker-kill.json");
+const STATS = read("docker-stats.json");
 
 const iso = (at: number) => new Date(at).toISOString();
 
@@ -31,6 +32,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     container: null as FakeContainer,
     /** Cuándo pidió alguien que se apague. */
     killedAt: null as number | null,
+    /** Lo que gasta el contenedor. */
+    usage: { memoryBytes: 0, cachedBytes: 0, cpuUsec: 0 },
     /** Si falta, contesta bien. */
     answer: null as ((request: IncomingMessage, response: ServerResponse) => void) | null,
     /** Lo que le pidieron: el método y la dirección, sin la versión. */
@@ -52,6 +55,11 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       const since = Number(searchParams.get("since")) * 1000;
       const seen = docker.killedAt !== null && docker.killedAt >= since;
       return response.writeHead(200, { "content-type": "application/json" }).end(seen ? JSON.stringify({ ...KILL, time: Math.floor(docker.killedAt! / 1000), timeNano: docker.killedAt! * 1e6 }) + "\n" : "");
+    }
+    if (container && path === `/containers/${container.Id}/stats`) {
+      // Docker cuenta la memoria con los archivos en caché adentro, y el procesador en nanosegundos.
+      const { memoryBytes, cachedBytes, cpuUsec } = docker.usage;
+      return send(200, { ...STATS, cpu_stats: { cpu_usage: { total_usage: cpuUsec * 1000 } }, memory_stats: { usage: memoryBytes + cachedBytes, stats: { file: cachedBytes } } });
     }
     if (!container || path !== `/containers/${name}/json`) return send(404, { message: `No such container: ${name}` });
     send(200, container);
