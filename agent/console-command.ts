@@ -104,11 +104,11 @@ export function powerCommand(command: string): PowerCommand | null {
 
 /**
  * `execute … run stop` y `return run stop` apagan igual, pero pueden depender de una condición: no se pueden pasar por Apagar.
- * Cuenta solo lo que sigue al primer `run`: en `execute as @a run say run stop`, lo que corre es `say`.
+ * Se mira después de cada `run`, porque un objetivo o un jugador también se puede llamar así. De paso se rechaza
+ * `execute … run say run stop`, que no apaga nada: es preferible a dejar pasar uno que sí.
  */
 function powerInside(command: string): boolean {
   const { name, rest } = parseCommand(command);
   if (name !== "execute" && name !== "return") return false;
-  const inner = /(?:^|\s)run\s+(\S.*)$/is.exec(rest)?.[1];
-  return inner !== undefined && (powerCommand(inner) !== null || powerInside(inner));
+  return [...rest.matchAll(/(?<=^|\s)run\s+(?=(\S.*))/gis)].some(([, inner]) => powerCommand(inner!) !== null);
 }

@@ -195,8 +195,7 @@ test("stop y restart escritos de cualquier forma hacen lo mismo que Apagar y Rei
 });
 
 test("lo que solo se parece a stop o restart va a la consola como cualquier comando", async (t) => {
-  // En un execute cuenta solo lo que sigue al primer run: acá corre say.
-  for (const command of ["stopwatch", "say stop", "say restart ya", "tellraw @a stop", "plugin:stop", "execute as @a run say run stop"]) {
+  for (const command of ["stopwatch", "say stop", "say restart ya", "tellraw @a stop", "plugin:stop", "execute as @a run say stop"]) {
     const { socketPath } = await agentWith(t);
     assert.equal((await ask(socketPath, "console.send", { command })).ok, true, command);
     assert.deepEqual([(await statusOf(socketPath)).shutdown, await stateOf(socketPath)], [null, "running"], command);
@@ -206,7 +205,9 @@ test("lo que solo se parece a stop o restart va a la consola como cualquier coma
 
 test("stop o restart dentro de execute o return se rechazan, porque no avisarían a los que juegan", async (t) => {
   const { socketPath } = await agentWith(t);
-  const hidden = ["execute run stop", "execute as @a run minecraft:stop", "EXECUTE if entity @a run /restart", "return run stop", "execute as @a run return run paper:restart"];
+  const hidden = ["execute run stop", "execute as @a run minecraft:stop", "EXECUTE if entity @a run /restart", "return run stop", "execute as @a run return run paper:restart",
+    // Un objetivo o un jugador que se llama run: el que vale es el segundo.
+    "execute unless score run x matches 1 run stop", "execute as run run stop"];
   for (const command of hidden) {
     const { error } = await ask(socketPath, "console.send", { command });
     assert.deepEqual([error.code, error.message], ["invalid_params", "Para apagar o reiniciar, escribí stop o restart solos: así se avisa a los que juegan."], command);
