@@ -60,11 +60,11 @@ export function filtersSearch<K extends string>({ kinds }: Kinds<K>, { player, k
 
 /**
  * Suma a lo leído lo que fue pasando después. `recent` es lo último que pasó, sin filtrar. null si en el medio falta algo,
- * como después de un corte largo: hay que leer de nuevo.
+ * como después de un corte largo: hay que leer de nuevo. Se sabe porque lo último que se leyó ya no está entre lo reciente.
  */
 export function addRecent<Item extends { id: number }, P extends Page<Item>>(read: P, recent: Item[], matches: (item: Item) => boolean): P | null {
   const fresh = recent.filter(({ id }) => id > read.newest);
   if (fresh.length === 0) return read;
-  if (fresh[0]!.id > read.newest + 1) return null;
+  if (read.newest > 0 && fresh.length === recent.length) return null;
   return { ...read, newest: fresh.at(-1)!.id, items: [...read.items, ...fresh.filter(matches)] };
 }

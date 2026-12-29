@@ -61,6 +61,13 @@ test("de la bitácora se pide desde un lugar que exista", async (t) => {
   for (const before of ["1", 1.5, -1, null, {}]) assert.equal((await ask({ before })).error?.code, "invalid_params", String(before));
 });
 
+test("los números de la bitácora no dicen cuántas cosas pasaron: salen de la hora", async (t) => {
+  const { page, stop } = await agentWith(t, [["started"], ["join", "ElZorro"]]);
+  await stop();
+  const { items } = await page();
+  assert.deepEqual(items.map(({ id }) => id), [1, 2, T0 + MIN]);
+});
+
 test("si la base no anda, queda lo último que vio el agente", async (t) => {
   const { page, stop } = await agentWith(t, [["started"]], { saved: false });
   await stop();

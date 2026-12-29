@@ -151,9 +151,13 @@ test("lo que se hizo desde el panel se guarda, y se puede volver a la versión a
   // Al actualizar de nuevo está todo, en orden y con números distintos, aunque la anterior haya repetido alguno.
   const again = await seen();
   assert.deepEqual(again.map(({ kind }) => kind), [...kinds, "stopped", "started"]);
-  // Siguen después del último, salteando uno: así, una pantalla que quedó abierta se da cuenta de que tiene que leer de nuevo.
-  assert.deepEqual(again.map(({ id }) => id), [8, 9, 10, 11, 12, 13, 14]);
+  assert.ok(again.every(({ id }, i) => i === 0 || id > again[i - 1]!.id));
   assert.deepEqual(await seen(), again);
+
+  // Lo mismo si no repite ninguno pero los pone antes de lo que no conoce.
+  save({ id: T0, at: T0 - 2 * MIN, kind: "join", player: "ElZorro" }, { id: T0 + 50, at: T0 - MIN, kind: "stop", by: "MateAmargo" });
+  noteAsBefore(path, T0 + 5 * MIN, "crashed");
+  assert.deepEqual((await seen()).slice(-3).map(({ kind }) => kind), ["join", "stop", "crashed"]);
 });
 
 test("lo que se hizo desde el panel también se borra a los 30 días", async (t) => {

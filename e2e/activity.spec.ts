@@ -133,9 +133,10 @@ test("después de un corte largo la bitácora no queda salteada", async ({ page,
     await server.kick("Cactus_7");
   }
   await panel.startAgent();
-  await expect.poll(() => idsShown(page).then((ids) => ids[0])).toBe((await everything(server))[0]!.id);
+  const all = (await everything(server)).map(({ id }) => id);
+  await expect.poll(() => idsShown(page).then((ids) => ids[0])).toBe(all[0]);
   const shown = await idsShown(page);
-  shown.forEach((id, i) => expect(id).toBe(shown[0]! - i));
+  expect(shown).toEqual(all.slice(0, shown.length));
 });
 
 test("si se cambia de filtro mientras carga más atrás, no queda nada salteado", async ({ page, server }) => {
