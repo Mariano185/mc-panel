@@ -134,7 +134,7 @@ export class History {
         UNION ALL SELECT id, at, kind, NULL, account, detail FROM panel_actions ORDER BY id DESC
       `).iterate() as Iterable<{ id: number; at: number; kind: ActivityKind; player: string | null; account: string | null; detail: string | null }>;
       for (const { player, account, detail, ...item } of rows) {
-        if (account !== null) yield { ...item, by: account, ...(JSON.parse(detail!) as Pick<ActivityItem, "player" | "withIp">) };
+        if (account !== null) yield { ...item, by: account, ...(JSON.parse(detail!) as Pick<ActivityItem, "player" | "withIp" | "command">) };
         else yield { ...item, ...(player !== null && { player }) };
       }
     } catch (error) {

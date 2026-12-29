@@ -1,4 +1,4 @@
-import type { ConsoleLine, MetricsSample } from "./minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, MetricsSample } from "./minecraft-server.ts";
 
 /** Lo que cuenta como reciente: la última hora. */
 export const RECENT_MS = 60 * 60 * 1000;
@@ -29,6 +29,14 @@ export const nextId = (last: number, now: number): number => Math.max(last + 1, 
 
 /** Suma algo a las últimas cosas que pasaron. */
 export const addLatest = <T>(items: T[], latest: T): T[] => [...items, latest].slice(-LATEST_ITEMS);
+
+/** Suma algo a lo último de la bitácora. Los comandos se cuentan aparte, para que no tapen lo demás. */
+export function addActivity(items: ActivityItem[], latest: ActivityItem): ActivityItem[] {
+  const sameClass = ({ kind }: ActivityItem) => (kind === "command") === (latest.kind === "command");
+  const next = [...items, latest];
+  if (next.filter(sameClass).length > LATEST_ITEMS) next.splice(next.findIndex(sameClass), 1);
+  return next;
+}
 
 /** Suma una línea a la consola. Si se pasa del límite de su clase, se va la más vieja de esa clase. */
 export function addConsoleLine(lines: ConsoleLine[], latest: ConsoleLine): ConsoleLine[] {

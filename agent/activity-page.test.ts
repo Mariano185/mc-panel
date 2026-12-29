@@ -13,19 +13,22 @@ const MIN = 60_000;
 const T0 = Date.UTC(2026, 0, 31, 12);
 const GAME = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 
+type Past = [ActivityKind, player?: string, by?: string, command?: string];
+
 /** Un agente que ya tiene esa bitácora guardada, una cosa por minuto. El server está prendido. */
-async function agentWith(t: TestContext, past: [ActivityKind, string?, string?][], { saved = true } = {}) {
+async function agentWith(t: TestContext, past: Past[], { saved = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "mc-panel-"));
   const history = History.open(join(dir, "history.sqlite"), () => world.now);
   t.after(() => (history.close(), rmSync(dir, { recursive: true, force: true })));
   const world = { now: T0, service: systemctlShow("prendido", { activeAt: T0 - 60 * MIN }) };
-  past.forEach(([kind, player, by], i) => history.addActivity({ id: i + 1, at: T0 + (i - past.length) * MIN, kind, ...(player && { player }), ...(by && { by }) }));
+  past.forEach(([kind, player, by, command], i) => history.addActivity({ id: i + 1, at: T0 + (i - past.length) * MIN, kind, ...(player && { player }), ...(by && { by }), ...(command && { command }) }));
   const server = new RealServer({ showService: async () => world.service, askGame: async () => GAME, history: saved ? history : null, now: () => world.now });
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
     page: async (params: object = {}) => (await ask(socketPath, "activity.page", params)).data as ActivityPage,
-    players: async () => (await ask(socketPath, "activity.players")).data as string[],
+    players: async (params: object = {}) => (await ask(socketPath, "activity.players", params)).data as string[],
+    list: async (params: object = {}) => (await ask(socketPath, "activity.list", params)).data as ActivityItem[],
     ask: (params: object) => ask(socketPath, "activity.page", params),
     /** El server se apaga: una cosa más en la bitácora. */
     stop: async () => {
@@ -113,6 +116,33 @@ test("un cambio desde el panel entre una caída y su arranque no los separa", as
   const people = (count: number) => Array.from({ length: count }, (): [ActivityKind, string] => ["join", "Cactus_7"]);
   const { page } = await agentWith(t, [["crashed"], ["whitelist_on", undefined, "MateAmargo"], ["started"], ...people(49)]);
   assert.deepEqual((await page()).items.slice(0, 3).map(({ kind }) => kind), ["crashed", "whitelist_on", "started"]);
+});
+
+test("los comandos vienen solo si se los pide, y si no, nada dice que existen", async (t) => {
+  const { page, players, list } = await agentWith(t, [["started"], ["command", undefined, "TintaRoja", "say hola"], ["join", "ElZorro"], ["command", undefined, "MateAmargo", "time set day"]]);
+  const without = { items: [1, 3], more: false, newest: 3 };
+  for (const params of [{}, { commands: false }]) {
+    const seen = await page(params);
+    assert.deepEqual({ ...seen, items: ids(seen.items) }, without);
+    assert.deepEqual(await players(params), ["ElZorro"]);
+    assert.deepEqual(ids(await list(params)), [1, 3]);
+  }
+  assert.deepEqual((await page({ kind: "commands" })).items, []);
+  assert.deepEqual((await page({ kind: "panel" })).items, []);
+  assert.deepEqual((await page({ player: "TintaRoja" })).items, []);
+
+  const commands = true;
+  assert.deepEqual((await page({ commands })).items.at(-1), { id: 4, at: T0 - MIN, kind: "command", by: "MateAmargo", command: "time set day" });
+  assert.deepEqual(ids((await page({ commands, kind: "commands" })).items), [2, 4]);
+  assert.deepEqual(ids((await page({ commands, player: "TintaRoja" })).items), [2]);
+  assert.deepEqual(await players({ commands }), ["ElZorro", "MateAmargo", "TintaRoja"]);
+  assert.deepEqual(ids(await list({ commands })), [1, 2, 3, 4]);
+});
+
+test("aunque haya muchos comandos, lo último de la bitácora viene completo", async (t) => {
+  const { list } = await agentWith(t, [...upTo(60).map((): Past => ["join", "ElZorro"]), ...upTo(60).map((): Past => ["command", undefined, "MateAmargo", "list"])]);
+  assert.deepEqual(ids(await list()), upTo(60).slice(-50));
+  assert.deepEqual(ids(await list({ commands: true })), upTo(120).slice(-50));
 });
 
 test("dice quiénes aparecen en la bitácora, en orden y sin repetir", async (t) => {
