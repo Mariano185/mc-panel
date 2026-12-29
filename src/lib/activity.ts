@@ -1,5 +1,5 @@
 import { isAboutServer, matchesActivity } from "../../agent/activity-page.ts";
-import type { ActivityItem, ActivityKind, ActivityQuery } from "../../agent/minecraft-server.ts";
+import type { ActivityFilter, ActivityItem, ActivityKind } from "../../agent/minecraft-server.ts";
 import type { Log, LogEntry } from "./logs.ts";
 import { sendAction } from "./send-action.ts";
 
@@ -47,9 +47,9 @@ export function describeActivity(activity: ActivityItem[]): LogEntry[] {
   return entries;
 }
 
-export const ACTIVITY_LOG: Log<ActivityItem, NonNullable<ActivityQuery["kind"]>> = {
+export const ACTIVITY_LOG: Log<ActivityItem, ActivityFilter> = {
   name: "la bitácora",
-  kinds: { players: { word: "gente", label: "Entradas y salidas" }, server: { word: "server", label: "El server" } },
+  kinds: { players: { word: "gente", label: "Entradas y salidas" }, server: { word: "server", label: "El server" }, panel: { word: "panel", label: "Desde el panel" } },
   page: (query) => sendAction("activity.page", query),
   players: () => sendAction("activity.players", {}),
   matches: matchesActivity,

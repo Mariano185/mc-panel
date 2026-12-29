@@ -45,7 +45,7 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   const all = await everything(server);
   const wanted = (keep: (entry: (typeof all)[number]) => unknown) => all.filter(keep).map(({ id }) => id);
   await page.goto("/servers/1/bitacora");
-  const player = page.getByRole("combobox", { name: "Jugador" });
+  const player = page.getByRole("combobox", { name: "Quién" });
   await expect(player.getByRole("option")).toHaveText(["Todos", "Cactus_7", "ElZorro", "Lunita22", "MateAmargo", "PampaDev", "RompeTodo99"]);
 
   await page.getByRole("button", { name: "El server" }).click();
@@ -159,7 +159,7 @@ test("si se cambia de filtro mientras carga más atrás, no queda nada salteado"
 });
 
 test("en el filtro están los que aparecen y los que van entrando, aunque el agente no estuviera al abrir", async ({ page, panel }) => {
-  const options = page.getByRole("combobox", { name: "Jugador" }).getByRole("option");
+  const options = page.getByRole("combobox", { name: "Quién" }).getByRole("option");
   await panel.stopAgent();
   await page.goto("/servers/1/bitacora");
   await expect(options).toHaveText(["Todos"]);

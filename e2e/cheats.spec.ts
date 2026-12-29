@@ -34,7 +34,7 @@ test("el historial de tramposos se lee entero, por día y desde lo último", asy
 test("se filtra por jugador y por tipo, y queda en la dirección", async ({ page, server }) => {
   const all = await everything(server);
   await page.goto("/servers/1/tramposos");
-  await page.getByRole("combobox", { name: "Jugador" }).selectOption("Cactus_7");
+  await page.getByRole("combobox", { name: "Quién" }).selectOption("Cactus_7");
   const wanted = all.filter(({ player }) => player === "Cactus_7").map(({ id }) => id);
   await expect.poll(() => idsShown(page)).toEqual(wanted.slice(0, 50));
   const modes = all.filter(({ player, text }) => player === "Cactus_7" && /^(se pasó|volvió|entró)/.test(text)).map(({ id }) => id).slice(0, 50);
@@ -89,7 +89,7 @@ test("el op y los comandos se ven juntos, y se encuentran por quien los recibió
   server.setOp("Cactus_7", false, "MateAmargo");
   server.useCommand("MateAmargo", { command: "give", args: "@s golden_apple 3" });
   await expect(rows(page).first()).toContainText("MateAmargo usó /give para darse 3 manzanas doradas");
-  await page.getByRole("combobox", { name: "Jugador" }).selectOption("Cactus_7");
+  await page.getByRole("combobox", { name: "Quién" }).selectOption("Cactus_7");
   await expect(rows(page).first()).toContainText("MateAmargo le sacó el op a Cactus_7");
   await expect(rows(page)).toHaveCount(2);
 });

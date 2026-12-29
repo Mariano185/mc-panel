@@ -39,10 +39,12 @@ export function takePage<T extends { id: number }>(newestFirst: Iterable<T>, { b
 export interface Involved {
   player?: string;
   to?: string;
+  /** La cuenta que lo hizo desde el panel. */
+  by?: string;
 }
 
-/** Los jugadores que tienen que ver con algo que pasó. */
-export const involved = ({ player, to }: Involved): string[] => [player, to].filter((name) => name !== undefined);
+/** Los que tienen que ver con algo que pasó. */
+export const involved = ({ player, to, by }: Involved): string[] => [player, to, by].filter((name) => name !== undefined);
 
 /** Los nombres que aparecen, por orden alfabético. Si uno está escrito de dos maneras, queda la última. */
 export function playersIn(newestFirst: Iterable<Involved>): string[] {
