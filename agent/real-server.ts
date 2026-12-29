@@ -15,7 +15,7 @@ import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
-import { addLatest, addSample, LATEST_ITEMS, RECENT_MS } from "./recent.ts";
+import { addLatest, addSample, LATEST_ITEMS, nextId, RECENT_MS } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
 import { parseService, type Service } from "./systemd.ts";
@@ -93,7 +93,7 @@ export class RealServer implements ReadOnlyServer {
   /** Desde cuándo está intentando arrancar, contando todos los intentos. */
   #tryingSince: number | null = null;
   #activity: ActivityItem[] = [];
-  #nextActivityId = 1;
+  #lastActivityId = 0;
   /** Lo último que se leyó de los archivos de los jugadores. */
   #records = NO_RECORDS;
   readonly #log = new ServerLog((line) => {
@@ -151,7 +151,7 @@ export class RealServer implements ReadOnlyServer {
     this.#latestCheats = [...this.#cheats.cheats().take(LATEST_ITEMS)].reverse();
     for (const cheat of [...this.#cheats.cheats()].reverse()) this.#followMode(cheat);
     this.#activity = stored ?? [];
-    this.#nextActivityId = (this.#activity.at(-1)?.id ?? 0) + 1;
+    this.#lastActivityId = this.#activity.at(-1)?.id ?? 0;
   }
 
   /** Deja de seguir el server: guarda lo que va del minuto, para que un reinicio del agente no lo pierda. */
@@ -586,7 +586,8 @@ export class RealServer implements ReadOnlyServer {
   }
 
   #record(kind: ActivityKind, at: number, player?: string) {
-    const item: ActivityItem = { id: this.#nextActivityId++, at, kind, ...(player && { player }) };
+    this.#lastActivityId = nextId(this.#lastActivityId, this.#now());
+    const item: ActivityItem = { id: this.#lastActivityId, at, kind, ...(player && { player }) };
     this.#activity = addLatest(this.#activity, item);
     this.#withHistory((history) => history.addActivity(item));
     this.#emit({ type: "activity", item });

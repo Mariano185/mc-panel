@@ -11,7 +11,7 @@ import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
 import { playersIn } from "./pages.ts";
 import { sameName } from "./params.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
-import { addConsoleLine, addSample, LATEST_ITEMS } from "./recent.ts";
+import { addConsoleLine, addSample, LATEST_ITEMS, nextId } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
 import { describeOp } from "./op-text.ts";
 import { answerCommand, type Game } from "./simulated-commands.ts";
@@ -550,7 +550,7 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   #record(kind: ActivityKind, who: Pick<ActivityItem, "player" | "by" | "withIp"> = {}) {
-    const latest: ActivityItem = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...who };
+    const latest: ActivityItem = { id: nextId(this.#activity.at(-1)!.id, this.#now), at: this.#now, kind, ...who };
     this.#activity = [...this.#activity.filter(({ at }) => at >= this.#now - RANGE_LENGTH["30d"]), latest];
     this.#emit({ type: "activity", item: latest });
   }

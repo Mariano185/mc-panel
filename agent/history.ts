@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { CheatNote } from "./cheat-notes.ts";
 import type { ActivityItem, ActivityKind, Cheat, CheatDetail, MetricsSample } from "./minecraft-server.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
+import { nextId } from "./recent.ts";
 
 const MINUTE = 60_000;
 /** Lo que se guarda: 30 días de muestras por minuto son unas 43.000 filas, pocos megas. */
@@ -86,16 +87,21 @@ export class History {
   }
 
   /**
-   * Si se volvió un tiempo a la versión 0.2.0, usó de nuevo los números de lo que no conoce: se numera todo otra vez, en orden.
-   * Se saltea un número, para que una pantalla que quedó abierta vea que le falta algo y lea todo de nuevo.
+   * Si se volvió un tiempo a la versión 0.2.0, numeró lo suyo sin saber de lo que no conoce: pudo repetir un número o ponerlo antes.
+   * Se numera todo otra vez, por la hora. Un minuto de diferencia no cuenta: la hora de una línea del registro llega un poco atrasada.
    */
   #separateIds() {
-    if (!this.#db.prepare("SELECT 1 FROM panel_actions JOIN activity USING (id) LIMIT 1").get()) return;
-    const first = this.activity().next().value!.id + 2;
+    const mixedUp = this.#db.prepare(`
+      WITH every AS (SELECT id, at FROM activity UNION ALL SELECT id, at FROM panel_actions),
+        pairs AS (SELECT id, at, LAG(id) OVER both AS id_before, LAG(at) OVER both AS at_before FROM every WINDOW both AS (ORDER BY id, at))
+      SELECT 1 FROM pairs WHERE id = id_before OR at < at_before - ${MINUTE} LIMIT 1
+    `).get();
+    if (!mixedUp) return;
     const items = [...this.activity()].reverse().sort((a, b) => a.at - b.at);
     this.#write(() => {
       this.#db.exec("DELETE FROM activity; DELETE FROM panel_actions;");
-      items.forEach((item, i) => this.#insertActivity({ ...item, id: first + i }));
+      let last = 0;
+      for (const item of items) this.#insertActivity({ ...item, id: (last = nextId(last, item.at)) });
     });
   }
 

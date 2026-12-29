@@ -1,5 +1,5 @@
 import type { ActivityItem, Amounts, BlockWork, Cheat, CheatDetail, ConsoleLine, MetricsSample, Player, UsedCommand } from "./minecraft-server.ts";
-import { KEEP_EVERY_MS, RECENT_MS } from "./recent.ts";
+import { KEEP_EVERY_MS, nextId, RECENT_MS } from "./recent.ts";
 import { HIDDEN_ADDRESS } from "./server-log.ts";
 
 const SECOND = 1000;
@@ -48,7 +48,8 @@ export function inventedActivity(startedAt: number, players: Player[], seed: num
       if (random() < 0.4 && leave < lastJoin && !wasOff) past.push({ at: join, kind: "join", player }, { at: leave, kind: "leave", player });
     }
   }
-  return past.sort((a, b) => a.at - b.at).map((entry, i) => ({ id: i + 1, ...entry }));
+  let last = 0;
+  return past.sort((a, b) => a.at - b.at).map((entry) => ({ id: (last = nextId(last, entry.at)), ...entry }));
 }
 
 /** Los que tienen op, según las trampas de antes. */

@@ -21,6 +21,12 @@ export function addSample(samples: MetricsSample[], sample: MetricsSample): Metr
   return [...recent, sample];
 }
 
+/**
+ * El número de un renglón nuevo de la bitácora: siempre más alto que el anterior, y sacado de la hora. Si fueran de corrido, un
+ * salto le diría a quien no ve la consola que en el medio hubo un comando.
+ */
+export const nextId = (last: number, now: number): number => Math.max(last + 1, now);
+
 /** Suma algo a las últimas cosas que pasaron. */
 export const addLatest = <T>(items: T[], latest: T): T[] => [...items, latest].slice(-LATEST_ITEMS);
 
