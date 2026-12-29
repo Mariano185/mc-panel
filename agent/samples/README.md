@@ -17,7 +17,7 @@ Todo es inventado: los jugadores no existen y las direcciones son de las reserva
 | `server/`: las estadísticas de un jugador (`play_time`, `mob_kills`, las distancias y que `deaths` puede faltar), y dónde se guardan | Visto en un server Paper |
 | `server/`: los nombres (`usercache.json`), los bans y la lista blanca | Según la documentación de Minecraft y Paper, sin comprobar |
 | Que un jugador también tiene un archivo en `players/data/`, aunque no tenga estadísticas | Según la documentación de Minecraft y Paper, sin comprobar |
-| Lo que contesta Docker sobre un contenedor en cada situación (`docker.json`) | Respuestas verdaderas de Docker 29.7 sin root, con contenedores de prueba. Quedó solo lo que usa el agente |
+| Lo que contesta Docker sobre un contenedor en cada situación, y su aviso de que alguien pidió apagarlo (`docker.json` y `docker-kill.json`) | Respuestas verdaderas de Docker 29.7 sin root, con contenedores de prueba. Quedó solo lo que usa el agente |
 | `cgroup/`: memoria y procesador de un servicio | El formato de cgroup v2, con números inventados |
 
 `paper-log.txt` incluye dos mensajes de chat que se hacen pasar por otra cosa. Se reconocen por el hilo que los escribe (`Async Chat Thread`), no por el texto. Los casos más raros del registro (rotación, líneas partidas, errores de varias líneas, contraseñas e IPs) están escritos en `real-server-log.test.ts`.

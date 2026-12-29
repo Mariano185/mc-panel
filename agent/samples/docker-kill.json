@@ -1,0 +1,1 @@
+{"Action":"kill","Actor":{"Attributes":{"image":"eclipse-temurin","name":"server-de-prueba","signal":"15"},"ID":"c0c0a0000000000000000000000000000000000000000000000000000000cafe"},"Type":"container","from":"eclipse-temurin","id":"c0c0a0000000000000000000000000000000000000000000000000000000cafe","scope":"local","status":"kill","time":1798584423,"timeNano":1798584423860714200}

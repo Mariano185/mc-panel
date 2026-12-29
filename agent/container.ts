@@ -15,6 +15,15 @@ interface Inspected {
   State: { Status: string; ExitCode: number; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
 }
 
+/** La señal con la que se pide que cierre. Hay otras que no lo apagan. */
+const STOP_SIGNAL = "15";
+
+/** Lo que se usa del aviso de que alguien le mandó una señal. */
+interface Signal {
+  timeNano?: number;
+  Actor?: { Attributes?: { signal?: string } };
+}
+
 /** El contenedor donde corre el server. */
 export class ServerContainer {
   readonly #docker: Docker;
@@ -34,8 +43,11 @@ export class ServerContainer {
     const service: Service = { ...OFF, revived: restarts > 0, startedAt, activeAt: startedAt, endedAt: finishedAt, offAt: finishedAt };
     switch (State.Status) {
       case "running":
-      case "paused":
-        return { ...service, state: "active", usageOf: id };
+      case "paused": {
+        const askedAt = startedAt === null ? null : await this.#stopAsked(id, startedAt);
+        const running: Service = { ...service, state: "active", usageOf: id };
+        return askedAt === null ? running : { ...running, state: "deactivating", requested: true, endedAt: askedAt };
+      }
       // Se cortó, y Docker espera un poco antes de volver a prenderlo.
       case "restarting":
         return { ...service, state: "activating", startedAt: finishedAt };
@@ -52,6 +64,13 @@ export class ServerContainer {
     }
   }
 
+  /** Mientras se apaga, Docker sigue diciendo que está prendido. Lo que se sabe es que alguien se lo pidió. */
+  async #stopAsked(id: string, startedAt: number): Promise<number | null> {
+    const signals = (await this.#docker.events(id, "kill", startedAt)) as Signal[];
+    const asked = signals.find(({ Actor }) => Actor?.Attributes?.signal === STOP_SIGNAL);
+    if (!asked) return null;
+    return typeof asked.timeNano === "number" ? Math.floor(asked.timeNano / 1e6) : misunderstood(JSON.stringify(asked));
+  }
 }
 
 const OFF: Service = { state: "inactive", requested: false, revived: false, timedOut: false, startedAt: null, activeAt: null, endedAt: null, offAt: null, stopLimitMs: STOP_LIMIT_MS, usageOf: null };

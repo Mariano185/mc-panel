@@ -6,8 +6,9 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../agent/samples/${name}`, import.meta.url), "utf8"));
-/** Lo que contesta Docker sobre un contenedor en cada situación. */
+/** Lo que contesta Docker sobre un contenedor en cada situación, y su aviso de que alguien pidió apagarlo. */
 const samples: Record<string, { State: Record<string, unknown>; RestartCount: number } | null> = read("docker.json");
+const KILL = read("docker-kill.json");
 
 const iso = (at: number) => new Date(at).toISOString();
 
@@ -28,6 +29,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
   const docker = {
     socketPath: join(dir, "docker.sock"),
     container: null as FakeContainer,
+    /** Cuándo pidió alguien que se apague. */
+    killedAt: null as number | null,
     /** Si falta, contesta bien. */
     answer: null as ((request: IncomingMessage, response: ServerResponse) => void) | null,
     /** Lo que le pidieron: el método y la dirección, sin la versión. */
@@ -39,12 +42,17 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     open: () => new Promise<void>((resolve) => server.listen(docker.socketPath, resolve)),
   };
   const server = createServer((request, response) => {
-    const { pathname } = new URL(request.url!, "http://docker");
+    const { pathname, searchParams } = new URL(request.url!, "http://docker");
     const path = pathname.replace(/^\/v1\.\d+/, "");
     docker.requests.push(`${request.method} ${path}`);
     if (docker.answer) return docker.answer(request, response);
     const send = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body) + "\n");
     const { container } = docker;
+    if (path === "/events") {
+      const since = Number(searchParams.get("since")) * 1000;
+      const seen = docker.killedAt !== null && docker.killedAt >= since;
+      return response.writeHead(200, { "content-type": "application/json" }).end(seen ? JSON.stringify({ ...KILL, time: Math.floor(docker.killedAt! / 1000), timeNano: docker.killedAt! * 1e6 }) + "\n" : "");
+    }
     if (!container || path !== `/containers/${name}/json`) return send(404, { message: `No such container: ${name}` });
     send(200, container);
   });

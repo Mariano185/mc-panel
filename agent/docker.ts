@@ -45,6 +45,15 @@ export class Docker {
     if (status !== 200) throw new Error(`Docker contestó ${status}: ${text.trim()}`);
     return parse(text);
   }
+
+  /** Lo que ya pasó con un contenedor, de a una cosa por línea. Docker solo se acuerda de lo último. */
+  async events(container: string, event: string, since: number): Promise<unknown[]> {
+    const filters = JSON.stringify({ type: ["container"], container: [container], event: [event] });
+    const query = new URLSearchParams({ since: String(since / 1000), until: String(Date.now() / 1000), filters });
+    const { status, text } = await this.ask("GET", `/events?${query}`);
+    if (status !== 200) throw new Error(`Docker contestó ${status}: ${text.trim()}`);
+    return text.split("\n").filter(Boolean).map(parse);
+  }
 }
 
 function parse(text: string): unknown {

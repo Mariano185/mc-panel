@@ -25,10 +25,11 @@ async function watch(t: TestContext, first: { container: FakeContainer; game?: G
     docker,
     status: () => statusOf(socketPath),
     /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar. */
-    after: async (elapsed: number, changes: { container?: FakeContainer; game?: GameStatus | null } = {}) => {
+    after: async (elapsed: number, changes: { container?: FakeContainer; killedAt?: number; game?: GameStatus | null } = {}) => {
       world.now += elapsed;
       if (changes.game !== undefined) world.game = changes.game;
       if (changes.container !== undefined) docker.container = changes.container;
+      if (changes.killedAt !== undefined) docker.killedAt = changes.killedAt;
       await server.look();
       return statusOf(socketPath);
     },
@@ -47,6 +48,18 @@ test("un arranque: apagado, prendiendo hasta que el juego contesta, y prendido",
   const on = await after(40 * S, { game: GAME });
   assert.deepEqual([on.state, on.since, on.playersOnline, on.version], ["running", T0 + 50 * S, 2, "Paper 26.4"]);
   assert.deepEqual(await activity(), [["started", 50 * S]]);
+});
+
+test("un apagado pedido por fuera: guardando hasta que termina, y no es una caída", async (t) => {
+  const { after, activity } = await watch(t, { container: RUNNING, game: GAME });
+  const stopping = await after(6 * S, { killedAt: T0 + 5 * S, game: null });
+  assert.deepEqual([stopping.state, stopping.since], ["stopping", T0 + 5 * S]);
+  const off = await after(20 * S, { container: container("apagado pedido", { startedAt: T0 - 60 * MIN, finishedAt: T0 + 25 * S }) });
+  assert.deepEqual([off.state, off.since, off.crashedAt], ["stopped", T0 + 25 * S, null]);
+  // El pedido es de la vez anterior: al volver a prenderlo no cuenta.
+  const again = await after(10 * S, { container: container("prendido", { startedAt: T0 + 35 * S, finishedAt: T0 + 25 * S }), game: GAME });
+  assert.equal(again.state, "running");
+  assert.deepEqual(await activity(), [["stopped", 25 * S], ["started", 36 * S]]);
 });
 
 test("si se cae y vuelve solo, queda anotado como caída", async (t) => {
