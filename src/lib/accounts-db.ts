@@ -45,6 +45,7 @@ const STEPS = [
   ) STRICT`,
   // Y qué hace. Arranca sin marcar, también para los que ya estaban.
   `ALTER TABLE members ADD COLUMN does_power INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE members ADD COLUMN does_moderate INTEGER NOT NULL DEFAULT 0`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */

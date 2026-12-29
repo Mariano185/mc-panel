@@ -25,7 +25,7 @@ const ACCESSIBLE = `SELECT servers.id, owner_id, accounts.name AS owner_name, ${
   FROM servers JOIN accounts ON accounts.id = owner_id LEFT JOIN members ON server_id = servers.id AND account_id = :account
   WHERE (owner_id = :account OR account_id IS NOT NULL OR :admin)`;
 
-const EVERYTHING: Permissions = { players: true, charts: true, console: true, power: true };
+const EVERYTHING: Permissions = { players: true, charts: true, console: true, power: true, moderate: true };
 /** Lo que puede el admin en cualquier server, para cuidar la máquina. Leer la consola no: tiene lo que escriben todos. */
 const ADMIN: Partial<Permissions> = { players: true, charts: true, power: true };
 
