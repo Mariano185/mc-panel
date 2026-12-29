@@ -69,3 +69,27 @@ test("si le cambian lo que ve mientras se le abre la página, se arma de nuevo",
   connect();
   await expect(friend.getByText("Acá no hay nada")).toBeVisible();
 });
+
+test("marcar un permiso, usarlo y perderlo con el panel abierto", async ({ page, browser, panel, logIn, server }) => {
+  await logIn();
+  await page.goto("/servers/1/miembros");
+  await page.getByRole("link", { name: "Sumar a TintaRoja" }).click();
+  await page.getByRole("checkbox", { name: "Prender y apagar" }).check();
+  await page.getByRole("button", { name: "Sumar al server" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "TintaRoja" });
+  await expect(row).toContainText("Ve Jugadores, Gráficos. Puede prender y apagar.");
+
+  const friend = await friendPage(browser, panel);
+  await friend.goto("/servers/1");
+  await friend.getByRole("button", { name: "Reiniciar" }).click();
+  await friend.getByRole("alertdialog").getByRole("button", { name: "Reiniciar" }).click();
+  await expect(friend.getByRole("timer")).toBeVisible();
+  for (let i = 0; i < 25; i++) server.tick();
+  await expect(friend.getByRole("button", { name: "Apagar" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Cambiar los permisos de TintaRoja" }).click();
+  await page.getByRole("checkbox", { name: "Prender y apagar" }).uncheck();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(friend.getByText("Solo lectura")).toBeVisible();
+  await expect(friend.getByRole("button", { name: "Apagar" })).toHaveCount(0);
+});
