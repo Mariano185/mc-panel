@@ -62,3 +62,37 @@ test("lo que todavía no se puede hacer bien se rechaza con una explicación, si
   assert.equal(docker.input, "");
   assert.deepEqual(await activity(), []);
 });
+
+test("con el server apagado el comando se rechaza, y no queda esperando a que prenda", async (t) => {
+  const { docker, server, world, send, activity } = await manage(t);
+  // Se apagó recién: el agente todavía no lo vio.
+  docker.container = container("apagado pedido");
+  assert.match((await send("say tarde")).error.message, /apagado/);
+  world.game = null;
+  await server.look();
+  assert.match((await send("say más tarde")).error.message, /apagado/);
+  docker.container = container("esperando para volver");
+  assert.match((await send("say todavía no")).error.message, /apagado|prendiendo/);
+  docker.container = null;
+  assert.match((await send("say nadie")).error.message, /apagado|prendiendo/);
+  assert.deepEqual([docker.input, docker.waitingInput], ["", ""]);
+  assert.deepEqual((await activity()).filter(({ kind }) => kind === "command"), []);
+});
+
+test("si Docker no contesta el error lo dice enseguida, también para los que esperaban su turno", async (t) => {
+  const { docker, send } = await manage(t);
+  docker.inputDelayMs = 5000;
+  const started = Date.now();
+  const replies = await Promise.all(["say uno", "say dos", "say tres"].map((command) => send(command)));
+  assert.ok(Date.now() - started < 900, `tardó ${Date.now() - started} ms`);
+  // El primero ya estaba escrito. Los otros ni se mandaron.
+  assert.match(replies[0].error.message, /No se sabe si el server lo recibió/);
+  for (const { error } of replies.slice(1)) assert.match(error.message, /Docker no contesta.*no se mandó/);
+  assert.equal(docker.input, "say uno\n");
+
+  await docker.close();
+  assert.match((await send("say hola")).error.message, /Docker no contesta.*no se mandó/);
+  await docker.open();
+  docker.inputDelayMs = 0;
+  assert.equal((await send("say volvió")).ok, true);
+});
