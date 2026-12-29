@@ -3,6 +3,11 @@ import type { Service } from "./service.ts";
 
 /** Lo que puede tardar en guardar el mundo antes de decir que el apagado no termina. */
 const STOP_LIMIT_MS = 3 * 60_000;
+/** Los códigos con los que termina un server que cerró bien: solo, o porque se lo pidieron (143 es lo que da Java). */
+const CLOSED_WELL = [0, 143];
+/** El sistema lo cortó de golpe. */
+const KILLED = 137;
+
 /** Lo que se usa de lo que contesta Docker sobre un contenedor. */
 interface Inspected {
   Id: string;
@@ -31,12 +36,17 @@ export class ServerContainer {
       case "running":
       case "paused":
         return { ...service, state: "active", usageOf: id };
+      // Se cortó, y Docker espera un poco antes de volver a prenderlo.
+      case "restarting":
+        return { ...service, state: "activating", startedAt: finishedAt };
       case "created":
       case "removing":
         return service;
       case "exited":
-      case "dead":
-        return service;
+      case "dead": {
+        if (CLOSED_WELL.includes(State.ExitCode)) return service;
+        return { ...service, state: "failed", timedOut: State.ExitCode === KILLED && !State.OOMKilled };
+      }
       default:
         return misunderstood(State.Status);
     }
