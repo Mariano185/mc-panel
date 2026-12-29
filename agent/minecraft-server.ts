@@ -66,9 +66,9 @@ export interface MinecraftServer extends ReadableServer {
   kick(name: string, options?: { reason?: string }): Promise<void>;
   /**
    * Le impide volver a entrar, y si está conectado lo saca. Con `withIp`, también a su IP, si se conoce: si no, solo el nombre.
-   * El motivo lo ve el jugador.
+   * El motivo lo ve el jugador. Devuelve si quedó incluida la IP.
    */
-  ban(name: string, options: { withIp: boolean; reason?: string }): Promise<void>;
+  ban(name: string, options: { withIp: boolean; reason?: string }): Promise<{ withIp: boolean }>;
   /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. Un ban de su IP sin su nombre queda. */
   unban(name: string): Promise<void>;
 
@@ -175,7 +175,11 @@ export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" 
 
 /** Algo que se hizo desde el panel, y el server aceptó. */
 export interface PanelAction {
-  kind: "start" | "stop" | "restart";
+  kind: "start" | "stop" | "restart" | "kick" | "ban" | "unban";
+  /** A quién. */
+  player?: string;
+  /** Si el ban incluyó su IP. Cuál es, no se dice. */
+  withIp?: true;
   /** La cuenta que lo pidió, como la dice el panel: el agente no sabe de cuentas. */
   by: string;
 }
@@ -185,10 +189,11 @@ export interface ActivityItem {
   id: number;
   at: number;
   kind: ActivityKind;
-  /** Quién entró o salió. */
+  /** Quién entró o salió, o a quién le hicieron algo desde el panel. */
   player?: string;
   /** La cuenta que lo hizo, si fue desde el panel. */
   by?: string;
+  withIp?: true;
 }
 
 /** De qué se puede filtrar la bitácora. */

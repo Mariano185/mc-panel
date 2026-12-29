@@ -4,7 +4,7 @@ import type { Log, LogEntry } from "./logs.ts";
 import { sendAction } from "./send-action.ts";
 
 /** Lo que se dice de cada cosa. En las que hizo alguien, va después de su nombre. */
-const TEXTS: Record<ActivityKind, string> = {
+const TEXTS: Record<ActivityKind, string | ((item: ActivityItem) => string)> = {
   join: "entró",
   leave: "salió",
   started: "El server quedó listo",
@@ -17,6 +17,9 @@ const TEXTS: Record<ActivityKind, string> = {
   start: "prendió el server",
   stop: "apagó el server",
   restart: "reinició el server",
+  kick: ({ player }) => `echó a ${player}`,
+  ban: ({ player, withIp }) => `baneó a ${player}${withIp ? " y a su IP" : ""}`,
+  unban: ({ player }) => `le sacó el ban a ${player}`,
 };
 const BACK_FROM_CRASH = "El server se cayó y volvió solo";
 
@@ -26,13 +29,14 @@ export function describeActivity(activity: ActivityItem[]): LogEntry[] {
   /** La caída de la que todavía no volvió. */
   let crash: LogEntry | null = null;
   for (const item of activity) {
-    const { id, at, kind, player = item.by } = item;
+    const { id, at, kind } = item;
     if (kind === "started" && crash) {
       crash.text = BACK_FROM_CRASH;
       crash = null;
       continue;
     }
-    const entry = { id, at, text: TEXTS[kind], ...(player && { player }) };
+    const [text, who] = [TEXTS[kind], item.by ?? item.player];
+    const entry: LogEntry = { id, at, text: typeof text === "string" ? text : text(item), ...(who && { player: who }) };
     entries.unshift(entry);
     if (isAboutServer(item)) crash = kind === "crashed" ? entry : null;
   }

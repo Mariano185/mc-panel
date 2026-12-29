@@ -358,7 +358,9 @@ export class SimulatedServer implements MinecraftServer {
     }
     await this.sendCommand(withReason(`ban ${player.name}`, reason));
     // Si su IP ya está baneada, con otro motivo, queda como está: no hay nada que sumar.
-    if (withIp && address && !this.#bannedIps.has(address)) await this.sendCommand(`ban-ip ${address} ${ipBanReason(player.name, reason)}`);
+    if (!withIp || !address || this.#bannedIps.has(address)) return { withIp: false };
+    await this.sendCommand(`ban-ip ${address} ${ipBanReason(player.name, reason)}`);
+    return { withIp: true };
   }
 
   async unban(name: string) {
@@ -547,7 +549,7 @@ export class SimulatedServer implements MinecraftServer {
     this.#emit({ type: "console", line });
   }
 
-  #record(kind: ActivityKind, who: Pick<ActivityItem, "player" | "by"> = {}) {
+  #record(kind: ActivityKind, who: Pick<ActivityItem, "player" | "by" | "withIp"> = {}) {
     const latest: ActivityItem = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...who };
     this.#activity = [...this.#activity.filter(({ at }) => at >= this.#now - RANGE_LENGTH["30d"]), latest];
     this.#emit({ type: "activity", item: latest });

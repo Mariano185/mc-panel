@@ -14,7 +14,7 @@ function reads<P, R>(check: ParamsCheck<P>, run: (server: ReadableServer, params
  * Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. `describe` dice cómo queda en la bitácora:
  * se anota recién cuando el server la aceptó, a nombre de la cuenta que la pidió.
  */
-function changes<P>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<void>, describe: (params: P) => Omit<PanelAction, "by"> | null = () => null) {
+function changes<P, R>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<R>, describe: (params: P, result: R) => Omit<PanelAction, "by"> | null = () => null) {
   return {
     changes: true,
     check,
@@ -22,8 +22,7 @@ function changes<P>(check: ParamsCheck<P>, run: (server: MinecraftServer, params
       if (server.readOnly) throw new ActionError("read_only", "El agente está en solo lectura: puede mirar el server, pero no cambiar nada.");
       const by = accountName(account);
       const params = check(value);
-      await run(server, params);
-      const action = describe(params);
+      const action = describe(params, await run(server, params));
       if (action) server.recordAction({ ...action, by });
     },
   };
@@ -49,10 +48,11 @@ export const actions = {
   }),
 
   "players.list": reads(params({}), (server) => server.players()),
-  "players.kick": changes(params({ name: playerName, reason }), (server, { name, reason }) => server.kick(name, { reason })),
+  "players.kick": changes(params({ name: playerName, reason }), (server, { name, reason }) => server.kick(name, { reason }),
+    ({ name }) => ({ kind: "kick", player: name })),
   "players.ban": changes(params({ name: playerName, withIp: flag, reason }), (server, { name, withIp = false, reason }) =>
-    server.ban(name, { withIp, reason })),
-  "players.unban": changes(params({ name: playerName }), (server, { name }) => server.unban(name)),
+    server.ban(name, { withIp, reason }), ({ name }, { withIp }) => ({ kind: "ban", player: name, ...(withIp && { withIp }) })),
+  "players.unban": changes(params({ name: playerName }), (server, { name }) => server.unban(name), ({ name }) => ({ kind: "unban", player: name })),
 
   "whitelist.get": reads(params({}), (server) => server.whitelist()),
   // Vacía deja a todos afuera: se puede, pero solo si quien la prende ya lo sabe. Desde la consola se prende sin preguntar.
