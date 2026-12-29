@@ -6,6 +6,7 @@ import { INCLUDES, type Permission, type Permissions } from "./permissions.ts";
 export interface Person {
   id: number;
   name: string;
+  isAdmin: boolean;
   /** null si todavía no es miembro. */
   can: Permissions | null;
 }
@@ -26,10 +27,10 @@ export function readPermissions(row: Record<string, unknown>): Permissions | nul
 
 /** Todas las cuentas menos la del dueño, en el orden en que se crearon. */
 export const listPeople = (db: DatabaseSync, serverId: number): Person[] =>
-  (db.prepare(`SELECT accounts.id, name, ${MEMBER_COLUMNS} FROM accounts
+  (db.prepare(`SELECT accounts.id, name, is_admin, ${MEMBER_COLUMNS} FROM accounts
     LEFT JOIN members ON account_id = accounts.id AND server_id = :server
-    WHERE accounts.id != (SELECT owner_id FROM servers WHERE id = :server) ORDER BY accounts.id`).all({ server: serverId }) as unknown as { id: number; name: string }[])
-    .map((row) => ({ id: row.id, name: row.name, can: readPermissions({ ...row }) }));
+    WHERE accounts.id != (SELECT owner_id FROM servers WHERE id = :server) ORDER BY accounts.id`).all({ server: serverId }) as unknown as { id: number; name: string; is_admin: 0 | 1 }[])
+    .map((row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin === 1, can: readPermissions({ ...row }) }));
 
 /** Suma esa cuenta al server, o le cambia lo que puede si ya estaba. Lo que se marca marca también lo que incluye. */
 export function saveMember(db: DatabaseSync, serverId: number, accountId: number, can: Permissions) {

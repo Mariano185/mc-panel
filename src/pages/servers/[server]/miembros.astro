@@ -38,10 +38,10 @@ const chosen = find(Astro.url.searchParams.get("sumar") ?? Astro.url.searchParam
 const leaving = find(Astro.url.searchParams.get("sacar"));
 const members = people.filter(({ can }) => can);
 const others = people.filter(({ can }) => !can);
-const describe = (can: Permissions) => {
+const describe = (can: Permissions, isAdmin: boolean) => {
   const names = screens.filter(([key]) => can[key]).map(([, label]) => label);
   const does = powers.filter(([key]) => can[key]).map(([, label]) => label.toLowerCase());
-  return `Ve ${names.length > 0 ? names.join(", ") : "solo el Inicio, el historial de tramposos y la bitácora"}.${does.length > 0 ? ` Puede ${does.join(", ")}.` : ""}`;
+  return `Ve ${names.length > 0 ? names.join(", ") : "solo el Inicio, el historial de tramposos y la bitácora"}.${does.length > 0 ? ` Puede ${does.join(", ")}.` : ""}${isAdmin ? " Es el admin: prende y apaga cualquier server." : ""}`;
 };
 const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center rounded-md border px-3.5 font-medium";
 ---
@@ -107,10 +107,10 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
         <span class="flex-[1_1_9rem] font-semibold">{Astro.locals.session!.account.name}</span>
         <span class="text-muted-foreground flex-[3_1_15rem]">Dueño</span>
       </li>
-      {members.map(({ id, name, can }) => (
+      {members.map(({ id, name, can, isAdmin }) => (
         <li class="flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-1 border-b py-1.5">
           <span class="flex-[1_1_9rem] font-semibold">{name}</span>
-          <span class="text-muted-foreground flex-[2_1_12rem]">{describe(can!)}</span>
+          <span class="text-muted-foreground flex-[2_1_12rem]">{describe(can!, isAdmin)}</span>
           <a href={`${here}?cambiar=${id}`} aria-label={`Cambiar los permisos de ${name}`} class={buttonClass}>Cambiar</a>
           <a href={`${here}?sacar=${id}`} aria-label={`Sacar a ${name}`} class={buttonClass}>Sacar</a>
         </li>
