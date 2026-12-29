@@ -66,7 +66,7 @@ const NO_CHANGES: Record<Exclude<ServerState, "running">, string> = {
   stopped: "El server está apagado. Tiene que estar prendido para cambiar la lista blanca.",
   starting: "El server todavía está prendiendo. Cuando termine, vas a poder cambiar la lista blanca.",
   stopping: "El server está guardando el mundo: ahora no se puede cambiar la lista blanca.",
-  problem: "El server tiene problemas y no está prendido: ahora no se puede cambiar la lista blanca.",
+  problem: "El server tiene problemas: ahora no se puede cambiar la lista blanca.",
 };
 
 /** Por qué no se puede cambiar la lista ahora, o null si se puede. Los cambios van por la consola del server: tiene que estar prendido. */
