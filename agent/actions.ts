@@ -62,10 +62,10 @@ export const actions = {
       throw new ActionError("needs_confirmation", "La lista blanca está vacía: si la prendés así, no entra nadie.");
     }
     return server.setWhitelistEnabled(true);
-  }),
-  "whitelist.disable": changes(params({}), (server) => server.setWhitelistEnabled(false)),
-  "whitelist.add": changes(params({ name: playerName }), (server, { name }) => server.addToWhitelist(name)),
-  "whitelist.remove": changes(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name)),
+  }, () => ({ kind: "whitelist_on" })),
+  "whitelist.disable": changes(params({}), (server) => server.setWhitelistEnabled(false), () => ({ kind: "whitelist_off" })),
+  "whitelist.add": changes(params({ name: playerName }), (server, { name }) => server.addToWhitelist(name), ({ name }) => ({ kind: "whitelist_add", player: name })),
+  "whitelist.remove": changes(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name), ({ name }) => ({ kind: "whitelist_remove", player: name })),
 
   "activity.list": reads(params({}), (server) => server.activity()),
   "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(ACTIVITY_FILTERS)) }), (server, query) => server.activityPage(query)),

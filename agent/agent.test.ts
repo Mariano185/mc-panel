@@ -233,6 +233,21 @@ test("echar, banear y sacar un ban quedan con quién y a quién, sin ninguna IP"
   assert.equal((await server.players()).filter(({ status }) => status === "banned").length, 3);
 });
 
+test("los cambios de la lista blanca quedan con la cuenta que los hizo", async (t) => {
+  const { socketPath } = await agentWith(t);
+  await ask(socketPath, "whitelist.enable");
+  await ask(socketPath, "whitelist.add", { name: "Nueva_1" });
+  await ask(socketPath, "whitelist.add", { name: "nueva_1" });
+  await ask(socketPath, "whitelist.enable", {}, "TintaRoja");
+  await ask(socketPath, "whitelist.remove", { name: "Nueva_1" });
+  await ask(socketPath, "whitelist.disable");
+  await ask(socketPath, "whitelist.disable");
+  const by = "MateAmargo";
+  assert.deepEqual(await doneFromPanel(socketPath), [
+    { kind: "whitelist_add", player: "Nueva_1", by }, { kind: "whitelist_on", by: "TintaRoja" }, { kind: "whitelist_remove", player: "Nueva_1", by }, { kind: "whitelist_off", by },
+  ]);
+});
+
 test("sin decir qué cuenta lo pide no se cambia nada", async (t) => {
   const { socketPath } = await agentWith(t);
   for (const account of [null, "", "  ", 7, ["MateAmargo"], "Mate\nAmargo", "a".repeat(65)]) {
