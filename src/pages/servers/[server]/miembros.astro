@@ -4,13 +4,18 @@ import Panel from "../../../layouts/panel.astro";
 import { accountsDb } from "../../../lib/accounts-db";
 import { readForm } from "../../../lib/form";
 import { listPeople, removeMember, saveMember } from "../../../lib/members";
-import { NOTHING, type Permission, type Permissions, SEES } from "../../../lib/permissions";
+import { NOTHING, type Permission, type Permissions, DOES, SEES } from "../../../lib/permissions";
 
-/** Lo que un miembro va a poder hacer más adelante. */
-const LATER = ["Prender, apagar y reiniciar", "Echar, banear y manejar la lista blanca", "Mandar comandos por la consola"];
+/** Qué quiere decir cada cosa que se puede hacer. */
+const EXPLAINED: Record<keyof typeof DOES, string> = {
+  power: "También reiniciar.",
+  moderate: "Echar, banear y cambiar la lista blanca. Incluye ver Jugadores.",
+  commands: "Todo lo que se puede hacer en el juego: equivale a ser operador. Incluye ver Consola.",
+};
 /** Lo que viene marcado al sumar a alguien. */
 const USUAL: Permissions = { ...NOTHING, players: true, charts: true };
 const screens = Object.entries(SEES) as [Permission, string][];
+const powers = Object.entries(DOES) as [keyof typeof DOES, string][];
 
 const db = accountsDb();
 const server = Astro.locals.server!;
@@ -35,7 +40,8 @@ const members = people.filter(({ can }) => can);
 const others = people.filter(({ can }) => !can);
 const describe = (can: Permissions) => {
   const names = screens.filter(([key]) => can[key]).map(([, label]) => label);
-  return names.length > 0 ? `Ve ${names.join(", ")}` : "Ve solo el Inicio, el historial de tramposos y la bitácora";
+  const does = powers.filter(([key]) => can[key]).map(([, label]) => label.toLowerCase());
+  return `Ve ${names.length > 0 ? names.join(", ") : "solo el Inicio, el historial de tramposos y la bitácora"}.${does.length > 0 ? ` Puede ${does.join(", ")}.` : ""}`;
 };
 const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center rounded-md border px-3.5 font-medium";
 ---
@@ -44,7 +50,7 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
   <div class="flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
     <header class="flex flex-col gap-2">
       <h1 class="font-display text-4xl leading-none font-semibold lg:text-5xl">Miembros</h1>
-      <p class="text-muted-foreground max-w-prose">Las cuentas que entran a este server. Vos elegís qué ve cada una.</p>
+      <p class="text-muted-foreground max-w-prose">Las cuentas que entran a este server. Vos elegís qué ve y qué hace cada una.</p>
     </header>
     {
       chosen && (
@@ -62,13 +68,16 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
                 </label>
               ))}
             </fieldset>
-            <fieldset disabled>
+            <fieldset>
               <legend class="pb-1.5 text-lg font-bold">Qué hace</legend>
-              <p class="text-paper-muted mb-1">Todavía no se puede marcar: por ahora todos entran solo a mirar.</p>
-              {LATER.map((label) => (
-                <label class="text-paper-muted flex min-h-11 items-center gap-2.5">
-                  <input type="checkbox" disabled class="size-5.5 flex-none" />
-                  {label}
+              <p class="text-paper-muted mb-1">Sin nada marcado, entra solo a mirar.</p>
+              {powers.map(([key, label]) => (
+                <label class="flex min-h-11 items-start gap-2.5 py-2">
+                  <input type="checkbox" name={key} checked={chosen.can?.[key]} aria-labelledby={`does-${key}`} aria-describedby={`about-${key}`} class="accent-link size-5.5 flex-none" />
+                  <span>
+                    <span id={`does-${key}`}>{label}</span>
+                    <span id={`about-${key}`} class="text-paper-muted block text-sm">{EXPLAINED[key]}</span>
+                  </span>
                 </label>
               ))}
             </fieldset>

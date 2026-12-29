@@ -36,21 +36,37 @@ test("el dueño suma a una cuenta, y le cambia lo que ve", async (t) => {
   assert.match(form, /Sumar a TintaRoja<\/h2>/);
   // Recién sumado ve Jugadores y Gráficos, salvo que el dueño lo cambie.
   const marked = [...form.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([input]) => [/name="(\w+)"/.exec(input)?.[1], /\schecked/.test(input), /\sdisabled/.test(input)]);
-  assert.deepEqual(marked, [["players", true, false], ["charts", true, false], ["console", false, false], ...Array(3).fill([undefined, false, true])]);
+  assert.deepEqual(marked, [["players", true, false], ["charts", true, false], ["console", false, false], ["power", false, false], ["moderate", false, false], ["commands", false, false]], "lo que hace arranca sin marcar");
+  assert.match(form, /equivale a ser operador/);
   assert.equal(await status(), 404);
 
   const id = idIn(add);
   assert.equal((await press({ accion: "guardar", id, players: "on" })).status, 303);
   assert.deepEqual([await status(), await status("/jugadores"), await status("/graficos")], [200, 200, 404]);
-  assert.match(await members(), /TintaRoja<[^]*Ve Jugadores<[^]*Ya están todas las cuentas/);
+  assert.match(await members(), /TintaRoja<[^]*Ve Jugadores\.<[^]*Ya están todas las cuentas/);
 
   const edit = await link("Cambiar los permisos de TintaRoja");
   assert.match(await members(edit), /Permisos de TintaRoja<\/h2>/);
   await press({ accion: "guardar", id: idIn(edit), charts: "on", console: "on" });
   assert.deepEqual([await status("/jugadores"), await status("/graficos"), await status("/consola")], [404, 200, 200]);
-  assert.match(await members(), /Ve Gráficos, Consola</);
+  assert.match(await members(), /Ve Gráficos, Consola\.</);
   await press({ accion: "guardar", id });
-  assert.match(await members(), /Ve solo el Inicio, el historial de tramposos y la bitácora</);
+  assert.match(await members(), /Ve solo el Inicio, el historial de tramposos y la bitácora\.</);
+});
+
+test("el dueño marca lo que hace un miembro, y eso marca lo que necesita ver", async (t) => {
+  const { url, members, press, link, status, newcomer } = await panelWith(t);
+  const id = idIn(await link("Sumar a TintaRoja"));
+  const ask = async (action: string, params: object = {}) =>
+    (await send(`${url}/api/servers/1/action`, { method: "POST", headers: { ...newcomer, origin: url, "content-type": "application/json" }, body: JSON.stringify({ action, params }) })).status;
+  await press({ accion: "guardar", id, power: "on" });
+  assert.match(await members(), /Ve solo el Inicio[^<]*\. Puede prender y apagar\.</);
+  assert.equal(await ask("server.stop"), 200);
+  await press({ accion: "guardar", id, moderate: "on", commands: "on" });
+  assert.match(await members(), /Ve Jugadores, Consola\. Puede manejar jugadores, mandar comandos\.</);
+  assert.deepEqual([await status("/jugadores"), await status("/consola"), await ask("console.send", { command: "say hola" }), await ask("server.stop")], [200, 200, 200, 403]);
+  await press({ accion: "guardar", id });
+  assert.deepEqual([await ask("players.kick", { name: "ElZorro" }), await ask("console.send", { command: "say hola" })], [403, 403]);
 });
 
 test("para sacar a alguien hay que confirmarlo, y se lo puede volver a sumar", async (t) => {

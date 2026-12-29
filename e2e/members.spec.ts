@@ -20,7 +20,6 @@ test("sumar a alguien, cambiarle lo que ve y sacarlo, con su panel abierto", asy
   await page.goto("/servers/1");
   await page.getByRole("link", { name: "Miembros" }).click();
   await page.getByRole("link", { name: "Sumar a TintaRoja" }).click();
-  await expect(page.getByRole("checkbox", { name: "Prender, apagar y reiniciar" })).toBeDisabled();
   await page.getByRole("button", { name: "Sumar al server" }).click();
   const row = page.getByRole("listitem").filter({ hasText: "TintaRoja" });
   await expect(row).toContainText("Ve Jugadores, Gráficos");
