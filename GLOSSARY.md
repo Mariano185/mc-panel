@@ -53,7 +53,7 @@ Lo que comparten el panel y la app del celular para calcular el código. Se pasa
 _Evitar_: contraseña, secreto
 
 **Admin**:
-La cuenta a cargo de la instalación. Crea las invitaciones y puede ver, apagar o borrar cualquier server. La consola de uno la ve solo si es su dueño o si el dueño se la marcó.
+La cuenta a cargo de la instalación. Crea las invitaciones y puede ver, prender, apagar o borrar cualquier server. La consola de uno la ve solo si es su dueño o si el dueño se la marcó.
 _Evitar_: superusuario, root
 
 **Dueño**:
@@ -65,7 +65,7 @@ Una cuenta que el dueño sumó a un server, con los permisos que le dio.
 _Evitar_: invitado, colaborador
 
 **Permiso**:
-Lo que el dueño le marca a un miembro. De lo que ve: Jugadores, Gráficos y Consola. De lo que hace: prender, apagar y reiniciar el server; echar, banear y manejar la lista blanca; o mandar comandos, que equivale a ser operador en el juego. El Inicio, la bitácora y el historial de tramposos no necesitan ninguno.
+Lo que el dueño le marca a un miembro. De lo que ve: Jugadores, Gráficos y Consola. De lo que hace: Prender y apagar, que es también reiniciar; Manejar jugadores, que es echar, banear y cambiar la lista blanca, e incluye ver Jugadores; y Mandar comandos, que incluye ver Consola y equivale a ser operador en el juego. El Inicio, la bitácora y el historial de tramposos no necesitan ninguno.
 _Evitar_: rol, privilegio
 
 **Papelera**:
