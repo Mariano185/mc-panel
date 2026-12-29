@@ -29,7 +29,9 @@ export const inventedAddress = (index: number) => `203.0.113.${10 + index}`;
 export function inventedActivity(startedAt: number, players: Player[], seed: number): ActivityItem[] {
   const random = seededRandom(seed);
   const off = timesOff(startedAt);
-  const past: Omit<ActivityItem, "id">[] = off.flatMap(({ from, to }): Omit<ActivityItem, "id">[] => [{ at: from, kind: "stopped" }, { at: to, kind: "started" }]);
+  const past: Omit<ActivityItem, "id">[] = off.flatMap(({ from, to, stoppedBy, startedBy }): Omit<ActivityItem, "id">[] => [
+    { at: from - 14 * SECOND, kind: "stop", by: stoppedBy }, { at: from, kind: "stopped" }, { at: to - 6 * SECOND, kind: "start", by: startedBy }, { at: to, kind: "started" },
+  ]);
   // Una caída, a una hora en la que no jugaba nadie.
   const crashedAt = startedAt - 5 * DAY - 6 * HOUR;
   past.push({ at: crashedAt, kind: "crashed" }, { at: crashedAt + 45 * SECOND, kind: "started" });
@@ -37,6 +39,7 @@ export function inventedActivity(startedAt: number, players: Player[], seed: num
     const lastJoin = status === "online" ? since : since - 2 * HOUR;
     past.push({ at: lastJoin, kind: "join", player });
     if (status !== "online") past.push({ at: since, kind: "leave", player });
+    if (status === "banned") past.push({ at: since, kind: "ban", player, by: "MateAmargo" });
     // Antes, algunos días, un rato.
     for (let day = 1; day <= 29; day++) {
       const join = startedAt - day * DAY + Math.floor(random() * 6 * HOUR);
@@ -118,9 +121,9 @@ export function inventedCheats(now: number, activity: ActivityItem[], seed: numb
 function timesOff(startedAt: number) {
   const firstOff = startedAt - 12 * DAY;
   return [
-    { from: firstOff, to: firstOff + 14 * HOUR },
+    { from: firstOff, to: firstOff + 14 * HOUR, stoppedBy: "MateAmargo", startedBy: "ElZorro" },
     // El último termina cuando se prendió por última vez.
-    { from: startedAt - 2 * HOUR - 10 * MINUTE, to: startedAt },
+    { from: startedAt - 2 * HOUR - 10 * MINUTE, to: startedAt, stoppedBy: "ElZorro", startedBy: "MateAmargo" },
   ];
 }
 
