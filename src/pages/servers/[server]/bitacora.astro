@@ -7,11 +7,13 @@ import { readFilters } from "../../../lib/logs";
 import { statusFor } from "../../../lib/visible";
 
 const { search } = Astro.url;
+const server = Astro.locals.server!;
+const commands = server.can.console;
 // Si falta algo, la pantalla lo vuelve a pedir y dice por qué no está.
 const [status, page, players] = await Promise.all([
-  statusFor(Astro.locals.server!),
-  askAgent("activity.page", readFilters(ACTIVITY_LOG, search)).catch(() => null),
-  askAgent("activity.players", {}).catch(() => null),
+  statusFor(server),
+  askAgent("activity.page", { ...readFilters(ACTIVITY_LOG, search), commands }).catch(() => null),
+  askAgent("activity.players", { commands }).catch(() => null),
 ]);
 ---
 

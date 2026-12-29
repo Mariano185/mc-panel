@@ -26,6 +26,7 @@ export function whyNotAsk(server: Server, action: string, params: unknown): stri
   if (server.role === "owner") return null;
   const needs = NEEDS.get(action);
   if (needs === undefined || (needs !== null && !server.can[needs])) return "No tenés permiso para eso en este server.";
+  if (asksForCommands(params) && !server.can.console) return "Los comandos los ve solo quien puede ver la consola.";
   return action === "console.send" && isPowerCommand(params) && !server.can.power ? "Para apagar o reiniciar hace falta también el permiso de prender y apagar." : null;
 }
 
@@ -33,6 +34,9 @@ const isPowerCommand = (params: unknown) => {
   const command = (params as { command?: unknown } | null)?.command;
   return typeof command === "string" && powerCommand(command) !== null;
 };
+
+/** Los de la bitácora. Si no se los pide, el agente no los manda. */
+const asksForCommands = (params: unknown) => Boolean((params as { commands?: unknown } | null)?.commands);
 
 /** Si puede cambiar algo. */
 export const canChange = ({ can }: Server) => (Object.keys(DOES) as Permission[]).some((key) => can[key]);

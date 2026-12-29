@@ -7,7 +7,7 @@ import type { Server } from "./servers.ts";
 
 /*
  * Lo que sale del panel hacia el navegador de quien entró a un server. El agente no sabe de cuentas: contesta todo,
- * y lo que esa cuenta no puede ver se saca acá.
+ * y lo que esa cuenta no puede ver se saca acá. Los comandos de la bitácora ni se le piden (`snapshot.ts`).
  */
 
 /** Para quien no puede cambiar nada, el server es de solo lectura. */
@@ -37,6 +37,7 @@ export function visibleEvent(server: Server, event: LiveEvent): LiveEvent | null
   if (event.type === "status") return { ...event, status: visibleStatus(server, event.status) };
   if (event.type === "players") return { ...event, players: visiblePlayers(server, event.players) };
   if (event.type === "whitelist" && !server.can.players) return null;
+  if (event.type === "activity" && !server.can.console && event.item.kind === "command") return null;
   if (event.type === "console" && !server.can.console && event.line.kind !== "chat") return null;
   return event;
 }
