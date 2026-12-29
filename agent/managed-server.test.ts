@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { ask, serve } from "../test/agent.ts";
+import { container, startFakeDocker } from "../test/fake-docker.ts";
+import { ServerContainer } from "./container.ts";
+import type { GameStatus } from "./game-status.ts";
+import { ManagedServer } from "./managed-server.ts";
+
+const S = 1000;
+const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
+
+/** Maneja un server que corre en un Docker de mentira. */
+async function manage(t: TestContext) {
+  const docker = await startFakeDocker(t);
+  docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
+  const world = { game: GAME as GameStatus | null };
+  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 300 });
+  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent" }, own);
+  await server.look();
+  const { socketPath } = await serve(t, server);
+  return {
+    docker, server, world,
+    send: (command: string, account?: string) => ask(socketPath, "console.send", { command }, account),
+    activity: async () => (await ask(socketPath, "activity.list", { commands: true })).data as { kind: string; by?: string; command?: string }[],
+    ask: (action: string, params?: object) => ask(socketPath, action, params),
+  };
+}
+
+test("un comando llega idéntico a la entrada del server, y queda anotado con la cuenta", async (t) => {
+  const { docker, send, activity, ask } = await manage(t);
+  assert.equal((await ask("server.status")).data.readOnly, false);
+  const text = "say ~`!@#$%^&*()_-+={[}]|\\:;\"'<,>.?/ ñandú ¿qué? 🎉";
+  assert.equal((await send(text, "TintaRoja")).ok, true);
+  assert.equal(docker.input, `${text}\n`);
+  const [{ kind, by, command }] = (await activity()) as [{ kind: string; by?: string; command?: string }];
+  assert.deepEqual([kind, by, command], ["command", "TintaRoja", text]);
+});
+
+test("dos comandos mandados a la vez llegan enteros, uno después del otro", async (t) => {
+  const { docker, send } = await manage(t);
+  docker.inputDelayMs = 20;
+  const commands = Array.from({ length: 8 }, (_, i) => `say ${String(i).repeat(200)}`);
+  const replies = await Promise.all(commands.map((command) => send(command)));
+  assert.ok(replies.every(({ ok }) => ok));
+  assert.deepEqual(docker.input.split("\n").filter(Boolean).sort(), commands);
+});
+
+test("lo que todavía no se puede hacer bien se rechaza con una explicación, sin mandarle nada al server", async (t) => {
+  const { docker, send, ask, activity } = await manage(t);
+  for (const command of ["stop", "/STOP", "minecraft:restart"]) {
+    const { ok, error } = await send(command);
+    assert.deepEqual([ok, error.code], [false, "invalid_state"], command);
+    assert.match(error.message, /todavía no se puede (apagar|reiniciar)/);
+  }
+  const player = { name: "Lunita22" };
+  for (const [action, params] of [
+    ["server.start"], ["server.stop"], ["server.restart"], ["players.kick", player], ["players.ban", player], ["players.unban", player],
+    ["whitelist.enable"], ["whitelist.disable"], ["whitelist.add", player], ["whitelist.remove", player],
+  ] as const) {
+    assert.match((await ask(action, params)).error.message, /todavía no se puede/, action);
+  }
+  assert.equal(docker.input, "");
+  assert.deepEqual(await activity(), []);
+});

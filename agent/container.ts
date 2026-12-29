@@ -1,5 +1,6 @@
+import { once } from "node:events";
 import { type ContainerOptions, containerTemplate } from "./container-template.ts";
-import { Docker } from "./docker.ts";
+import { Docker, TIMEOUT_MS } from "./docker.ts";
 import type { Service } from "./service.ts";
 import type { Usage } from "./usage.ts";
 
@@ -37,13 +38,17 @@ interface Stats {
 export class ServerContainer {
   readonly #docker: Docker;
   readonly #name: string;
+  readonly #timeoutMs: number;
+  /** Termina cuando se escribió lo último que se mandó. */
+  #typing: Promise<void> = Promise.resolve();
   readonly #warn: (message: string) => void;
   /** Si ya avisó que no existe. */
   #toldMissing = false;
 
-  constructor({ socketPath, name, timeoutMs, warn = console.error }: { socketPath: string; name: string; timeoutMs?: number; warn?: (message: string) => void }) {
+  constructor({ socketPath, name, timeoutMs = TIMEOUT_MS, warn = console.error }: { socketPath: string; name: string; timeoutMs?: number; warn?: (message: string) => void }) {
     this.#docker = new Docker(socketPath, timeoutMs);
     this.#name = name;
+    this.#timeoutMs = timeoutMs;
     this.#warn = warn;
   }
 
@@ -92,6 +97,20 @@ export class ServerContainer {
     const info = (await this.#docker.get("/info")) as { SecurityOptions?: string[] } | null;
     if (!info?.SecurityOptions?.includes("name=rootless")) throw new Error("Docker tiene que correr sin root.");
     await this.#docker.post(`/containers/create?name=${encodeURIComponent(this.#name)}`, containerTemplate(options));
+  }
+
+  /** Escribe una línea en la entrada del server, como si alguien la tipeara. De a una: así dos a la vez no se mezclan. */
+  type(line: string): Promise<void> {
+    if (/[\r\n]/.test(line)) throw new Error("Va una sola línea por vez.");
+    const typed = this.#typing.then(() => this.#type(line));
+    this.#typing = typed.catch(() => {});
+    return typed;
+  }
+
+  async #type(line: string) {
+    const input = await this.#docker.attach(encodeURIComponent(this.#name), AbortSignal.timeout(this.#timeoutMs));
+    input.resume().end(`${line}\n`);
+    await once(input, "close");
   }
 
   /** Lo que gasta ahora. Docker lo saca del mismo lado que el agente cuando mira un servicio. */

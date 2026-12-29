@@ -72,7 +72,6 @@ export interface MinecraftServer extends ReadableServer {
   /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. Un ban de su IP sin su nombre queda. */
   unban(name: string): Promise<void>;
 
-  whitelist(): Promise<Whitelist>;
   /** Prenderla no echa a los que están jugando, aunque no figuren: recién al salir no pueden volver a entrar. */
   setWhitelistEnabled(enabled: boolean): Promise<void>;
   /** Cualquier nombre válido, aunque nunca haya entrado. */

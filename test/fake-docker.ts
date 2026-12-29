@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
 import type { TestContext } from "node:test";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../agent/samples/${name}`, import.meta.url), "utf8"));
@@ -27,6 +28,7 @@ export type FakeContainer = ReturnType<typeof container>;
 /** Un Docker de mentira en su propio socket, con un solo contenedor. Contesta como el verdadero. */
 export async function startFakeDocker(t: TestContext, name = "server-de-prueba") {
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
+  const inputs = new Set<Duplex>();
   const docker = {
     socketPath: join(dir, "docker.sock"),
     container: null as FakeContainer,
@@ -40,11 +42,18 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     rootless: true,
     /** Lo que le pidieron que cree. */
     created: [] as any[],
+    /** Lo que recibió el server en su entrada, tal cual. */
+    input: "",
+    /** Lo que recibiría apenas prenda. */
+    waitingInput: "",
+    /** Cuánto tarda en pasarle al server lo que se le escribe. */
+    inputDelayMs: 0,
     /** Lo que le pidieron: el método y la dirección, sin la versión. */
     requests: [] as string[],
     close: () => new Promise<void>((resolve) => {
       server.close(() => resolve());
       server.closeAllConnections();
+      for (const input of inputs) input.destroy();
     }),
     open: () => new Promise<void>((resolve) => server.listen(docker.socketPath, resolve)),
   };
@@ -76,6 +85,22 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     }
     if (!container || path !== `/containers/${name}/json`) return send(404, { message: `No such container: ${name}` });
     send(200, container);
+  });
+  // Como el verdadero: pasa a ser una conexión directa con la entrada, y la cierra cuando ya le pasó todo al server.
+  server.on("upgrade", (request, socket) => {
+    const { pathname, searchParams } = new URL(request.url!, "http://docker");
+    const path = pathname.replace(/^\/v1\.\d+/, "");
+    docker.requests.push(`${request.method} ${path}`);
+    if (!docker.container || path !== `/containers/${name}/attach` || searchParams.get("stdin") !== "1" || searchParams.get("stream") !== "1") {
+      return void socket.end('HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"message":"No such container"}\n');
+    }
+    socket.write("HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n");
+    inputs.add(socket);
+    socket.on("error", () => {}).on("close", () => inputs.delete(socket));
+    // Con el server apagado, lo que se escribe queda esperando a que prenda.
+    const isOn = (docker.container.State as { Status?: unknown }).Status === "running";
+    socket.on("data", (text: Buffer) => (docker[isOn ? "input" : "waitingInput"] += text));
+    socket.on("end", () => isOn && setTimeout(() => socket.end(), docker.inputDelayMs));
   });
   await docker.open();
   t.after(async () => {
