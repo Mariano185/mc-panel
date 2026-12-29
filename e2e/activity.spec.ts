@@ -13,7 +13,7 @@ test.beforeEach(async ({ logIn }) => logIn());
 const older = (page: Page) => page.getByRole("button", { name: "Ver más atrás" });
 const text = (at: number, options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("es-AR", { timeZone: ZONE, hourCycle: "h23", ...options });
 
-const everything = (server: SimulatedServer) => readAll((query) => server.activityPage(query), describeActivity);
+const everything = (server: SimulatedServer) => readAll((query) => server.activityPage({ ...query, commands: true }), describeActivity);
 
 test("la bitácora va por día, y se puede ir hacia atrás hasta los 30 días", async ({ page, server }) => {
   await page.goto("/servers/1");
@@ -53,7 +53,8 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => !entry.player || /el server$/.test(entry.text)));
   await page.getByRole("button", { name: "Desde el panel" }).click();
   await expect.poll(() => rows(page).allTextContents().then((texts) => texts.map((text) => text.split(" ").slice(1).join(" ")))).toEqual([
-    "MateAmargo prendió el server", "ElZorro apagó el server", "MateAmargo baneó a RompeTodo99", "ElZorro prendió el server", "MateAmargo apagó el server",
+    "MateAmargo prendió el server", "ElZorro apagó el server", 'MateAmargo mandó "time set day"', 'MateAmargo mandó "say mañana a la noche hay evento"',
+    'MateAmargo mandó un "authme". Lo que escribió no se guarda: puede tener una contraseña', "MateAmargo baneó a RompeTodo99", "ElZorro prendió el server", "MateAmargo apagó el server",
   ]);
   await page.getByRole("button", { name: "El server" }).click();
   await player.selectOption("Lunita22");
@@ -84,11 +85,11 @@ test("quien ve la consola encuentra los comandos con su filtro, y el texto se ve
   await page.goto("/servers/1/bitacora");
   await page.getByRole("button", { name: "Comandos" }).click();
   await expect(page).toHaveURL("/servers/1/bitacora?ver=comandos");
-  await expect(rows(page)).toHaveText([/ElZorro mandó "time set day"$/]);
+  await expect(rows(page)).toHaveText([/ElZorro mandó "time set day"$/, /MateAmargo mandó "time set day"$/, /MateAmargo mandó "say mañana a la noche hay evento"$/, /MateAmargo mandó un "authme"\. Lo que escribió no se guarda: puede tener una contraseña$/]);
   server.recordAction({ kind: "command", command: `say ${html}`, by: "MateAmargo" });
   await expect(rows(page).first()).toContainText(`MateAmargo mandó "say ${html}"`);
   await expect(rows(page).getByRole("img")).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Quién" }).selectOption("MateAmargo");
+  await page.getByRole("combobox", { name: "Quién" }).selectOption("ElZorro");
   await expect(rows(page)).toHaveCount(1);
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
@@ -98,7 +99,7 @@ test("quien ve la consola encuentra los comandos con su filtro, y el texto se ve
   await page.goto("/servers/1/bitacora");
   await expect(rows(page)).toHaveCount(50);
   await older(page).click();
-  await expect(page.getByText('"time set day"')).toBeVisible();
+  await expect(page.getByText('ElZorro mandó "time set day"')).toBeVisible();
 
   const member = await pageAs(browser, panel, DEMO_MEMBER);
   await member.goto("/servers/1/bitacora?ver=comandos");
