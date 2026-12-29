@@ -4,7 +4,8 @@ import { type ActionName, actions } from "../agent/actions.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { DEMO_MEMBER, DEMO_NEWCOMER } from "../src/lib/demo.ts";
-import { saveMember, type Sees } from "../src/lib/members.ts";
+import { saveMember } from "../src/lib/members.ts";
+import type { Permissions } from "../src/lib/permissions.ts";
 import { send } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 import { openTab } from "./tab.ts";
@@ -31,9 +32,9 @@ async function panelWith(t: TestContext) {
     };
   };
   /** Una cuenta nueva, sumada al server con esos permisos. */
-  const member = (sees: Partial<Sees> = {}, name = "Tincho_7") => {
+  const member = (can: Partial<Permissions> = {}, name = "Tincho_7") => {
     const { lastInsertRowid } = db.prepare("INSERT INTO accounts (name, password_hash, created_at) VALUES (?, '', 0)").run(name);
-    saveMember(db, 1, Number(lastInsertRowid), { players: false, charts: false, console: false, ...sees });
+    saveMember(db, 1, Number(lastInsertRowid), { players: false, charts: false, console: false, ...can });
     return as(name);
   };
   return { ...panel, server, db, member, admin: as(), owner: as(DEMO_NEWCOMER) };

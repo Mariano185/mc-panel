@@ -17,16 +17,16 @@ export const statusFor = (server: Server) => askAgent("server.status", {}).then(
 
 /** Sin permiso para ver Jugadores, solo los conectados, desde cuándo y si están en creativo: lo que hace falta para el Inicio. */
 const visiblePlayers = (server: Server, players: Player[]) =>
-  server.sees.players ? players : players.filter(({ status }) => status === "online").map(({ name, status, since, creative }) => ({ name, status, since, ...(creative && { creative }) }) as Player);
+  server.can.players ? players : players.filter(({ status }) => status === "online").map(({ name, status, since, creative }) => ({ name, status, since, ...(creative && { creative }) }) as Player);
 
 export function visibleSnapshot(server: Server, snapshot: Snapshot): Snapshot {
   const { status, players, console: lines, whitelist } = snapshot;
   return {
     ...snapshot,
     status: visibleStatus(server, status),
-    console: server.sees.console ? lines : lines.filter((line) => inBubble(line, status.now)),
+    console: server.can.console ? lines : lines.filter((line) => inBubble(line, status.now)),
     players: visiblePlayers(server, players),
-    whitelist: server.sees.players ? whitelist : null,
+    whitelist: server.can.players ? whitelist : null,
   };
 }
 
@@ -35,7 +35,7 @@ export function visibleEvent(server: Server, event: LiveEvent): LiveEvent | null
   if (event.type === "snapshot") return { ...event, snapshot: visibleSnapshot(server, event.snapshot) };
   if (event.type === "status") return { ...event, status: visibleStatus(server, event.status) };
   if (event.type === "players") return { ...event, players: visiblePlayers(server, event.players) };
-  if (event.type === "whitelist" && !server.sees.players) return null;
-  if (event.type === "console" && !server.sees.console && event.line.kind !== "chat") return null;
+  if (event.type === "whitelist" && !server.can.players) return null;
+  if (event.type === "console" && !server.can.console && event.line.kind !== "chat") return null;
   return event;
 }
