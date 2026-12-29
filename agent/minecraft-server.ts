@@ -197,15 +197,16 @@ export interface ActivityItem {
 }
 
 /** De qué se puede filtrar la bitácora. */
-export const ACTIVITY_FILTERS = ["players", "server"] as const;
+export const ACTIVITY_FILTERS = ["players", "server", "panel"] as const;
+export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 
 export interface ActivityQuery {
   /** Solo lo anterior al renglón con este número. Si falta, lo último. */
   before?: number;
-  /** Solo lo de este jugador. */
+  /** Solo lo de este jugador, o lo que hizo la cuenta con ese nombre. */
   player?: string;
-  /** Solo las entradas y salidas, o solo lo del server. Si falta, todo. */
-  kind?: (typeof ACTIVITY_FILTERS)[number];
+  /** Solo las entradas y salidas, solo lo del server o solo lo que se hizo desde el panel. Si falta, todo. */
+  kind?: ActivityFilter;
 }
 
 export type ActivityPage = Page<ActivityItem>;

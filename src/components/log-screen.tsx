@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { ServerStatus } from "../../agent/minecraft-server.ts";
-import type { Page } from "../../agent/pages.ts";
+import type { Involved, Page } from "../../agent/pages.ts";
 import { goTo, useAddressSearch } from "@/hooks/use-address";
 import { useAgentNow } from "@/hooks/use-agent-now";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -37,7 +37,7 @@ interface Props<Item, K extends string> {
  * La pantalla de la bitácora, o de algo parecido: por día y con lo más nuevo arriba. Los filtros van en la dirección de la
  * página: `search` es la que se usó para armarla.
  */
-export function LogScreen<Item extends { id: number; player?: string }, K extends string>({ log, title, titleColor, intro, notice, status, recent, initial, search }: Props<Item, K>) {
+export function LogScreen<Item extends { id: number } & Involved, K extends string>({ log, title, titleColor, intro, notice, status, recent, initial, search }: Props<Item, K>) {
   const filters = readFilters(log, useAddressSearch(search));
   const players = useLogPlayers(log, initial.players, status, recent);
   return (
@@ -61,7 +61,7 @@ function Filters<K extends string>({ log, filters, players }: { log: Pick<Log<ne
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
       <label className="flex flex-col gap-1">
-        <span className="font-medium">Jugador</span>
+        <span className="font-medium">Quién</span>
         <select disabled={!hydrated} value={player} onChange={(event) => change({ player: event.target.value })} className="bg-card border-input h-11 min-w-44 rounded-md border px-2">
           <option value="">Todos</option>
           {(player && !players.includes(player) ? [...players, player] : players).map((name) => <option key={name}>{name}</option>)}

@@ -14,12 +14,12 @@ const T0 = Date.UTC(2026, 0, 31, 12);
 const GAME = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 
 /** Un agente que ya tiene esa bitácora guardada, una cosa por minuto. El server está prendido. */
-async function agentWith(t: TestContext, past: [ActivityKind, string?][], { saved = true } = {}) {
+async function agentWith(t: TestContext, past: [ActivityKind, string?, string?][], { saved = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "mc-panel-"));
   const history = History.open(join(dir, "history.sqlite"), () => world.now);
   t.after(() => (history.close(), rmSync(dir, { recursive: true, force: true })));
   const world = { now: T0, service: systemctlShow("prendido", { activeAt: T0 - 60 * MIN }) };
-  past.forEach(([kind, player], i) => history.addActivity({ id: i + 1, at: T0 + (i - past.length) * MIN, kind, ...(player && { player }) }));
+  past.forEach(([kind, player, by], i) => history.addActivity({ id: i + 1, at: T0 + (i - past.length) * MIN, kind, ...(player && { player }), ...(by && { by }) }));
   const server = new RealServer({ showService: async () => world.service, askGame: async () => GAME, history: saved ? history : null, now: () => world.now });
   await server.look();
   const { socketPath } = await serve(t, server);
@@ -86,6 +86,26 @@ test("la bitácora se puede filtrar por jugador, y por la gente o el server", as
   assert.deepEqual(await page({ player: "NuncaEntro" }), { items: [], more: false, newest: 124 });
   assert.deepEqual(await seen({ player: "ElZorro", kind: "server" }), [[], false]);
   for (const bad of [{ player: "@a" }, { player: 1 }, { kind: "todo" }, { kind: null }]) assert.equal((await ask(bad)).error?.code, "invalid_params");
+});
+
+test("lo que se hizo desde el panel se puede ver solo, y prender o apagar figura también con lo del server", async (t) => {
+  const by = "TintaRoja";
+  const { page, players } = await agentWith(t, [["started"], ["join", "ElZorro"], ["stop", undefined, by], ["leave", "ElZorro"], ["stopped"], ["start", undefined, by], ["started"], ["kick", "Lunita22", "MateAmargo"], ["whitelist_on", undefined, by]]);
+  const seen = async (params: object) => ids((await page(params)).items);
+  assert.deepEqual(await seen({ kind: "panel" }), [3, 6, 8, 9]);
+  assert.deepEqual(await seen({ kind: "server" }), [1, 3, 5, 6, 7]);
+  assert.deepEqual(await seen({ kind: "players" }), [2, 4]);
+  // Por nombre, tanto lo que hizo como lo que le hicieron.
+  assert.deepEqual(await seen({ player: "Lunita22" }), [8]);
+  assert.deepEqual(await seen({ player: "mateamargo" }), [8]);
+  assert.deepEqual(await seen({ player: by, kind: "server" }), [3, 6]);
+  assert.deepEqual(await players(), ["ElZorro", "Lunita22", "MateAmargo", by]);
+});
+
+test("un cambio desde el panel entre una caída y su arranque no los separa", async (t) => {
+  const people = (count: number) => Array.from({ length: count }, (): [ActivityKind, string] => ["join", "Cactus_7"]);
+  const { page } = await agentWith(t, [["crashed"], ["whitelist_on", undefined, "MateAmargo"], ["started"], ...people(49)]);
+  assert.deepEqual((await page()).items.slice(0, 3).map(({ kind }) => kind), ["crashed", "whitelist_on", "started"]);
 });
 
 test("dice quiénes aparecen en la bitácora, en orden y sin repetir", async (t) => {
