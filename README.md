@@ -35,19 +35,21 @@ Están separados para que un error en la web no alcance para ejecutar cualquier 
 
 ## Mirar un server de verdad
 
-El agente puede seguir un server que corra como servicio de systemd en la misma máquina. Copiá `.env.example` como `.env` y completá:
+El agente puede seguir un server que corra en la misma máquina, como servicio de systemd o en un contenedor de Docker. Copiá `.env.example` como `.env` y completá:
 
 | Variable | Qué es |
 |---|---|
-| `AGENT_MODE` | `real` |
+| `AGENT_MODE` | `real` si es un servicio de systemd, o `docker` si es un contenedor |
 | `MINECRAFT_DIR` | La carpeta del server |
-| `MINECRAFT_SERVICE` | El nombre de su servicio |
 | `MINECRAFT_PORT` | El puerto del juego |
+| `MINECRAFT_SERVICE` | Con `real`, el nombre de su servicio |
+| `MINECRAFT_CONTAINER` | Con `docker`, el nombre de su contenedor |
+| `DOCKER_SOCKET` | Con `docker`, el socket de un Docker [sin root](https://docs.docker.com/engine/security/rootless/), como `/run/user/1000/docker.sock` |
 | `AGENT_HISTORY` | Dónde guarda el historial de uso, la bitácora y las trampas. Si falta, en `data/history.sqlite` |
 
-Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta systemd 251 o más nuevo, y `enable-status=true` en la configuración de Minecraft, que es como viene. Las estadísticas se buscan donde Minecraft las guarda desde la versión 26.1: con uno anterior, solo se ven los jugadores que nombran el registro y los bans. Si el puerto no es el del juego, el panel va a decir que el server está prendido pero no contesta.
+Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta systemd 251 o más nuevo, o Docker 25 o más nuevo, y `enable-status=true` en la configuración de Minecraft, que es como viene. Las estadísticas se buscan donde Minecraft las guarda desde la versión 26.1: con uno anterior, solo se ven los jugadores que nombran el registro y los bans. Si el puerto no es el del juego, el panel va a decir que el server está prendido pero no contesta.
 
-**Solo mira.** Cada 2 segundos le pregunta a systemd por el servicio y al juego por su estado, con la misma consulta que hace Minecraft para su lista de servers. No necesita permisos especiales. `AGENT_READ_ONLY` viene prendida: todas las acciones que cambian algo se rechazan, y para un server de verdad ni siquiera están programadas.
+**Solo mira.** Cada 2 segundos le pregunta a systemd o a Docker por el server, y al juego por su estado, con la misma consulta que hace Minecraft para su lista de servers. No necesita permisos especiales. Si Docker no contesta, el panel lo dice y se recupera solo. `AGENT_READ_ONLY` viene prendida: todas las acciones que cambian algo se rechazan, y para un server de verdad ni siquiera están programadas.
 
 También lee el registro del server (`logs/latest.log`) para la consola, los que están conectados y la bitácora. De los demás archivos de `MINECRAFT_DIR` salen los que jugaron alguna vez, con sus estadísticas, los bans y la lista blanca. Se miran cada 2 segundos, pero se leen solo cuando cambian, y si uno está dañado queda lo último que se pudo leer. Los números de alguien conectado pueden venir atrasados, porque el server los guarda cada tanto. Si el registro empezó con gente ya jugando, como pasa después de medianoche, a esos los nombra el juego en la consulta de estado; si no los nombra a todos, el panel avisa cuántos conectados no se sabe quiénes son. Las IPs no salen del agente: el panel solo sabe si la de un jugador está baneada.
 
@@ -154,6 +156,7 @@ De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesi
 | `npm run build` | Compila el panel, con sus dependencias adentro |
 | `npm run plugin` | Compila y prueba el plugin en un contenedor. Queda en `plugin/target/` |
 | `npm run plugin:paper` | Además lo carga en un Paper descartable, sin abrir puertos. Al correrlo aceptás el [EULA de Minecraft](https://aka.ms/MinecraftEULA) para ese server |
+| `npm run test:container` | Prueba el agente con un contenedor de verdad, donde corre un server de mentira. Hace falta un Docker sin root |
 | `npm run demo:paper` | Levanta un Paper descartable en un contenedor, con el plugin, y el panel mirándolo. Hace falta un Docker sin root. Al cortarlo no queda nada prendido ni guardado, salvo las imágenes de Docker que bajó. También aceptás el EULA para ese server |
 | `npm run package` | Compila y arma en `release/` los archivos de una versión |
 | `npm run test:install` | Instala, actualiza y desinstala de verdad los archivos de `release/`. Como root, y solo en una máquina descartable con systemd |
