@@ -20,6 +20,22 @@ const commandLine = (page: Page) => page.getByRole("form", { name: "Mandar un co
 const onPlayer = (page: Page) => page.getByRole("group", { name: "Echar o banear" });
 const readOnly = (page: Page) => page.getByText("Solo lectura", { exact: false });
 
+test("con mandar comandos se escribe en la consola, y stop explica qué falta", async ({ page, panel, server }) => {
+  await logInWith(page, panel, { commands: true });
+  await page.goto("/servers/1");
+  await expect(power(page)).toHaveCount(0);
+  await page.goto("/servers/1/consola");
+  const field = commandLine(page).getByRole("textbox", { name: "Comando" });
+  await expect(field).toHaveAccessibleDescription("Se manda sin confirmar. Para stop y restart hace falta también el permiso de prender y apagar.");
+  await field.fill("say hola");
+  await field.press("Enter");
+  await expect(page.getByRole("region", { name: "Líneas del registro" })).toContainText("[Server] hola");
+  await field.fill("stop");
+  await field.press("Enter");
+  await expect(commandLine(page).getByRole("alert")).toHaveText("Para apagar o reiniciar hace falta también el permiso de prender y apagar.");
+  expect((await server.status()).shutdown).toBeNull();
+});
+
 test("con el server apagado, a quien no lo puede prender no se le dice que lo prenda", async ({ page, panel, server }) => {
   await server.kick("ElZorro");
   await server.kick("Lunita22");

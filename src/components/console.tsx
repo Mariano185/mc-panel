@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useLive } from "@/hooks/use-live";
 import { CONSOLE_FILTERS, type ConsoleFilter, emptyMessage, visibleLines } from "@/lib/console";
+import type { Permissions } from "@/lib/permissions";
 import { CommandLine } from "./command-line";
 import { ConsoleLog } from "./console-log";
 
 /**
  * La consola: lo que va diciendo el server, con filtros y un buscador que también se aplican a lo que llega,
- * y una línea para mandarle comandos.
+ * y una línea para mandarle comandos, si esta cuenta puede.
  */
-export function Console() {
+export function Console({ can }: { can: Permissions }) {
   const { snapshot } = useLive();
   const [filter, setFilter] = useState<ConsoleFilter>("all");
   const [search, setSearch] = useState("");
@@ -50,15 +51,18 @@ export function Console() {
       <ConsoleLog lines={lines} view={`${filter} ${showRcon} ${search} ${sent}`} empty={empty} />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
-          <CommandLine
-            status={snapshot?.status ?? null}
-            onSent={() => {
-              // Con un filtro o una búsqueda, la respuesta podría no verse.
-              setFilter("all");
-              setSearch("");
-              setSent((count) => count + 1);
-            }}
-          />
+          {can.commands && (
+            <CommandLine
+              status={snapshot?.status ?? null}
+              managesPower={can.power}
+              onSent={() => {
+                // Con un filtro o una búsqueda, la respuesta podría no verse.
+                setFilter("all");
+                setSearch("");
+                setSent((count) => count + 1);
+              }}
+            />
+          )}
         </div>
         <label className="flex min-h-11 cursor-pointer items-center gap-3 self-end lg:self-start">
           <input type="checkbox" checked={showRcon} onChange={(event) => setShowRcon(event.target.checked)} className="accent-primary size-5" />

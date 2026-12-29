@@ -4,5 +4,5 @@ import Panel from "../../../layouts/panel.astro";
 ---
 
 <Panel title="Consola">
-  <Console client:load />
+  <Console client:load can={Astro.locals.server!.can} />
 </Panel>
