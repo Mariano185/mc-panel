@@ -123,7 +123,7 @@ Cada persona entra con su nombre y su contraseña. La primera cuenta es la de ad
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
 
-El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio, el historial de tramposos y la bitácora los ven siempre. También marca lo que hacen:
+El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio, el historial de tramposos y la bitácora los ven siempre, menos los comandos, que son para quien ve la consola. También marca lo que hacen:
 
 - **Prender y apagar**: también reiniciar.
 - **Manejar jugadores**: echar, banear y cambiar la lista blanca. Incluye ver Jugadores.
@@ -132,6 +132,8 @@ El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores,
 Sin nada de eso, entran solo a mirar. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. El admin ve, prende y apaga cualquier server, pero no lee la consola de uno ajeno ni maneja sus jugadores, salvo que el dueño se lo marque.
 
 Prender, apagar, reiniciar, echar, banear y cambiar la lista blanca queda en la bitácora con la cuenta que lo hizo, como "MateAmargo apagó el server". Lo ven todos los que entran al server.
+
+Los comandos mandados desde la Consola también quedan, con su texto y con quién los mandó, pero les llegan solo a los que pueden ver la consola. De uno que puede llevar una contraseña, como `login` o `authme`, queda cuál se usó y nada más.
 
 En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
