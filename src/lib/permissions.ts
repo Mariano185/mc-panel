@@ -1,25 +1,32 @@
 import type { ActionName } from "../../agent/actions.ts";
 import type { Server } from "./servers.ts";
 
-/** Lo que una cuenta puede ver de un server o no. El Inicio, el historial de tramposos y la bitácora los ven todos los que entran. */
+/** Lo que una cuenta puede ver de un server. El Inicio, el historial de tramposos y la bitácora los ven todos los que entran. */
 export const SEES = { players: "Jugadores", charts: "Gráficos", console: "Consola" };
-export type Permission = keyof typeof SEES;
+/** Lo que puede hacer. */
+export const DOES = { power: "Prender y apagar" };
+export type Permission = keyof typeof SEES | keyof typeof DOES;
 export type Permissions = Record<Permission, boolean>;
+export const NOTHING: Permissions = { players: false, charts: false, console: false, power: false };
 
-/** Las acciones que solo miran, y el permiso que piden. Lo que no está acá cambia algo. */
-const READS = new Map<string, Permission | null>([
+/** El permiso que pide cada acción, o null si alcanza con entrar al server. La que no está acá la puede pedir solo el dueño. */
+const NEEDS = new Map<string, Permission | null>([
   ["server.status", null], ["activity.list", null], ["activity.page", null], ["activity.players", null], ["cheats.list", null], ["cheats.page", null], ["cheats.players", null], ["metrics.recent", null],
   ["metrics.history", "charts"], ["players.list", "players"], ["whitelist.get", "players"], ["console.history", "console"],
+  ["server.start", "power"], ["server.stop", "power"], ["server.restart", "power"],
 ] satisfies [ActionName, Permission | null][]);
 
-/** Si quien entró a este server puede pedir esa acción. Las que cambian algo son solo del dueño. */
+/** Si quien entró a este server puede pedir esa acción. */
 export function canAsk(server: Server, action: string): boolean {
   if (server.role === "owner") return true;
-  const needs = READS.get(action);
+  const needs = NEEDS.get(action);
   return needs === null || (needs !== undefined && server.can[needs]);
 }
 
-/** Qué puede hacer esta cuenta en el server, para darse cuenta de si cambió. */
+/** Si puede cambiar algo. */
+export const canChange = ({ can }: Server) => (Object.keys(DOES) as Permission[]).some((key) => can[key]);
+
+/** Qué puede esta cuenta en el server, para darse cuenta de si cambió. */
 export const accessTo = ({ role, can }: Server) => [role, ...Object.keys(can).filter((key) => can[key as Permission])].join(" ");
 
 /** Las pantallas de un server, en el orden del menú, y qué piden. */

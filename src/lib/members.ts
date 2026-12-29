@@ -1,6 +1,6 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { accessChanged } from "./access.ts";
-import type { Permissions } from "./permissions.ts";
+import type { Permission, Permissions } from "./permissions.ts";
 
 /** Una cuenta que entra al server, o que se podría sumar. */
 export interface Person {
@@ -10,28 +10,31 @@ export interface Person {
   can: Permissions | null;
 }
 
-interface PersonRow {
-  id: number;
-  name: string;
-  sees_players: number | null;
-  sees_charts: number | null;
-  sees_console: number | null;
+/** En qué columna se guarda cada permiso. */
+const COLUMNS: Record<Permission, string> = { players: "sees_players", charts: "sees_charts", console: "sees_console", power: "does_power" };
+const PERMISSIONS = Object.keys(COLUMNS) as Permission[];
+/** Las columnas, para leerlas. */
+export const MEMBER_COLUMNS = Object.values(COLUMNS).join(", ");
+
+/** Los permisos de un miembro según su renglón, o null si no lo es: ahí las columnas vienen vacías. */
+export function readPermissions(row: Record<string, unknown>): Permissions | null {
+  if (row[COLUMNS.players] === null) return null;
+  return Object.fromEntries(PERMISSIONS.map((permission) => [permission, row[COLUMNS[permission]] === 1])) as Permissions;
 }
 
 /** Todas las cuentas menos la del dueño, en el orden en que se crearon. */
 export const listPeople = (db: DatabaseSync, serverId: number): Person[] =>
-  (db.prepare(`SELECT accounts.id, name, sees_players, sees_charts, sees_console FROM accounts
+  (db.prepare(`SELECT accounts.id, name, ${MEMBER_COLUMNS} FROM accounts
     LEFT JOIN members ON account_id = accounts.id AND server_id = :server
-    WHERE accounts.id != (SELECT owner_id FROM servers WHERE id = :server) ORDER BY accounts.id`).all({ server: serverId }) as unknown as PersonRow[])
-    .map(({ id, name, sees_players, sees_charts, sees_console }) => ({
-      id, name, can: sees_players === null ? null : { players: sees_players === 1, charts: sees_charts === 1, console: sees_console === 1 },
-    }));
+    WHERE accounts.id != (SELECT owner_id FROM servers WHERE id = :server) ORDER BY accounts.id`).all({ server: serverId }) as unknown as { id: number; name: string }[])
+    .map((row) => ({ id: row.id, name: row.name, can: readPermissions({ ...row }) }));
 
-/** Suma esa cuenta al server, o le cambia lo que ve si ya estaba. */
+/** Suma esa cuenta al server, o le cambia lo que puede si ya estaba. */
 export function saveMember(db: DatabaseSync, serverId: number, accountId: number, can: Permissions) {
-  db.prepare(`INSERT INTO members (server_id, account_id, sees_players, sees_charts, sees_console) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT DO UPDATE SET sees_players = excluded.sees_players, sees_charts = excluded.sees_charts, sees_console = excluded.sees_console`)
-    .run(serverId, accountId, Number(can.players), Number(can.charts), Number(can.console));
+  const values: SQLInputValue[] = PERMISSIONS.map((permission) => Number(can[permission]));
+  db.prepare(`INSERT INTO members (server_id, account_id, ${MEMBER_COLUMNS}) VALUES (?, ?${", ?".repeat(values.length)})
+    ON CONFLICT DO UPDATE SET ${Object.values(COLUMNS).map((column) => `${column} = excluded.${column}`).join(", ")}`)
+    .run(serverId, accountId, ...values);
   accessChanged();
 }
 

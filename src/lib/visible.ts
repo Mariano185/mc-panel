@@ -2,6 +2,7 @@ import type { Player, ServerStatus } from "../../agent/minecraft-server.ts";
 import { askAgent } from "./agent.ts";
 import { inBubble } from "./bubbles.ts";
 import type { LiveEvent, Snapshot } from "./live.ts";
+import { canChange } from "./permissions.ts";
 import type { Server } from "./servers.ts";
 
 /*
@@ -9,8 +10,8 @@ import type { Server } from "./servers.ts";
  * y lo que esa cuenta no puede ver se saca acá.
  */
 
-/** Para quien no es el dueño, el server es de solo lectura. */
-export const visibleStatus = (server: Server, status: ServerStatus): ServerStatus => ({ ...status, readOnly: status.readOnly || server.role !== "owner" });
+/** Para quien no puede cambiar nada, el server es de solo lectura. */
+export const visibleStatus = (server: Server, status: ServerStatus): ServerStatus => ({ ...status, readOnly: status.readOnly || !canChange(server) });
 
 /** El estado con el que se arma una página, o null si el agente no contesta. */
 export const statusFor = (server: Server) => askAgent("server.status", {}).then((status) => visibleStatus(server, status), () => null);

@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { type ActionName, actions } from "../agent/actions.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { openAccounts } from "../src/lib/accounts-db.ts";
-import { DEMO_MEMBER, DEMO_NEWCOMER } from "../src/lib/demo.ts";
-import { saveMember } from "../src/lib/members.ts";
-import type { Permissions } from "../src/lib/permissions.ts";
+import { addDemoAccounts, DEMO_MEMBER, DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { listPeople, saveMember } from "../src/lib/members.ts";
+import { NOTHING, type Permission, type Permissions } from "../src/lib/permissions.ts";
 import { send } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 import { openTab } from "./tab.ts";
 
 /** El panel con el server a nombre de otro: así el admin es alguien más. */
-async function panelWith(t: TestContext) {
-  const server = new SimulatedServer({ seed: 1 });
+async function panelWith(t: TestContext, options: { readOnly?: boolean } = {}) {
+  const server = new SimulatedServer({ seed: 1, ...options });
   const panel = await startPanel({ server });
   const db = openAccounts(panel.accounts);
   t.after(() => (db.close(), panel.close()));
@@ -34,29 +37,69 @@ async function panelWith(t: TestContext) {
   /** Una cuenta nueva, sumada al server con esos permisos. */
   const member = (can: Partial<Permissions> = {}, name = "Tincho_7") => {
     const { lastInsertRowid } = db.prepare("INSERT INTO accounts (name, password_hash, created_at) VALUES (?, '', 0)").run(name);
-    saveMember(db, 1, Number(lastInsertRowid), { players: false, charts: false, console: false, ...can });
+    saveMember(db, 1, Number(lastInsertRowid), { ...NOTHING, ...can });
     return as(name);
   };
-  return { ...panel, server, db, member, admin: as(), owner: as(DEMO_NEWCOMER) };
+  return { ...panel, server, db, as, member, admin: as(), owner: as(DEMO_NEWCOMER) };
 }
 
-test("las acciones que cambian algo las puede pedir solo el dueño, y a los demás les llega que es solo para mirar", async (t) => {
-  const { server, admin, owner } = await panelWith(t);
+/** Lo que cambia algo en el server, y el permiso que pide. Está escrito aparte del panel a propósito: si alguno cambia, esta prueba lo dice. */
+const CHANGES: Partial<Record<ActionName, Permission>> = {
+  "server.start": "power", "server.stop": "power", "server.restart": "power",
+};
+
+test("cada acción que cambia algo la pide solo quien tiene su permiso, aunque mande el pedido a mano", async (t) => {
+  // En solo lectura el agente rechaza todo lo que le llega: así se sabe qué dejó pasar el panel, sin hacer nada de verdad.
+  const { member, admin, owner, as, db } = await panelWith(t, { readOnly: true });
+  const reached = async (who: ReturnType<typeof as>, action: string, params?: object) => {
+    const { status, code } = await who.ask(action as ActionName, params);
+    assert.ok(code === "read_only" || code === "forbidden" || status === 404, `${action}: ${status} ${code}`);
+    return code === "read_only";
+  };
+  const members = (Object.keys(NOTHING) as Permission[]).map((permission, i) => [permission, member({ [permission]: true }, `Tincho_${i}`)] as const);
+  db.prepare("INSERT INTO accounts (name, password_hash, created_at) VALUES ('Extraña', '', 0)").run();
+  const stranger = as("Extraña");
   for (const [action, { changes }] of Object.entries(actions)) {
     if (!changes) continue;
-    const reply = await admin.ask(action as ActionName, { name: "ElZorro", command: "list" });
-    assert.deepEqual([reply.status, reply.code], [403, "forbidden"], action);
+    const needs = CHANGES[action as ActionName];
+    assert.equal(await reached(owner, action), true, `${action}, el dueño`);
+    assert.equal(await reached(admin, action), needs === "power", `${action}, el admin`);
+    assert.equal((await stranger.ask(action as ActionName)).status, 404, `${action}, alguien que no está en el server`);
+    for (const [permission, who] of members) assert.equal(await reached(who, action), needs === permission, `${action}, con el permiso ${permission}`);
   }
-  assert.equal((await server.status()).playersOnline, 3);
+});
 
+test("los que ya eran miembros antes de que existieran estos permisos no pueden cambiar nada", async (t) => {
+  const path = join(mkdtempSync(join(tmpdir(), "mc-panel-")), "cuentas.sqlite");
+  t.after(() => rmSync(dirname(path), { recursive: true }));
+  // Como la dejó la versión anterior: sin las columnas de lo que hace cada uno.
+  const before = openAccounts(path);
+  addDemoAccounts(before);
+  before.exec("DROP TABLE members; CREATE TABLE members (server_id INTEGER NOT NULL, account_id INTEGER NOT NULL, sees_players INTEGER NOT NULL, sees_charts INTEGER NOT NULL, sees_console INTEGER NOT NULL, PRIMARY KEY (server_id, account_id)) STRICT");
+  before.exec("INSERT INTO members VALUES (1, 2, 1, 1, 1); PRAGMA user_version = 14");
+  before.close();
+  const db = openAccounts(path);
+  t.after(() => db.close());
+  assert.deepEqual(listPeople(db, 1)[0]!.can, { ...NOTHING, players: true, charts: true, console: true });
+  // Y si se vuelve atrás, la versión anterior sigue pudiendo sumar gente.
+  db.exec("INSERT INTO members (server_id, account_id, sees_players, sees_charts, sees_console) VALUES (1, 3, 1, 0, 0)");
+  assert.deepEqual(listPeople(db, 1)[1]!.can, { ...NOTHING, players: true });
+});
+
+test("a quien no puede cambiar nada le llega que es solo para mirar", async (t) => {
+  const { member, owner } = await panelWith(t);
+  const reader = member({ players: true, charts: true, console: true });
   const notice = /Solo lectura: desde acá podés mirar/;
-  const tab = await admin.openTab();
+  const tab = await reader.openTab();
   assert.equal((await tab.next("snapshot")).snapshot.status.readOnly, true);
-  assert.equal((await admin.ask("server.status")).data.readOnly, true);
-  assert.match((await admin.open()).body, notice);
+  assert.equal((await reader.ask("server.status")).data.readOnly, true);
+  assert.match((await reader.open()).body, notice);
 
+  const helper = member({ power: true }, "Tincho_8");
+  assert.equal((await helper.ask("server.status")).data.readOnly, false);
+  assert.doesNotMatch((await helper.open()).body, notice);
   assert.doesNotMatch((await owner.open()).body, notice);
-  assert.equal((await owner.ask("server.stop")).status, 200);
+  assert.equal((await helper.ask("server.stop")).status, 200);
   assert.equal((await tab.next("status")).status.readOnly, true);
 });
 

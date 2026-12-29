@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { saveMember } from "./members.ts";
+import { NOTHING } from "./permissions.ts";
 import { registerFirstServer } from "./servers.ts";
 import { codeAt, stepAt } from "./totp.ts";
 
@@ -26,7 +27,7 @@ export function addDemoAccounts(db: DatabaseSync) {
   db.prepare("UPDATE accounts SET code_key = ?, code_on = 1 WHERE id = ?").run(DEMO_KEY, owner);
   registerFirstServer(db, owner);
   const { id } = db.prepare("SELECT id FROM servers").get() as { id: number };
-  saveMember(db, id, add(DEMO_MEMBER, 0), { players: true, charts: true, console: false });
+  saveMember(db, id, add(DEMO_MEMBER, 0), { ...NOTHING, players: true, charts: true });
   add(DEMO_NEWCOMER, 0);
 }
 

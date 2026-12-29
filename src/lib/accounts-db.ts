@@ -43,6 +43,8 @@ const STEPS = [
     server_id INTEGER NOT NULL REFERENCES servers (id), account_id INTEGER NOT NULL REFERENCES accounts (id),
     sees_players INTEGER NOT NULL, sees_charts INTEGER NOT NULL, sees_console INTEGER NOT NULL, PRIMARY KEY (server_id, account_id)
   ) STRICT`,
+  // Y qué hace. Arranca sin marcar, también para los que ya estaban.
+  `ALTER TABLE members ADD COLUMN does_power INTEGER NOT NULL DEFAULT 0`,
 ];
 
 /** Abre la base de cuentas, o la crea. Si no se puede usar, falla y dice por qué. */
