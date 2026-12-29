@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { startAgent } from "./agent.ts";
 import { CheatFiles } from "./cheat-files.ts";
 import { type Config, readConfig } from "./config.ts";
+import { ServerContainer } from "./container.ts";
+import { DockerDown } from "./docker.ts";
 import { askGame } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
 import { LogFile } from "./log-file.ts";
@@ -39,23 +41,46 @@ function simulate(readOnly: boolean): Followed {
   return { server, stop: () => clearInterval(clock) };
 }
 
-async function watch({ dir, service, port, historyPath }: Extract<Config, { mode: "real" }>): Promise<Followed> {
+/** De dónde salen el estado y lo que gasta, y cómo nombrar al que lo prende en los errores. */
+function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
+  if (config.mode === "real") {
+    return {
+      name: `el servicio ${config.service}`,
+      service: () => showService(config.service),
+      usage: (group: string) => readUsage(join(CGROUPS, group)),
+    };
+  }
+  const container = new ServerContainer({ socketPath: config.dockerSocket, name: config.container });
+  return {
+    name: `el contenedor ${config.container}`,
+    service: () => container.look(),
+    usage: (id: string) => container.usage(id),
+    silentAs: "docker_silent" as const,
+  };
+}
+
+async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Followed> {
+  const { dir, port, historyPath } = config;
+  const { name, ...host } = hostOf(config);
   const log = join(dir, "logs", "latest.log");
   const history = await openHistory(historyPath);
   const server = new RealServer({
     history,
     warn: console.error,
-    service: () => showService(service),
+    ...host,
     askGame: () => askGame(port),
     log: new LogFile(log),
     playerFiles: new PlayerFiles(dir, { warn: console.error }),
     cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error }),
     rconSettings: () => readRconSettings(dir),
-    usage: (group) => readUsage(join(CGROUPS, group)),
     cpus: cpus().length,
   });
+  const cannotLook = `No se puede mirar ${name}.`;
   await server.look().catch((error: Error) => {
-    throw new Error(`No se puede mirar el servicio ${service}. ${error.message}`);
+    // Al prender la máquina, el agente puede llegar antes que Docker: el panel lo dice hasta que conteste.
+    const problem = `${cannotLook} ${error.message}`;
+    if (!(error instanceof DockerDown)) throw new Error(problem);
+    console.error(problem);
   });
   // Al arrancar se lee el registro entero, para tener las últimas líneas y saber quién está conectado.
   const cannotRead = `No se puede leer el registro ${log}.`;
@@ -68,8 +93,8 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
   const cannotMeasure = "No se puede medir el TPS.";
   void server.measureTps().catch((error: Error) => console.error(`${cannotMeasure} ${error.message}`));
   const stops = [
-    repeat(LOOK_EVERY_MS, () => server.look(), `No se puede mirar el servicio ${service}.`),
-    repeat(LOOK_EVERY_MS, () => server.measureUsage(), `No se puede leer lo que gasta el servicio ${service}.`),
+    repeat(LOOK_EVERY_MS, () => server.look(), cannotLook),
+    repeat(LOOK_EVERY_MS, () => server.measureUsage(), `No se puede leer lo que gasta ${name}.`),
     // El registro se lee mucho más seguido, para que el chat llegue enseguida.
     repeat(READ_LOG_EVERY_MS, () => server.readLog(), cannotRead),
     // Casi siempre alcanza con ver que ningún archivo cambió.
@@ -120,10 +145,10 @@ function repeat(ms: number, task: () => Promise<void>, problem: string): () => v
 
 async function main() {
   const config = readConfig(process.env);
-  const { server, stop } = config.mode === "real" ? await watch(config) : simulate(config.readOnly);
+  const { server, stop } = config.mode === "simulated" ? simulate(config.readOnly) : await watch(config);
   await mkdir(dirname(config.socketPath), { recursive: true });
   const agent = await startAgent({ server, socketPath: config.socketPath });
-  console.log(`Agente ${config.mode === "real" ? "" : "simulado "}escuchando en ${config.socketPath}${server.readOnly ? ", en solo lectura" : ""}`);
+  console.log(`Agente ${config.mode === "simulated" ? "simulado " : ""}escuchando en ${config.socketPath}${server.readOnly ? ", en solo lectura" : ""}`);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, async () => {

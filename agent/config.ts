@@ -1,9 +1,24 @@
 import { statSync } from "node:fs";
+import { isAbsolute } from "node:path";
 
-export type Config = { socketPath: string } & ({ mode: "simulated"; readOnly: boolean } | { mode: "real"; dir: string; service: string; port: number; historyPath: string });
+/** Lo que hace falta para mirar un server de verdad, lo prenda quien lo prenda. */
+interface Watched {
+  dir: string;
+  port: number;
+  historyPath: string;
+}
+
+export type Config = { socketPath: string } & (
+  | { mode: "simulated"; readOnly: boolean }
+  | ({ mode: "real"; service: string } & Watched)
+  | ({ mode: "docker"; container: string; dockerSocket: string } & Watched)
+);
 
 /** Los nombres que acepta systemd, sin comodines ni nada que parezca una opción. */
 const SERVICE_NAME = /^[A-Za-z0-9_][A-Za-z0-9:_.@-]*$/;
+
+/** Los nombres que acepta Docker. */
+const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]+$/;
 
 /** Junta todo lo que falta o está mal, para no tener que arreglarlo de a uno. */
 export class ConfigError extends Error {
@@ -23,7 +38,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   };
 
   const mode = env.AGENT_MODE || "simulated";
-  if (mode !== "simulated" && mode !== "real") throw new ConfigError(['AGENT_MODE tiene que ser "simulated" o "real".']);
+  if (mode !== "simulated" && mode !== "real" && mode !== "docker") throw new ConfigError(['AGENT_MODE tiene que ser "simulated", "real" o "docker".']);
   // Prendida de fábrica: para poder cambiar algo hay que pedirlo.
   const readOnly = env.AGENT_READ_ONLY || "true";
   if (readOnly !== "true" && readOnly !== "false") problems.push("AGENT_READ_ONLY tiene que ser true o false.");
@@ -33,14 +48,21 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   if (mode === "simulated") config = { mode, socketPath, readOnly: readOnly === "true" };
   else {
     if (readOnly === "false") problems.push("AGENT_READ_ONLY no puede ser false: por ahora, a un server de verdad solo se lo puede mirar.");
-    config = {
-      mode,
-      socketPath,
+    const watched: Watched = {
       dir: required("MINECRAFT_DIR", "la carpeta del server", isDirectory, "no es una carpeta que se pueda ver"),
-      service: required("MINECRAFT_SERVICE", "el servicio de systemd que lo prende", (name) => SERVICE_NAME.test(name), "no es un nombre de servicio válido"),
       port: Number(required("MINECRAFT_PORT", "el puerto del juego", isPort, "tiene que ser un puerto, de 1 a 65535")),
       historyPath: env.AGENT_HISTORY || "data/history.sqlite",
     };
+    if (mode === "real") config = { mode, socketPath, ...watched, service: required("MINECRAFT_SERVICE", "el servicio de systemd que lo prende", (name) => SERVICE_NAME.test(name), "no es un nombre de servicio válido") };
+    else {
+      config = {
+        mode,
+        socketPath,
+        ...watched,
+        container: required("MINECRAFT_CONTAINER", "el nombre del contenedor donde corre", (name) => CONTAINER_NAME.test(name), "no es un nombre de contenedor válido"),
+        dockerSocket: required("DOCKER_SOCKET", "el socket de Docker", isAbsolute, "tiene que ser una ruta completa, como /run/user/1000/docker.sock"),
+      };
+    }
   }
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
