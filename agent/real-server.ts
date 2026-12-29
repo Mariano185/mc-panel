@@ -527,7 +527,8 @@ export class RealServer implements ReadOnlyServer {
     const usage = await this.#sources.usage(usageOf);
     const now = this.#now();
     this.#lastUsage = { at: now, cpuUsec: usage.cpuUsec };
-    if (!before || now <= before.at) return;
+    // Si volvió a prender desde la última lectura, el procesador se cuenta de cero.
+    if (!before || now <= before.at || usage.cpuUsec < before.cpuUsec) return;
     const cpus = this.#sources.cpus ?? 1;
     const sample: MetricsSample = {
       at: now,
