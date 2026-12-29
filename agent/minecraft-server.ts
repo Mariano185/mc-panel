@@ -175,7 +175,7 @@ export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" 
 
 /** Algo que se hizo desde el panel, y el server aceptó. */
 export interface PanelAction {
-  kind: "start" | "stop" | "restart" | "kick" | "ban" | "unban";
+  kind: "start" | "stop" | "restart" | "kick" | "ban" | "unban" | "whitelist_on" | "whitelist_off" | "whitelist_add" | "whitelist_remove";
   /** A quién. */
   player?: string;
   /** Si el ban incluyó su IP. Cuál es, no se dice. */

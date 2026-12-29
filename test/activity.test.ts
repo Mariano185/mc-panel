@@ -14,6 +14,10 @@ test("lo que hizo una cuenta desde el panel dice quién y a quién", () => {
   assert.equal(done({ kind: "ban", player: "Lunita22" }), "MateAmargo baneó a Lunita22");
   assert.equal(done({ kind: "ban", player: "Lunita22", withIp: true }), "MateAmargo baneó a Lunita22 y a su IP");
   assert.equal(done({ kind: "unban", player: "Lunita22" }), "MateAmargo le sacó el ban a Lunita22");
+  assert.equal(done({ kind: "whitelist_on" }), "MateAmargo prendió la lista blanca");
+  assert.equal(done({ kind: "whitelist_off" }), "MateAmargo apagó la lista blanca");
+  assert.equal(done({ kind: "whitelist_add", player: "Lunita22" }), "MateAmargo agregó a Lunita22 a la lista blanca");
+  assert.equal(done({ kind: "whitelist_remove", player: "Lunita22" }), "MateAmargo sacó a Lunita22 de la lista blanca");
 });
 
 test("lo más nuevo va primero, en palabras", () => {

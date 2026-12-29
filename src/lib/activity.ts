@@ -20,6 +20,10 @@ const TEXTS: Record<ActivityKind, string | ((item: ActivityItem) => string)> = {
   kick: ({ player }) => `echó a ${player}`,
   ban: ({ player, withIp }) => `baneó a ${player}${withIp ? " y a su IP" : ""}`,
   unban: ({ player }) => `le sacó el ban a ${player}`,
+  whitelist_on: "prendió la lista blanca",
+  whitelist_off: "apagó la lista blanca",
+  whitelist_add: ({ player }) => `agregó a ${player} a la lista blanca`,
+  whitelist_remove: ({ player }) => `sacó a ${player} de la lista blanca`,
 };
 const BACK_FROM_CRASH = "El server se cayó y volvió solo";
 
