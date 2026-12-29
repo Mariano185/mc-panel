@@ -31,7 +31,7 @@ export const GET: APIRoute = ({ locals, params, request }) => {
       controller.enqueue(encoder.encode(`retry: ${RECONNECT_MS}\n\n`));
       const [session, server] = [locals.session!, locals.server!];
       send({ type: "access", access: accessTo(server) });
-      const unfollow = followAgent((event) => {
+      const unfollow = followAgent(server, (event) => {
         const visible = visibleEvent(server, event);
         if (visible) send(visible);
       });

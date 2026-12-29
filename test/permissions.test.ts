@@ -9,9 +9,9 @@ import { openAccounts } from "../src/lib/accounts-db.ts";
 import { addDemoAccounts, DEMO_MEMBER, DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { listPeople, saveMember } from "../src/lib/members.ts";
 import { NOTHING, type Permission, type Permissions } from "../src/lib/permissions.ts";
-import { send } from "./browser.ts";
+import { send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
-import { openTab } from "./tab.ts";
+import { eventually, openTab } from "./tab.ts";
 
 /** El panel con el server a nombre de otro: así el admin es alguien más. */
 async function panelWith(t: TestContext, options: { readOnly?: boolean } = {}) {
@@ -195,6 +195,50 @@ test("la bitácora la ven todos los que entran al server, y nadie más", async (
   const [page, ask] = [await admin.open("/bitacora"), await admin.ask("activity.page")];
   assert.deepEqual([page.status, ask.status, ask.data], [404, 404, undefined]);
   assert.doesNotMatch(page.body, /ElZorro/);
+});
+
+test("los comandos de la bitácora le llegan solo a quien ve la consola", async (t) => {
+  const { server, member, admin, owner } = await panelWith(t);
+  server.recordAction({ kind: "command", command: "say secreto", by: "Otra_99" });
+  const everythingElse = { players: true, charts: true, power: true, moderate: true };
+  const hidden = /secreto|Otra_99/;
+  for (const who of [admin, member(everythingElse)]) {
+    const tab = await who.openTab();
+    const first = await tab.next("snapshot");
+    server.recordAction({ kind: "command", command: "say secreto", by: "Otra_99" });
+    server.recordAction({ kind: "stop", by: "Visible_1" });
+    const seen = [first, await tab.next("activity"), (await who.open()).body, (await who.open("/bitacora")).body, (await who.open("/bitacora?ver=comandos")).body];
+    for (const params of [{}, { kind: "commands" }, { kind: "panel" }, { player: "Otra_99" }, { commands: false }]) seen.push(await who.ask("activity.page", params));
+    seen.push(await who.ask("activity.players"), await who.ask("activity.list"));
+    for (const [i, thing] of seen.entries()) assert.doesNotMatch(typeof thing === "string" ? thing : JSON.stringify(thing), hidden, `${i}`);
+    assert.match(JSON.stringify(seen), /Visible_1/);
+    for (const action of ["activity.page", "activity.players", "activity.list"] as const) {
+      for (const commands of [true, 1, "true"]) assert.equal((await who.ask(action, { commands })).code, "forbidden", `${action} ${commands}`);
+    }
+  }
+
+  const reader = member({ console: true }, "Tincho_8");
+  for (const who of [owner, reader]) {
+    const tab = await who.openTab();
+    assert.match(JSON.stringify((await tab.next("snapshot")).snapshot.activity), hidden);
+    server.recordAction({ kind: "command", command: "say otra cosa", by: "Otra_99" });
+    assert.equal((await tab.next("activity")).item.command, "say otra cosa");
+    assert.match((await who.open("/bitacora")).body, hidden);
+    assert.match(JSON.stringify(await who.ask("activity.page", { commands: true })), hidden);
+  }
+});
+
+test("sacar el permiso de ver la consola saca también los comandos, en el momento", async (t) => {
+  const { url, server, member, owner, db } = await panelWith(t);
+  const reader = member({ console: true });
+  const tab = await reader.openTab();
+  await tab.next("snapshot");
+  const { id } = db.prepare("SELECT id FROM accounts WHERE name = 'Tincho_7'").get() as { id: number };
+  await submit(`${url}/servers/1/miembros`, { accion: "guardar", id: String(id) }, { headers: { cookie: owner.cookie } });
+  await eventually(() => tab.ended, "el corte");
+  server.recordAction({ kind: "command", command: "say secreto", by: "Otra_99" });
+  assert.equal((await reader.ask("activity.page", { commands: true })).code, "forbidden");
+  assert.doesNotMatch((await reader.open("/bitacora")).body, /secreto|Otra_99/);
 });
 
 test("el historial de tramposos lo ven todos los que entran al server, y nadie lo puede borrar", async (t) => {

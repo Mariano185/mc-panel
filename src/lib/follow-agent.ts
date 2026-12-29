@@ -2,7 +2,8 @@ import { connect, type Socket } from "node:net";
 import type { ServerEvent } from "../../agent/minecraft-server.ts";
 import { agentSocketPath } from "./agent.ts";
 import type { LiveEvent, Snapshot } from "./live.ts";
-import { SNAPSHOT_KEYS, SNAPSHOT_REQUESTS } from "./snapshot.ts";
+import type { Server } from "./servers.ts";
+import { snapshotRequests } from "./snapshot.ts";
 
 const RETRY_MS = 1000;
 /** Cada cuánto se le pregunta algo al agente para saber que sigue contestando. */
@@ -19,10 +20,12 @@ interface AgentMessage {
 }
 
 /**
- * Sigue al agente por una conexión propia: primero manda la foto completa y después cada cambio.
+ * Sigue al agente por una conexión propia: primero manda la foto completa, con lo que se pide para esta cuenta, y después cada cambio.
  * Si el agente se corta, avisa y reintenta hasta que lo frenen. Devuelve la función para frenarlo.
  */
-export function followAgent(send: (event: LiveEvent) => void): () => void {
+export function followAgent(server: Server, send: (event: LiveEvent) => void): () => void {
+  const parts = snapshotRequests(server);
+  const keys = Object.keys(parts) as (keyof Snapshot)[];
   let socket: Socket;
   let retry: NodeJS.Timeout | undefined;
   let check: NodeJS.Timeout | undefined;
@@ -32,7 +35,7 @@ export function followAgent(send: (event: LiveEvent) => void): () => void {
   const open = () => {
     let lastHeard = Date.now();
     socket = connect(agentSocketPath());
-    const receive = startWithSnapshot((event) => {
+    const receive = startWithSnapshot(keys, (event) => {
       down = false;
       send(event);
     });
@@ -48,7 +51,7 @@ export function followAgent(send: (event: LiveEvent) => void): () => void {
     }, CHECK_MS);
     socket.on("connect", () => {
       // Primero se suscribe y después pide la foto: así no queda un hueco entre las dos cosas.
-      const requests = [{ action: "events.subscribe" }, ...SNAPSHOT_KEYS.map((key) => SNAPSHOT_REQUESTS[key])];
+      const requests = [{ action: "events.subscribe" }, ...Object.values(parts)];
       socket.write(requests.map((request, id) => JSON.stringify({ id, ...request }) + "\n").join(""));
     });
     socket.on("error", () => {});
@@ -75,7 +78,7 @@ export function followAgent(send: (event: LiveEvent) => void): () => void {
  * Cada cambio de estado, de jugadores o de la lista blanca se avisa completo, así que repetirlos en orden
  * después de la foto siempre termina en lo último. Lo que se va sumando se filtra.
  */
-function startWithSnapshot(send: (event: LiveEvent) => void) {
+function startWithSnapshot(keys: (keyof Snapshot)[], send: (event: LiveEvent) => void) {
   const snapshot: Partial<Snapshot> = {};
   let early: ServerEvent[] | null = [];
 
@@ -85,17 +88,17 @@ function startWithSnapshot(send: (event: LiveEvent) => void) {
       else send(message.event);
       return;
     }
-    const key = SNAPSHOT_KEYS[message.id! - 1];
+    const key = keys[message.id! - 1];
     if (!key) return;
     snapshot[key] = message.data;
-    if (!early || !isComplete(snapshot)) return;
+    if (!early || !isComplete(snapshot, keys)) return;
     send({ type: "snapshot", snapshot });
     for (const event of early) if (!isIncluded(snapshot, event)) send(event);
     early = null;
   };
 }
 
-const isComplete = (snapshot: Partial<Snapshot>): snapshot is Snapshot => SNAPSHOT_KEYS.every((key) => key in snapshot);
+const isComplete = (snapshot: Partial<Snapshot>, keys: (keyof Snapshot)[]): snapshot is Snapshot => keys.every((key) => key in snapshot);
 
 function isIncluded(snapshot: Snapshot, event: ServerEvent): boolean {
   if (event.type === "console") return event.line.id <= (snapshot.console.at(-1)?.id ?? 0);
