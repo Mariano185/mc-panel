@@ -59,7 +59,7 @@ export function emptyMessage(lines: ConsoleLine[], view: ConsoleView): string {
 
 /** Por qué el server no recibe comandos en cada estado. Prendido, sí. */
 const NOT_RUNNING: Record<Exclude<ServerState, "running">, string> = {
-  stopped: "El server está apagado. Prendelo desde el Inicio para mandar comandos.",
+  stopped: "El server está apagado. Tiene que estar prendido para mandar comandos.",
   starting: "El server todavía está prendiendo. Cuando termine, vas a poder mandar comandos.",
   stopping: "El server está guardando el mundo: ahora no recibe comandos.",
   problem: "El server tiene problemas y no está prendido: ahora no recibe comandos.",

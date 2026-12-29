@@ -230,7 +230,7 @@ test("con el server apagado no se puede cambiar y dice por qué; en solo lectura
   await server.stop();
   wait(server, 3);
   await page.goto("/servers/1/jugadores");
-  await expect(section(page)).toContainText("El server está apagado. Prendelo desde el Inicio para cambiar la lista blanca.");
+  await expect(section(page)).toContainText("El server está apagado. Tiene que estar prendido para cambiar la lista blanca.");
   // El campo se habilita cuando la pantalla responde: antes, un clic no probaría nada.
   await expect(newName(page)).toBeEnabled();
   for (const name of ["Prender la lista blanca", "Sacar a MateAmargo de la lista blanca", "Agregar"]) {
