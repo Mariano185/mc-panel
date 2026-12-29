@@ -46,6 +46,8 @@ async function panelWith(t: TestContext, options: { readOnly?: boolean } = {}) {
 /** Lo que cambia algo en el server, y el permiso que pide. Está escrito aparte del panel a propósito: si alguno cambia, esta prueba lo dice. */
 const CHANGES: Partial<Record<ActionName, Permission>> = {
   "server.start": "power", "server.stop": "power", "server.restart": "power",
+  "players.kick": "moderate", "players.ban": "moderate", "players.unban": "moderate",
+  "whitelist.enable": "moderate", "whitelist.disable": "moderate", "whitelist.add": "moderate", "whitelist.remove": "moderate",
 };
 
 test("cada acción que cambia algo la pide solo quien tiene su permiso, aunque mande el pedido a mano", async (t) => {
@@ -84,6 +86,16 @@ test("los que ya eran miembros antes de que existieran estos permisos no pueden 
   // Y si se vuelve atrás, la versión anterior sigue pudiendo sumar gente.
   db.exec("INSERT INTO members (server_id, account_id, sees_players, sees_charts, sees_console) VALUES (1, 3, 1, 0, 0)");
   assert.deepEqual(listPeople(db, 1)[1]!.can, { ...NOTHING, players: true });
+});
+
+test("manejar jugadores incluye verlos", async (t) => {
+  const { member, db } = await panelWith(t);
+  const helper = member({ moderate: true });
+  assert.equal((await helper.open("/jugadores")).status, 200);
+  assert.equal((await helper.ask("players.kick", { name: "ElZorro" })).status, 200);
+  // La versión anterior no conoce el permiso nuevo: si con ella se le saca ver Jugadores, tampoco los maneja al volver a actualizar.
+  db.exec("UPDATE members SET sees_players = 0");
+  assert.equal((await helper.ask("players.kick", { name: "Lunita22" })).code, "forbidden");
 });
 
 test("a quien no puede cambiar nada le llega que es solo para mirar", async (t) => {

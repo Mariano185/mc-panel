@@ -4,16 +4,20 @@ import type { Server } from "./servers.ts";
 /** Lo que una cuenta puede ver de un server. El Inicio, el historial de tramposos y la bitácora los ven todos los que entran. */
 export const SEES = { players: "Jugadores", charts: "Gráficos", console: "Consola" };
 /** Lo que puede hacer. */
-export const DOES = { power: "Prender y apagar" };
+export const DOES = { power: "Prender y apagar", moderate: "Manejar jugadores" };
 export type Permission = keyof typeof SEES | keyof typeof DOES;
 export type Permissions = Record<Permission, boolean>;
-export const NOTHING: Permissions = { players: false, charts: false, console: false, power: false };
+export const NOTHING: Permissions = { players: false, charts: false, console: false, power: false, moderate: false };
+/** Lo que incluye cada uno: sin eso no serviría. */
+export const INCLUDES: Partial<Record<Permission, Permission>> = { moderate: "players" };
 
 /** El permiso que pide cada acción, o null si alcanza con entrar al server. La que no está acá la puede pedir solo el dueño. */
 const NEEDS = new Map<string, Permission | null>([
   ["server.status", null], ["activity.list", null], ["activity.page", null], ["activity.players", null], ["cheats.list", null], ["cheats.page", null], ["cheats.players", null], ["metrics.recent", null],
   ["metrics.history", "charts"], ["players.list", "players"], ["whitelist.get", "players"], ["console.history", "console"],
   ["server.start", "power"], ["server.stop", "power"], ["server.restart", "power"],
+  ["players.kick", "moderate"], ["players.ban", "moderate"], ["players.unban", "moderate"],
+  ["whitelist.enable", "moderate"], ["whitelist.disable", "moderate"], ["whitelist.add", "moderate"], ["whitelist.remove", "moderate"],
 ] satisfies [ActionName, Permission | null][]);
 
 /** Si quien entró a este server puede pedir esa acción. */
