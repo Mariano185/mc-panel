@@ -41,10 +41,15 @@ export class History {
         CREATE TABLE IF NOT EXISTS samples (at INTEGER PRIMARY KEY, tps REAL, memory_mb INTEGER NOT NULL, cpu_percent REAL NOT NULL, players INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, player TEXT);
         CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
+        -- Lo que se hizo desde el panel va aparte, con los números de la misma cuenta: la versión 0.2.0 no lo entiende, y así puede volver a usar la base.
+        CREATE TABLE IF NOT EXISTS panel_actions (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, account TEXT NOT NULL, detail TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS panel_actions_at ON panel_actions (at);
         CREATE TABLE IF NOT EXISTS cheats (id INTEGER PRIMARY KEY, uuid TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, player TEXT NOT NULL, detail TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS plugin_starts (at INTEGER PRIMARY KEY);
       `);
-      return new History(db, now);
+      const history = new History(db, now);
+      history.#separateIds();
+      return history;
     } catch (error) {
       db?.close();
       throw new HistoryError(`No se puede usar la base del historial (${path}): ${(error as Error).message}`);
@@ -67,11 +72,31 @@ export class History {
       const old = this.#now() - KEEP_MS;
       this.#db.prepare("DELETE FROM samples WHERE at < ?").run(old);
       this.#db.prepare("DELETE FROM activity WHERE at < ?").run(old);
+      this.#db.prepare("DELETE FROM panel_actions WHERE at < ?").run(old);
     });
   }
 
-  addActivity({ id, at, kind, player }: ActivityItem) {
-    this.#write(() => this.#db.prepare("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)").run(id, at, kind, player ?? null));
+  addActivity(item: ActivityItem) {
+    this.#write(() => this.#insertActivity(item));
+  }
+
+  #insertActivity({ id, at, kind, by, ...detail }: ActivityItem) {
+    if (by === undefined) this.#db.prepare("INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)").run(id, at, kind, detail.player ?? null);
+    else this.#db.prepare("INSERT OR REPLACE INTO panel_actions VALUES (?, ?, ?, ?, ?)").run(id, at, kind, by, JSON.stringify(detail));
+  }
+
+  /**
+   * Si se volvió un tiempo a la versión 0.2.0, usó de nuevo los números de lo que no conoce: se numera todo otra vez, en orden.
+   * Se saltea un número, para que una pantalla que quedó abierta vea que le falta algo y lea todo de nuevo.
+   */
+  #separateIds() {
+    if (!this.#db.prepare("SELECT 1 FROM panel_actions JOIN activity USING (id) LIMIT 1").get()) return;
+    const first = this.activity().next().value!.id + 2;
+    const items = [...this.activity()].reverse().sort((a, b) => a.at - b.at);
+    this.#write(() => {
+      this.#db.exec("DELETE FROM activity; DELETE FROM panel_actions;");
+      items.forEach((item, i) => this.#insertActivity({ ...item, id: first + i }));
+    });
   }
 
   /**
@@ -98,10 +123,14 @@ export class History {
   /** Lo que fue pasando, de lo más nuevo a lo más viejo. Se lee de a uno, a medida que se recorre. */
   *activity(): Generator<ActivityItem, void> {
     try {
-      const rows = this.#db.prepare("SELECT id, at, kind, player FROM activity ORDER BY id DESC").iterate() as Iterable<{
-        id: number; at: number; kind: ActivityKind; player: string | null;
-      }>;
-      for (const { player, ...item } of rows) yield { ...item, ...(player !== null && { player }) };
+      const rows = this.#db.prepare(`
+        SELECT id, at, kind, player, NULL AS account, NULL AS detail FROM activity
+        UNION ALL SELECT id, at, kind, NULL, account, detail FROM panel_actions ORDER BY id DESC
+      `).iterate() as Iterable<{ id: number; at: number; kind: ActivityKind; player: string | null; account: string | null; detail: string | null }>;
+      for (const { player, account, detail, ...item } of rows) {
+        if (account !== null) yield { ...item, by: account, ...(JSON.parse(detail!) as Pick<ActivityItem, "player" | "withIp">) };
+        else yield { ...item, ...(player !== null && { player }) };
+      }
     } catch (error) {
       throw readError(error);
     }
