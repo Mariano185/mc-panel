@@ -37,6 +37,19 @@ const ISSUED = /issued server command: [^\p{L}\d]*(?:[\w-]+:)?(\w+)/iu;
 /** Un comando de cuentas que, por un error de tipeo, terminó en el chat con la contraseña (`./login clave`). */
 const SECRET_IN_CHAT = /^[^\p{L}]*(?:login|l|register|reg|changepassword|changepass|unregister)\s+\S/iu;
 
+/**
+ * Donde empieza un comando mandado desde el panel: al principio, después de cada `run` de un `execute`, en lo que `sudo` le hace
+ * escribir a otro, y en cualquier palabra con una barra adelante, como en `say ./login clave`.
+ */
+const COMMAND_STARTS = /(?<=^|\srun\s+|\be?sudo\s+(?:-\S+\s+)*\S+\s+|\s(?=\.?\/))[^\p{L}\d]*(\S+)/giu;
+
+/** Cómo queda en la bitácora un comando mandado desde el panel: sin IPs, y si puede llevar una contraseña, solo cuál se usó. */
+export function commandToNote(command: string): { command: string; secret?: true } {
+  // Con el plugin adelante o mal escrito, el nombre es una de las partes: `/authme:login`, `login:`.
+  const secret = [...command.matchAll(COMMAND_STARTS)].flatMap(([, start]) => start!.toLowerCase().split(/\W+/).reverse()).find((name) => SECRET_COMMANDS.has(name));
+  return secret ? { command: secret, secret: true } : { command: hideAddresses(command) };
+}
+
 /** Una IPv4 o IPv6, con el puerto si lo tiene. Paper les pone una barra adelante, y a las IPv6 a veces corchetes. */
 const HEX = "[0-9a-f]{1,4}";
 const IPV4 = String.raw`(?<!\d|\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)`;

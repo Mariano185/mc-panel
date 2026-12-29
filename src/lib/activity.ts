@@ -24,7 +24,7 @@ const TEXTS: Record<ActivityKind, string | ((item: ActivityItem) => string)> = {
   whitelist_off: "apagó la lista blanca",
   whitelist_add: ({ player }) => `agregó a ${player} a la lista blanca`,
   whitelist_remove: ({ player }) => `sacó a ${player} de la lista blanca`,
-  command: ({ command }) => `mandó "${command}"`,
+  command: ({ command, secret }) => (secret ? `mandó un "${command}". Lo que escribió no se guarda: puede tener una contraseña` : `mandó "${command}"`),
 };
 const BACK_FROM_CRASH = "El server se cayó y volvió solo";
 
