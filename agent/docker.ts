@@ -25,16 +25,17 @@ export class Docker {
 
   /**
    * Se conecta con la entrada de un contenedor. Lo que se escribe llega tal cual, sin pasar por ninguna shell. Cuando se
-   * termina de escribir, Docker se lo pasa entero al server y recién ahí cierra la conexión.
+   * termina de escribir, Docker se lo pasa entero al server y recién ahí cierra la conexión. null si el contenedor no existe.
    */
-  attach(container: string, signal: AbortSignal): Promise<Duplex> {
+  attach(container: string, signal: AbortSignal): Promise<Duplex | null> {
     return new Promise((resolve, reject) => {
       const headers = { Connection: "Upgrade", Upgrade: "tcp" };
       const sent = request({ socketPath: this.#socketPath, method: "POST", path: `${API}/containers/${container}/attach?stream=1&stdin=1`, signal, agent: false, headers });
       sent.on("upgrade", (_, socket) => resolve(socket));
       sent.on("response", (response) => {
         response.destroy();
-        reject(new Error(`Docker contestó ${response.statusCode} en vez de abrir la entrada del server.`));
+        if (response.statusCode === 404) resolve(null);
+        else reject(new Error(`Docker contestó ${response.statusCode} en vez de abrir la entrada del server.`));
       });
       sent.on("error", (error) => reject(down(signal.aborted ? "Tarda demasiado." : error.message)));
       sent.end();
@@ -42,9 +43,8 @@ export class Docker {
   }
 
   /** `path` ya viene armado: quien llama se ocupa de escapar lo que haga falta. */
-  ask(method: "GET" | "POST", path: string, body?: object): Promise<DockerReply> {
+  ask(method: "GET" | "POST", path: string, { body, signal = AbortSignal.timeout(this.#timeoutMs) }: { body?: object; signal?: AbortSignal } = {}): Promise<DockerReply> {
     return new Promise((resolve, reject) => {
-      const signal = AbortSignal.timeout(this.#timeoutMs);
       const sent = request({ socketPath: this.#socketPath, method, path: API + path, signal, agent: false, headers: { "content-type": "application/json" } }, (response) => {
         let text = "";
         response.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
@@ -57,8 +57,8 @@ export class Docker {
   }
 
   /** Lo que contesta, ya leído. null si lo que se busca no existe. */
-  async get(path: string): Promise<unknown> {
-    const { status, text } = await this.ask("GET", path);
+  async get(path: string, signal?: AbortSignal): Promise<unknown> {
+    const { status, text } = await this.ask("GET", path, { signal });
     if (status === 404) return null;
     if (status !== 200) throw unexpected(status, text);
     return parse(text);
@@ -66,7 +66,7 @@ export class Docker {
 
   /** Le pide un cambio. */
   async post(path: string, body?: object): Promise<void> {
-    const { status, text } = await this.ask("POST", path, body);
+    const { status, text } = await this.ask("POST", path, { body });
     if (status < 200 || status > 299) throw unexpected(status, text);
   }
 

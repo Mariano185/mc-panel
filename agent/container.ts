@@ -6,6 +6,8 @@ import type { Usage } from "./usage.ts";
 
 /** Lo que puede tardar en guardar el mundo antes de decir que el apagado no termina. */
 const STOP_LIMIT_MS = 3 * 60_000;
+/** Menos de lo que el panel espera al agente. */
+const TYPING_LIMIT_MS = 3000;
 /** Los códigos con los que termina un server que cerró bien: solo, o porque se lo pidieron (143 es lo que da Java). */
 const CLOSED_WELL = [0, 143];
 /** El sistema lo cortó de golpe. */
@@ -34,6 +36,12 @@ interface Stats {
   cpu_stats?: { cpu_usage?: { total_usage?: number } };
 }
 
+/** No se le puede escribir: está apagado, o se está volviendo a prender. */
+export class ServerOff extends Error {}
+
+/** Se le escribió, pero Docker no avisó que se lo haya pasado al server. */
+export class NotConfirmed extends Error {}
+
 /** El contenedor donde corre el server. */
 export class ServerContainer {
   readonly #docker: Docker;
@@ -52,9 +60,13 @@ export class ServerContainer {
     this.#warn = warn;
   }
 
+  get #path() {
+    return `/containers/${encodeURIComponent(this.#name)}/json`;
+  }
+
   /** Cómo está. Ante algo que no se entiende falla: es preferible no saber a mostrar un estado inventado. */
   async look(): Promise<Service> {
-    const found = await this.#docker.get(`/containers/${encodeURIComponent(this.#name)}/json`);
+    const found = await this.#docker.get(this.#path);
     if (found === null) {
       if (!this.#toldMissing) this.#warn(`El contenedor ${this.#name} no existe. Hasta que se cree, el server figura apagado.`);
       this.#toldMissing = true;
@@ -102,15 +114,28 @@ export class ServerContainer {
   /** Escribe una línea en la entrada del server, como si alguien la tipeara. De a una: así dos a la vez no se mezclan. */
   type(line: string): Promise<void> {
     if (/[\r\n]/.test(line)) throw new Error("Va una sola línea por vez.");
-    const typed = this.#typing.then(() => this.#type(line));
+    // El tiempo corre desde que se pidió: si Docker se cuelga, los que esperan su turno no se mandan mucho después.
+    const signal = AbortSignal.timeout(Math.min(this.#timeoutMs, TYPING_LIMIT_MS));
+    const typed = this.#typing.then(() => this.#type(line, signal));
     this.#typing = typed.catch(() => {});
     return typed;
   }
 
-  async #type(line: string) {
-    const input = await this.#docker.attach(encodeURIComponent(this.#name), AbortSignal.timeout(this.#timeoutMs));
-    input.resume().end(`${line}\n`);
-    await once(input, "close");
+  async #type(line: string, signal: AbortSignal) {
+    const input = await this.#docker.attach(encodeURIComponent(this.#name), signal);
+    if (!input) throw new ServerOff();
+    try {
+      // Lo que se le escribe a uno apagado queda esperando, y le llega apenas prende. Por eso se mira ya conectado.
+      const found = await this.#docker.get(this.#path, signal);
+      if (found === null || checked(found).State.Status !== "running") throw new ServerOff();
+      const passedOn = once(input, "close", { signal });
+      input.resume().end(`${line}\n`);
+      await passedOn.catch(() => {
+        throw new NotConfirmed();
+      });
+    } finally {
+      input.on("error", () => {}).destroy();
+    }
   }
 
   /** Lo que gasta ahora. Docker lo saca del mismo lado que el agente cuando mira un servicio. */

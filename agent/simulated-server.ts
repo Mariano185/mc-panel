@@ -1,4 +1,4 @@
-import { ActionError } from "./action-error.ts";
+import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
@@ -32,15 +32,6 @@ const METRICS_EVERY = 2 * SECOND;
 /** Con menos TPS que esto, el server avisa que se está atrasando. */
 const LAG_TPS = 18;
 
-
-/** Por qué no se puede prender, apagar ni mandar nada en cada estado. */
-const REASONS: Record<ServerState, string> = {
-  running: "El server ya está prendido.",
-  starting: "El server todavía está prendiendo.",
-  stopping: "El server está guardando el mundo.",
-  stopped: "El server está apagado.",
-  problem: "El server tiene problemas y no está prendido.",
-};
 
 function addAmounts(some: Amounts, others: Amounts = {}): Amounts {
   const sum = { ...others };
@@ -178,7 +169,7 @@ export class SimulatedServer implements MinecraftServer {
 
   async start() {
     this.#rejectDuringNotice();
-    if (this.#state !== "stopped" && this.#problem !== "start_failed") throw new ActionError("invalid_state", REASONS[this.#state]);
+    if (this.#state !== "stopped" && this.#problem !== "start_failed") throw new ActionError("invalid_state", STATE_REASONS[this.#state]);
     this.#crashedAt = null;
     this.#boot();
   }
@@ -618,7 +609,7 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   #requireRunning() {
-    if (this.#state !== "running") throw new ActionError("invalid_state", REASONS[this.#state]);
+    requireRunning(this.#state);
   }
 
   #online() {
