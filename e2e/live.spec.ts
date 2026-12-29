@@ -71,13 +71,15 @@ test("cuando vence la sesión, la pantalla vuelve al login", async ({ page, logI
 test("con demasiadas pestañas abiertas, la que sobra lo dice y se arregla sola al cerrar otra", async ({ page, panel, logIn }) => {
   await logIn();
   const others = Array.from({ length: 20 }, () => new AbortController());
-  await Promise.all(others.map(({ signal }) => fetch(`${panel.url}/api/servers/1/events`, { headers: { cookie: panel.cookie() }, signal })));
+  // Hay que tenerlas a mano: Node corta las que ya no usa nadie, y dejarían de sobrar.
+  const open = await Promise.all(others.map(({ signal }) => fetch(`${panel.url}/api/servers/1/events`, { headers: { cookie: panel.cookie() }, signal })));
   await page.goto("/servers/1");
   const notice = page.getByText("Tenés el panel abierto en demasiadas pestañas. Cerrá alguna para que esta se actualice.");
   await expect(notice).toBeVisible();
   // Sigue probando sin decir otra cosa en el medio.
   await page.waitForTimeout(2500);
   await expect(notice).toBeVisible();
+  expect(open.map(({ status }) => status)).toEqual(others.map(() => 200));
   for (const other of others) other.abort();
   await expect(notice).toBeHidden();
 });
