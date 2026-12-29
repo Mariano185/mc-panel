@@ -7,7 +7,7 @@ import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, Player, PluginState, ReadOnlyServer, ServerEvent,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -45,7 +45,7 @@ const MISMATCH_LIMIT = 10 * SECOND;
 /** Lo que se espera a que el plugin anote que arrancó, desde que el juego contesta. */
 const PLUGIN_MARGIN = 10 * SECOND;
 
-interface Sources {
+export interface Sources {
   /** Cómo está, según quien lo prende. */
   service: () => Promise<Service>;
   /** El problema que se muestra si hace rato que eso no contesta. Sin esto, pedir el estado falla. */
@@ -77,9 +77,9 @@ interface Situation {
   problem: NotedProblem | null;
 }
 
-/** El server de verdad. Solo lo mira: acá no hay nada que lo pueda cambiar. */
-export class RealServer implements ReadOnlyServer {
-  readonly readOnly = true;
+/** Lo que se sabe de un server de verdad. Solo lo mira: acá no hay nada que lo pueda cambiar. */
+export abstract class WatchedServer implements ReadableServer {
+  abstract readonly readOnly: boolean;
   readonly #sources: Sources;
   readonly #now: () => number;
   readonly #listeners = new Set<(event: ServerEvent) => void>();
@@ -103,7 +103,7 @@ export class RealServer implements ReadOnlyServer {
   readonly #log = new ServerLog((line) => {
     this.#emit({ type: "console", line });
     // Lo que ya estaba en el registro cuando arrancó el agente no es novedad: si no, cada reinicio lo repetiría.
-    if ((line.kind === "join" || line.kind === "leave") && line.player && line.at >= this.#startedAt - SECOND) this.#record(line.kind, line.at, line.player);
+    if ((line.kind === "join" || line.kind === "leave") && line.player && line.at >= this.#startedAt - SECOND) this.#record(line.kind, line.at, { player: line.player });
   });
   /** Cuándo empezó a mirar el agente. */
   readonly #startedAt: number;
@@ -453,7 +453,7 @@ export class RealServer implements ReadOnlyServer {
       memoryLimitMb: null,
       stopLimitMs: this.#stopLimitMs,
       simulated: false,
-      readOnly: true,
+      readOnly: this.readOnly,
       plugin: this.#plugin,
     };
   }
@@ -607,9 +607,10 @@ export class RealServer implements ReadOnlyServer {
     return as("problem", late, staysUp ? "not_responding" : "start_failed");
   }
 
-  #record(kind: ActivityKind, at: number, player?: string) {
+  /** Lo anota en la bitácora, y lo avisa. */
+  #record(kind: ActivityKind, at: number, details: Omit<ActivityItem, "id" | "at" | "kind"> = {}) {
     this.#lastActivityId = nextId(this.#lastActivityId, this.#now());
-    const item: ActivityItem = { id: this.#lastActivityId, at, kind, ...(player && { player }) };
+    const item: ActivityItem = { id: this.#lastActivityId, at, kind, ...details };
     this.#activity = addActivity(this.#activity, item);
     this.#withHistory((history) => history.addActivity(item));
     this.#emit({ type: "activity", item });
@@ -618,4 +619,9 @@ export class RealServer implements ReadOnlyServer {
   #emit(event: ServerEvent) {
     for (const listener of this.#listeners) listener(event);
   }
+}
+
+/** Un server de verdad que solo se puede mirar. */
+export class RealServer extends WatchedServer implements ReadOnlyServer {
+  readonly readOnly = true;
 }
