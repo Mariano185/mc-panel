@@ -36,6 +36,10 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     usage: { memoryBytes: 0, cachedBytes: 0, cpuUsec: 0 },
     /** Si falta, contesta bien. */
     answer: null as ((request: IncomingMessage, response: ServerResponse) => void) | null,
+    /** Si corre sin root. */
+    rootless: true,
+    /** Lo que le pidieron que cree. */
+    created: [] as any[],
     /** Lo que le pidieron: el método y la dirección, sin la versión. */
     requests: [] as string[],
     close: () => new Promise<void>((resolve) => {
@@ -51,6 +55,15 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     if (docker.answer) return docker.answer(request, response);
     const send = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body) + "\n");
     const { container } = docker;
+    if (path === "/info") return send(200, { SecurityOptions: ["name=seccomp,profile=builtin", ...(docker.rootless ? ["name=rootless"] : []), "name=cgroupns"] });
+    if (path === "/containers/create") {
+      let body = "";
+      request.on("data", (chunk) => (body += chunk)).on("end", () => {
+        docker.created.push({ name: searchParams.get("name"), ...JSON.parse(body) });
+        send(201, { Id: samples["creado"]!.Id, Warnings: [] });
+      });
+      return;
+    }
     if (path === "/events") {
       const since = Number(searchParams.get("since")) * 1000;
       const seen = docker.killedAt !== null && docker.killedAt >= since;

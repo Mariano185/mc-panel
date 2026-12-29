@@ -146,6 +146,29 @@ test("la memoria va sin los archivos en caché, y el procesador es el del total 
   assert.deepEqual(await samples(), [sample]);
 });
 
+test("el contenedor ve solo su carpeta, no tiene permisos especiales y abre solo el puerto del juego", async (t) => {
+  const docker = await startFakeDocker(t);
+  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba" });
+  const options = { dir: "/srv/minecraft", port: 25565, rconPort: 25999, memory: "4G" };
+  await own.create(options);
+  const { name, Image, HostConfig, User, Cmd } = docker.created[0];
+  assert.equal(name, "server-de-prueba");
+  assert.match(Image, /^eclipse-temurin:25-.*@sha256:[0-9a-f]{64}$/);
+  assert.deepEqual(Cmd, ["-Xmx4G", "-jar", "paper.jar", "--nogui"]);
+  assert.equal(User, "0:0");
+  assert.deepEqual(HostConfig.Mounts, [{ Type: "bind", Source: "/srv/minecraft", Target: "/server" }]);
+  assert.deepEqual(HostConfig.PortBindings, { "25565/tcp": [{ HostPort: "25565" }], "25999/tcp": [{ HostIp: "127.0.0.1", HostPort: "25999" }] });
+  assert.deepEqual([HostConfig.CapDrop, HostConfig.SecurityOpt], [["ALL"], ["no-new-privileges"]]);
+  // Ni una opción más que las de la plantilla.
+  assert.deepEqual(Object.keys(HostConfig).sort(), ["CapDrop", "LogConfig", "Mounts", "PortBindings", "RestartPolicy", "SecurityOpt"]);
+
+  await own.create({ ...options, rconPort: null });
+  assert.deepEqual(Object.keys(docker.created[1].HostConfig.PortBindings), ["25565/tcp"]);
+  docker.rootless = false;
+  await assert.rejects(own.create(options), /sin root/);
+  assert.equal(docker.created.length, 2);
+});
+
 test("lo que no se entiende de Docker no se adivina", async (t) => {
   const { after, docker } = await watch(t, { container: RUNNING, game: GAME });
   await assert.rejects(after(S, { container: container("prendido", { Status: "bailando" }) }), /Docker.*bailando/);
