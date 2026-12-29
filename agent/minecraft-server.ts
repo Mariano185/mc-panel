@@ -95,8 +95,11 @@ export const SHUTDOWN_NOTICE_SECONDS = 10;
 
 export type ServerState = "stopped" | "starting" | "running" | "stopping" | "problem";
 
-/** No logró arrancar, un apagado no termina, el sistema lo cortó a la fuerza, o está prendido y el juego no contesta. */
-export type ServerProblem = "start_failed" | "stop_stuck" | "stop_forced" | "not_responding";
+/** No logró arrancar, un apagado no termina, el sistema lo cortó a la fuerza, o está prendido y el juego no contesta. Queda en la bitácora. */
+export type NotedProblem = "start_failed" | "stop_stuck" | "stop_forced" | "not_responding";
+
+/** Si el que no contesta es Docker, no se sabe cómo está el server: no es algo que le haya pasado. */
+export type ServerProblem = NotedProblem | "docker_silent";
 
 export interface ServerStatus {
   state: ServerState;
@@ -171,7 +174,7 @@ export interface Player {
 
 export type IpBan = "own" | "other" | null;
 
-export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" | ServerProblem | PanelAction["kind"];
+export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" | NotedProblem | PanelAction["kind"];
 
 /** Algo que se hizo desde el panel, y el server aceptó. */
 export interface PanelAction {

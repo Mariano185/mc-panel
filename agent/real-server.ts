@@ -7,7 +7,7 @@ import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, Player, PluginState, ReadOnlyServer, ServerEvent, ServerProblem,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, Player, PluginState, ReadOnlyServer, ServerEvent,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -48,6 +48,8 @@ const PLUGIN_MARGIN = 10 * SECOND;
 interface Sources {
   /** Cómo está, según quien lo prende. */
   service: () => Promise<Service>;
+  /** El problema que se muestra si hace rato que eso no contesta. Sin esto, pedir el estado falla. */
+  silentAs?: "docker_silent";
   askGame: () => Promise<GameStatus | null>;
   /** El registro del server. Sin él, la consola queda vacía. */
   log?: { read: () => Promise<LogRead> };
@@ -72,7 +74,7 @@ interface Sources {
 interface Situation {
   state: ServerState;
   since: number;
-  problem: ServerProblem | null;
+  problem: NotedProblem | null;
 }
 
 /** El server de verdad. Solo lo mira: acá no hay nada que lo pueda cambiar. */
@@ -84,6 +86,8 @@ export class RealServer implements ReadOnlyServer {
   #lookedAt = 0;
   /** null hasta que se mira por primera vez. */
   #situation: Situation | null = null;
+  /** Si ya avisó que hace rato que no se sabe cómo está. */
+  #toldSilence = false;
   #crashedAt: number | null = null;
   #stopLimitMs: number | null = null;
   /** Lo último que contestó el juego. */
@@ -224,7 +228,10 @@ export class RealServer implements ReadOnlyServer {
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
   async look() {
-    const service = await this.#sources.service();
+    const service = await this.#sources.service().catch((error) => {
+      this.#noticeSilence();
+      throw error;
+    });
     const game = service.state === "active" ? await this.#sources.askGame() : null;
     this.#lookedAt = this.#now();
     this.#service = service;
@@ -262,8 +269,19 @@ export class RealServer implements ReadOnlyServer {
     }
   }
 
+  /** Avisa una vez que hace rato que no se sabe cómo está. */
+  #noticeSilence() {
+    if (this.#toldSilence || !this.#sources.silentAs || !this.#isStale()) return;
+    this.#toldSilence = true;
+    this.#emit({ type: "status", status: this.#status() });
+  }
+
+  #isStale() {
+    return this.#now() - this.#lookedAt > STALE_AFTER;
+  }
+
   async status() {
-    if (this.#now() - this.#lookedAt > STALE_AFTER) throw new Error("Hace rato que no se puede consultar a systemd: no se sabe cómo está el server.");
+    if (this.#isStale() && !this.#sources.silentAs) throw new Error("Hace rato que no se puede consultar a systemd: no se sabe cómo está el server.");
     return this.#status();
   }
 
@@ -418,7 +436,9 @@ export class RealServer implements ReadOnlyServer {
   }
 
   #status(): ServerStatus {
-    const { state, since, problem } = this.#situation!;
+    const { silentAs } = this.#sources;
+    const { state, since, problem }: Pick<ServerStatus, "state" | "since" | "problem"> =
+      silentAs && this.#isStale() ? { state: "problem", since: this.#lookedAt || this.#startedAt, problem: silentAs } : this.#situation!;
     return {
       state,
       now: this.#now(),
@@ -486,7 +506,8 @@ export class RealServer implements ReadOnlyServer {
     if (before && problem && problem !== before.problem) news.push([problem, since]);
 
     const status = this.#status();
-    if (!statusBefore || JSON.stringify(status) !== JSON.stringify({ ...statusBefore, now: status.now })) this.#emit({ type: "status", status });
+    if (!statusBefore || this.#toldSilence || JSON.stringify(status) !== JSON.stringify({ ...statusBefore, now: status.now })) this.#emit({ type: "status", status });
+    this.#toldSilence = false;
     for (const [kind, at] of news) this.#record(kind, at);
   }
 
@@ -559,7 +580,7 @@ export class RealServer implements ReadOnlyServer {
   /** El estado que corresponde a lo que se acaba de ver. `stopping` es desde cuándo se está apagando, si se sabe. */
   #judge(service: Service, stopping: { since: number | null } | null, active: boolean): Situation {
     const now = this.#lookedAt;
-    const as = (state: ServerState, since: number | null, problem: ServerProblem | null = null): Situation => {
+    const as = (state: ServerState, since: number | null, problem: NotedProblem | null = null): Situation => {
       const before = this.#situation;
       const same = before?.state === state && before.problem === problem;
       return { state, since: since ?? (same ? before.since : now), problem };

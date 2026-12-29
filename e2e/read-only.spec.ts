@@ -46,6 +46,25 @@ test("con un server de verdad se ve que es solo lectura, y no hay botones para c
   await page.screenshot({ path: testInfo.outputPath("inicio.png"), fullPage: true });
 });
 
+test("si Docker no contesta la página lo dice, y cuando vuelve se entera sin recargar", async ({ page, panel, logIn }) => {
+  let down = true;
+  const service = async () => {
+    if (down) throw new Error("Docker no contesta.");
+    return parseService(systemctlShow("prendido"));
+  };
+  const server = new RealServer({ service, silentAs: "docker_silent", askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] }) });
+  await panel.stopAgent();
+  await panel.startAgent(server);
+  await logIn();
+  await page.goto("/servers/1");
+  await expect(title(page)).toHaveText("Con problemas");
+  await expect(landscape(page)).toContainText("No se sabe cómo está el server: Docker no contesta.");
+  down = false;
+  await server.look();
+  await expect(title(page)).toHaveText("Prendido");
+  await expect(landscape(page)).not.toContainText("Docker");
+});
+
 test("sin RCON el TPS queda sin datos, y la memoria y el procesador se ven igual", async ({ page, panel, logIn }) => {
   const dir = mkdtempSync(join(tmpdir(), "mc-panel-"));
   cpSync(new URL("../agent/samples/cgroup/", import.meta.url), dir, { recursive: true });

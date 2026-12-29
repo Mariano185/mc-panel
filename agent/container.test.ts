@@ -4,6 +4,7 @@ import { ask, serve, statusOf } from "../test/agent.ts";
 import { container, type FakeContainer, startFakeDocker } from "../test/fake-docker.ts";
 import { ServerContainer } from "./container.ts";
 import type { GameStatus } from "./game-status.ts";
+import type { ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
 
 const S = 1000;
@@ -14,17 +15,22 @@ const T0 = Date.UTC(2026, 0, 31, 12);
 const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] };
 
 /** Mira un server que corre en un Docker de mentira. Se controla qué contesta Docker, qué contesta el juego y qué hora es. */
-async function watch(t: TestContext, first: { container: FakeContainer; game?: GameStatus | null }) {
+async function watch(t: TestContext, first: { container: FakeContainer; game?: GameStatus | null; down?: boolean }) {
   const docker = await startFakeDocker(t);
   docker.container = first.container;
   const world = { game: first.game ?? null, now: T0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 200 });
-  const server = new RealServer({ service: () => own.look(), askGame: async () => world.game, usage: (id) => own.usage(id), cpus: 4, now: () => world.now });
-  await server.look();
+  if (first.down) await docker.close();
+  const server = new RealServer({ service: () => own.look(), askGame: async () => world.game, usage: (id) => own.usage(id), cpus: 4, silentAs: "docker_silent", now: () => world.now });
+  await server.look().catch((error) => assert.ok(first.down, error));
+  const events: ServerEvent[] = [];
+  server.subscribe((event) => events.push(event));
   const { socketPath } = await serve(t, server);
   return {
     docker,
     server,
+    /** Los estados que avisó, sin que se los pidan. */
+    told: () => events.splice(0).flatMap((event) => (event.type === "status" ? [event.status.problem ?? event.status.state] : [])),
     samples: async () => (await ask(socketPath, "metrics.recent")).data as object[],
     status: () => statusOf(socketPath),
     /** Pasa el tiempo, cambia algo por fuera y el agente vuelve a mirar. */
@@ -93,6 +99,35 @@ test("si lo cortaron a la fuerza lo dice, y si se quedó sin memoria es una caí
   assert.equal((await forced.after(6 * S, { container: container("apagado pedido", cut), game: null })).problem, "stop_forced");
   const killed = await watch(t, { container: RUNNING, game: GAME });
   assert.equal((await killed.after(6 * S, { container: container("esperando para volver", { ...cut, OOMKilled: true }), game: null })).crashedAt, T0 + 4 * S);
+});
+
+test("si Docker no contesta conserva lo último un rato, después dice que no sabe, y se recupera solo", async (t) => {
+  const { docker, status, after, told, activity } = await watch(t, { container: RUNNING, game: GAME });
+  await docker.close();
+  await assert.rejects(after(10 * S), /Docker no contesta/);
+  assert.equal((await status()).state, "running");
+  await assert.rejects(after(21 * S));
+  await assert.rejects(after(2 * S));
+  const { state, problem, since, playersOnline } = await status();
+  assert.deepEqual([state, problem, since, playersOnline], ["problem", "docker_silent", T0, 0]);
+  assert.deepEqual(told(), ["docker_silent"]);
+  // Vuelve, y todo sigue igual que antes.
+  await docker.open();
+  assert.equal((await after(2 * S)).state, "running");
+  assert.deepEqual([...new Set(told())], ["running"]);
+  // Colgado es lo mismo que apagado.
+  docker.answer = () => {};
+  await assert.rejects(after(31 * S), /Docker no contesta/);
+  assert.equal((await status()).problem, "docker_silent");
+  assert.deepEqual(await activity(), []);
+});
+
+test("si Docker todavía no contestó nunca, lo dice desde el principio", async (t) => {
+  const { docker, status, after } = await watch(t, { container: RUNNING, game: GAME, down: true });
+  const { state, problem, since, version } = await status();
+  assert.deepEqual([state, problem, since, version], ["problem", "docker_silent", T0, null]);
+  await docker.open();
+  assert.equal((await after(2 * S)).state, "running");
 });
 
 test("la memoria va sin los archivos en caché, y el procesador es el del total de la máquina", async (t) => {
