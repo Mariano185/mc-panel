@@ -7,6 +7,15 @@ import { filtersSearch, readFilters } from "../src/lib/logs.ts";
 const activity = (...kinds: [ActivityKind, string?][]): ActivityItem[] => kinds.map(([kind, player], i) => ({ id: i + 1, at: i * 1000, kind, ...(player && { player }) }));
 const texts = (list: ActivityItem[]) => describeActivity(list).map(({ player, text }) => (player ? `${player} ${text}` : text));
 
+test("lo que hizo una cuenta desde el panel dice quién y a quién", () => {
+  const done = (action: Omit<ActivityItem, "id" | "at" | "by">) => describeActivity([{ id: 1, at: 0, by: "MateAmargo", ...action }]).map(({ player, text }) => `${player} ${text}`)[0];
+  assert.equal(done({ kind: "stop" }), "MateAmargo apagó el server");
+  assert.equal(done({ kind: "kick", player: "Lunita22" }), "MateAmargo echó a Lunita22");
+  assert.equal(done({ kind: "ban", player: "Lunita22" }), "MateAmargo baneó a Lunita22");
+  assert.equal(done({ kind: "ban", player: "Lunita22", withIp: true }), "MateAmargo baneó a Lunita22 y a su IP");
+  assert.equal(done({ kind: "unban", player: "Lunita22" }), "MateAmargo le sacó el ban a Lunita22");
+});
+
 test("lo más nuevo va primero, en palabras", () => {
   assert.deepEqual(texts(activity(["started"], ["join", "MateAmargo"], ["leave", "MateAmargo"], ["stopped"])), ["El server se apagó", "MateAmargo salió", "MateAmargo entró", "El server quedó listo"]);
 });

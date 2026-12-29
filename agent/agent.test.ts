@@ -211,6 +211,28 @@ test("prender, apagar y reiniciar quedan en la bitácora con la cuenta que lo pi
   assert.deepEqual(await doneFromPanel(socketPath), [{ kind: "restart", by: "Lunita22" }, { kind: "stop", by: "TintaRoja" }, { kind: "start", by: "MateAmargo" }]);
 });
 
+test("echar, banear y sacar un ban quedan con quién y a quién, sin ninguna IP", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const { data: before } = await ask(socketPath, "activity.list");
+  await ask(socketPath, "players.kick", { name: "ElZorro", reason: "entrá desde 203.0.113.7" }, "TintaRoja");
+  await ask(socketPath, "players.kick", { name: "ElZorro" }, "TintaRoja");
+  await ask(socketPath, "players.ban", { name: "Lunita22", withIp: true });
+  await ask(socketPath, "players.ban", { name: "Lunita22", withIp: true });
+  await ask(socketPath, "players.ban", { name: "ElZorro" });
+  // De él no se conoce la IP: aunque se pida, no se la incluye.
+  await ask(socketPath, "players.ban", { name: "PampaDev", withIp: true });
+  await ask(socketPath, "players.unban", { name: "Lunita22" });
+  await ask(socketPath, "players.unban", { name: "Lunita22" });
+  assert.deepEqual(await doneFromPanel(socketPath), [
+    { kind: "kick", player: "ElZorro", by: "TintaRoja" }, { kind: "ban", player: "Lunita22", withIp: true, by: "MateAmargo" }, { kind: "ban", player: "ElZorro", by: "MateAmargo" },
+    { kind: "ban", player: "PampaDev", by: "MateAmargo" }, { kind: "unban", player: "Lunita22", by: "MateAmargo" },
+  ]);
+  const { data: after } = await ask(socketPath, "activity.list");
+  assert.ok(after.length > 0 && before.length > 0);
+  assert.doesNotMatch(JSON.stringify(after), /\d+\.\d+\.\d+/);
+  assert.equal((await server.players()).filter(({ status }) => status === "banned").length, 3);
+});
+
 test("sin decir qué cuenta lo pide no se cambia nada", async (t) => {
   const { socketPath } = await agentWith(t);
   for (const account of [null, "", "  ", 7, ["MateAmargo"], "Mate\nAmargo", "a".repeat(65)]) {
@@ -1224,7 +1246,7 @@ test("lleva la bitácora, sin el chat", async (t) => {
   wait(server, 6);
   const news = (await list()).filter(({ id }) => id > before.at(-1)!.id);
   assert.deepEqual(news.slice(0, 2).map(({ kind, player }) => [kind, player]), [["join", "Cactus_7"], ["leave", "ElZorro"]]);
-  assert.deepEqual(news.map(({ kind }) => kind).filter((kind) => kind !== "join" && kind !== "leave"), ["crashed", "started", "stop", "stopped", "start", "start_failed"]);
+  assert.deepEqual(news.map(({ kind }) => kind).filter((kind) => kind !== "join" && kind !== "leave"), ["kick", "crashed", "started", "stop", "stopped", "start", "start_failed"]);
   const ids = (await list()).map(({ id }) => id);
   assert.deepEqual(ids, ids.toSorted((a, b) => a - b));
 
