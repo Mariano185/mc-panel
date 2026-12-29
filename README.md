@@ -154,6 +154,7 @@ De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesi
 | `npm run build` | Compila el panel, con sus dependencias adentro |
 | `npm run plugin` | Compila y prueba el plugin en un contenedor. Queda en `plugin/target/` |
 | `npm run plugin:paper` | Además lo carga en un Paper descartable, sin abrir puertos. Al correrlo aceptás el [EULA de Minecraft](https://aka.ms/MinecraftEULA) para ese server |
+| `npm run demo:paper` | Levanta un Paper descartable en un contenedor, con el plugin, y el panel mirándolo. Hace falta un Docker sin root. Al cortarlo no queda nada prendido ni guardado, salvo las imágenes de Docker que bajó. También aceptás el EULA para ese server |
 | `npm run package` | Compila y arma en `release/` los archivos de una versión |
 | `npm run test:install` | Instala, actualiza y desinstala de verdad los archivos de `release/`. Como root, y solo en una máquina descartable con systemd |
 | `npm run agent` y `npm start` | Corren por separado el agente y el panel compilado |
