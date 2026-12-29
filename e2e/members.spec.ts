@@ -93,3 +93,25 @@ test("marcar un permiso, usarlo y perderlo con el panel abierto", async ({ page,
   await expect(friend.getByText("Solo lectura")).toBeVisible();
   await expect(friend.getByRole("button", { name: "Apagar" })).toHaveCount(0);
 });
+
+test("en el celular y con el teclado: lo que se hace marca lo que necesita ver, y avisa qué es mandar comandos", async ({ page, logIn }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await logIn();
+  await page.goto("/servers/1/miembros?sumar=3");
+  const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  await expect(box("Mandar comandos")).toHaveAccessibleDescription("Todo lo que se puede hacer en el juego: equivale a ser operador. Incluye ver Consola.");
+  await box("Consola").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  await expect(box("Mandar comandos")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(box("Consola")).toBeChecked();
+  await box("Consola").focus();
+  await page.keyboard.press("Space");
+  await expect(box("Mandar comandos")).not.toBeChecked();
+  await box("Manejar jugadores").focus();
+  await page.keyboard.press("Space");
+  await page.screenshot({ path: testInfo.outputPath("miembros.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "TintaRoja" })).toContainText("Ve Jugadores, Gráficos. Puede manejar jugadores.");
+});
