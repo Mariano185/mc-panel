@@ -15,8 +15,8 @@ export class AgentError extends Error {
   }
 }
 
-/** Le pide una acción al agente. Solo se usa del lado del servidor. */
-export function askAgent<A extends ActionName>(action: A, params: ActionParams<A>): Promise<ActionResult<A>> {
+/** Le pide una acción al agente. Solo se usa del lado del servidor. Para cambiar algo hace falta la cuenta que lo pide: sale de su sesión. */
+export function askAgent<A extends ActionName>(action: A, params: ActionParams<A>, account?: string): Promise<ActionResult<A>> {
   return new Promise((resolve, reject) => {
     const socket = connect(agentSocketPath());
     const unreachable = () => {
@@ -28,7 +28,7 @@ export function askAgent<A extends ActionName>(action: A, params: ActionParams<A
     socket.setTimeout(TIMEOUT_MS, unreachable);
     socket.on("error", unreachable);
     socket.on("end", unreachable);
-    socket.on("connect", () => socket.write(JSON.stringify({ id: 1, action, params }) + "\n"));
+    socket.on("connect", () => socket.write(JSON.stringify({ id: 1, action, params, account }) + "\n"));
     socket.on("data", (chunk) => {
       buffer += chunk;
       const end = buffer.indexOf("\n");

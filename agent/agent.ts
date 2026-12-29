@@ -16,7 +16,8 @@ export interface Agent {
 
 /**
  * Atiende pedidos por un socket Unix. Cada línea es un JSON:
- * `{ id, action, params }` → `{ id, ok: true, data }` o `{ id, ok: false, error }`.
+ * `{ id, action, params, account }` → `{ id, ok: true, data }` o `{ id, ok: false, error }`. `account` es la cuenta que lo pide:
+ * hace falta solo para cambiar algo.
  * Con la acción `events.subscribe`, además van llegando líneas `{ event }`.
  */
 export async function startAgent(options: { server: AnyServer; socketPath: string }): Promise<Agent> {
@@ -92,13 +93,13 @@ async function answer(line: string, server: AnyServer, subscribe: () => void) {
       throw new ActionError("unknown_action", "Esa acción no existe.");
     }
     const { handle } = actions[request.action as ActionName];
-    return { id, ok: true, data: (await handle(server, request.params)) ?? null };
+    return { id, ok: true, data: (await handle(server, request.params, request.account)) ?? null };
   } catch (error) {
     return failure(id, error);
   }
 }
 
-function parse(line: string): { id: number; action: string; params: unknown } {
+function parse(line: string): { id: number; action: string; params: unknown; account: unknown } {
   let request: unknown;
   try {
     request = JSON.parse(line);
@@ -106,8 +107,8 @@ function parse(line: string): { id: number; action: string; params: unknown } {
     request = null;
   }
   if (typeof request === "object" && request !== null) {
-    const { id, action, params = {} } = request as Record<string, unknown>;
-    if (typeof id === "number" && typeof action === "string") return { id, action, params };
+    const { id, action, params = {}, account } = request as Record<string, unknown>;
+    if (typeof id === "number" && typeof action === "string") return { id, action, params, account };
   }
   throw new ActionError("invalid_request", "El pedido no tiene el formato esperado.");
 }

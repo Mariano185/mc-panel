@@ -5,8 +5,8 @@ import { sameName } from "./params.ts";
 /** Cuánto más atrás se busca la caída de un arranque: entre los dos puede haberse anotado la salida de los que jugaban. */
 const LOOK_AHEAD = 30;
 
-/** Si es algo del server, y no de alguien que entró o salió. */
-export const isAboutServer = ({ player }: ActivityItem) => player === undefined;
+/** Si es algo que le pasó al server, y no de alguien que entró, salió o hizo algo desde el panel. */
+export const isAboutServer = ({ player, by }: ActivityItem) => player === undefined && by === undefined;
 
 /** Si algo que pasó entra en lo que se está mirando. */
 export function matchesActivity(item: ActivityItem, { player, kind }: Pick<ActivityQuery, "player" | "kind">): boolean {

@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { openAccounts } from "../src/lib/accounts-db.ts";
 import { askAgent } from "../src/lib/agent.ts";
-import { addDemoAccounts } from "../src/lib/demo.ts";
+import { addDemoAccounts, DEMO_OWNER } from "../src/lib/demo.ts";
 
 const { values: options } = parseArgs({ options: { lan: { type: "boolean" }, dev: { type: "boolean" } } });
 if (options.lan && options.dev) {
@@ -46,7 +46,7 @@ const children: ChildProcess[] = [run("agent/main.ts"), run(...panel)];
 process.env.AGENT_SOCKET = env.AGENT_SOCKET;
 const terminal = createInterface({ input: process.stdin });
 terminal.on("line", (command) => {
-  if (command.trim()) askAgent("console.send", { command }).catch((error: Error) => console.error(error.message));
+  if (command.trim()) askAgent("console.send", { command }, DEMO_OWNER).catch((error: Error) => console.error(error.message));
 });
 console.log("Para ver qué muestra el panel cuando algo sale mal, escribí acá: simular caida, simular arranque fallido o simular apagado trabado.");
 

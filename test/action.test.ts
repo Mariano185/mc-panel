@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { SimulatedServer } from "../agent/simulated-server.ts";
+import { DEMO_MEMBER } from "../src/lib/demo.ts";
 import { startPanel } from "./panel.ts";
 
 async function panelWith(t: TestContext) {
@@ -79,6 +80,18 @@ test("un comando escrito se manda sin confirmación, y si no se puede mandar dic
 
   assert.equal((await post({ action: "console.send", params: { command: "/Stop" } })).status, 200);
   assert.equal((await server.status()).shutdown?.restart, false);
+});
+
+test("queda a nombre de la cuenta que entró, diga lo que diga el navegador", async (t) => {
+  const { server, post, cookie } = await panelWith(t);
+  const member = { cookie: cookie(undefined, DEMO_MEMBER) };
+  const account = "MateAmargo";
+  assert.equal((await post({ action: "server.stop", params: { account } }, member)).status, 400);
+  assert.equal((await post({ action: "server.stop", params: { by: account } }, member)).status, 400);
+  const lies = { action: "server.stop", account, by: account, id: 1, session: { account: { name: account } } };
+  assert.equal((await post(lies, { ...member, "x-account": account, account })).status, 200);
+  const { by, kind } = (await server.activity()).at(-1)!;
+  assert.deepEqual([kind, by], ["stop", DEMO_MEMBER]);
 });
 
 test("la misma acción dos veces se hace una sola", async (t) => {

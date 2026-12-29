@@ -1,7 +1,7 @@
 import { ActionError } from "./action-error.ts";
-import { ACTIVITY_FILTERS, type AnyServer, CHEAT_FILTERS, HISTORY_RANGES, type MinecraftServer, type ReadableServer } from "./minecraft-server.ts";
+import { ACTIVITY_FILTERS, type AnyServer, CHEAT_FILTERS, HISTORY_RANGES, type MinecraftServer, type PanelAction, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
-import { flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
+import { accountName, flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
 
 type ParamsCheck<P> = (value: unknown) => P;
 
@@ -10,14 +10,21 @@ function reads<P, R>(check: ParamsCheck<P>, run: (server: ReadableServer, params
   return { changes: false, check, handle: async (server: AnyServer, value: unknown) => run(server, check(value)) };
 }
 
-/** Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. */
-function changes<P, R>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<R>) {
+/**
+ * Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. `describe` dice cómo queda en la bitácora:
+ * se anota recién cuando el server la aceptó, a nombre de la cuenta que la pidió.
+ */
+function changes<P>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<void>, describe: (params: P) => Omit<PanelAction, "by"> | null = () => null) {
   return {
     changes: true,
     check,
-    handle: async (server: AnyServer, value: unknown) => {
+    handle: async (server: AnyServer, value: unknown, account?: unknown) => {
       if (server.readOnly) throw new ActionError("read_only", "El agente está en solo lectura: puede mirar el server, pero no cambiar nada.");
-      return run(server, check(value));
+      const by = accountName(account);
+      const params = check(value);
+      await run(server, params);
+      const action = describe(params);
+      if (action) server.recordAction({ ...action, by });
     },
   };
 }
@@ -25,9 +32,9 @@ function changes<P, R>(check: ParamsCheck<P>, run: (server: MinecraftServer, par
 /** La lista cerrada: el agente no hace nada que no esté acá. Cada una declara si mira o cambia. */
 export const actions = {
   "server.status": reads(params({}), (server) => server.status()),
-  "server.start": changes(params({}), (server) => server.start()),
-  "server.stop": changes(params({}), (server) => server.stop()),
-  "server.restart": changes(params({}), (server) => server.restart()),
+  "server.start": changes(params({}), (server) => server.start(), () => ({ kind: "start" })),
+  "server.stop": changes(params({}), (server) => server.stop(), () => ({ kind: "stop" })),
+  "server.restart": changes(params({}), (server) => server.restart(), () => ({ kind: "restart" })),
 
   "console.history": reads(params({}), (server) => server.consoleHistory()),
   // Se manda sin confirmación: quien escribe un comando ya sabe lo que hace.
@@ -36,6 +43,9 @@ export const actions = {
     if (power === "stop") return server.stop({ command });
     if (power === "restart") return server.restart({ command });
     return server.sendCommand(command);
+  }, ({ command }) => {
+    const power = powerCommand(command);
+    return power && { kind: power };
   }),
 
   "players.list": reads(params({}), (server) => server.players()),
