@@ -20,6 +20,8 @@ const MULTILINE_PASTE = "Lo que pegaste tiene varias líneas, y un comando va en
 interface Props {
   /** null mientras no llega lo que informa el agente. */
   status: ServerStatus | null;
+  /** Si esta cuenta también puede apagar y reiniciar. */
+  managesPower: boolean;
   /** Avisa que salió un comando, para mostrar la respuesta. */
   onSent: () => void;
 }
@@ -28,7 +30,7 @@ interface Props {
  * La línea para escribirle a la consola de Minecraft. Lo escrito se manda sin confirmación: el agente revisa que sea
  * una sola línea, y `stop` y `restart` los pasa por Apagar y Reiniciar.
  */
-export function CommandLine({ status, onSent }: Props) {
+export function CommandLine({ status, managesPower, onSent }: Props) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -134,7 +136,7 @@ export function CommandLine({ status, onSent }: Props) {
         </button>
       </div>
       <p id={reasonId} className="text-muted-foreground text-sm">
-        {blocked ?? "Se manda sin confirmar. stop y restart avisan a los que juegan, igual que los botones del Inicio."}
+        {blocked ?? `Se manda sin confirmar. ${managesPower ? "stop y restart avisan a los que juegan, igual que los botones del Inicio." : "Para stop y restart hace falta también el permiso de prender y apagar."}`}
       </p>
       <p role="alert" className={error ? "bg-destructive text-destructive-foreground rounded-sm px-4 py-2 font-medium" : undefined}>
         {error}
