@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { activityPage } from "./activity-page.ts";
+import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import type { CheatFiles } from "./cheat-files.ts";
 import { cheatPage } from "./cheat-page.ts";
 import type { GameStatus } from "./game-status.ts";
@@ -15,7 +15,7 @@ import { nameKey } from "./params.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
-import { addLatest, addSample, LATEST_ITEMS, nextId, RECENT_MS } from "./recent.ts";
+import { addActivity, addLatest, addSample, LATEST_ITEMS, nextId, RECENT_MS } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
 import { parseService, type Service } from "./systemd.ts";
@@ -145,7 +145,7 @@ export class RealServer implements ReadOnlyServer {
     this.#history = sources.history ?? null;
     // La bitácora del Inicio sigue ahí después de reiniciar el agente. Si no se puede leer, no se usa la base:
     // los números de la bitácora nueva empezarían de cero y pisarían los guardados.
-    const stored = this.#withHistory((history) => [...history.activity().take(LATEST_ITEMS)].reverse());
+    const stored = this.#withHistory((history) => history.activity().toArray().reverse().reduce<ActivityItem[]>(addActivity, []));
     if (!stored) this.#history = null;
     this.#cheats = this.#history ?? History.open(":memory:", this.#now);
     this.#latestCheats = [...this.#cheats.cheats().take(LATEST_ITEMS)].reverse();
@@ -267,8 +267,8 @@ export class RealServer implements ReadOnlyServer {
     return this.#status();
   }
 
-  async activity() {
-    return [...this.#activity];
+  async activity(commands?: boolean) {
+    return latestActivity(this.#activity.toReversed(), commands);
   }
 
   /** Sin la base queda lo último, que está en memoria. */
@@ -276,8 +276,8 @@ export class RealServer implements ReadOnlyServer {
     return this.#withHistory((history) => activityPage(history.activity(), query)) ?? activityPage(this.#activity.toReversed(), query);
   }
 
-  async activityPlayers(): Promise<string[]> {
-    return this.#withHistory((history) => playersIn(history.activity())) ?? playersIn(this.#activity.toReversed());
+  async activityPlayers(commands?: boolean): Promise<string[]> {
+    return this.#withHistory((history) => playersIn(delivered(history.activity(), commands))) ?? playersIn(delivered(this.#activity.toReversed(), commands));
   }
 
   async cheats(): Promise<Cheat[]> {
@@ -588,7 +588,7 @@ export class RealServer implements ReadOnlyServer {
   #record(kind: ActivityKind, at: number, player?: string) {
     this.#lastActivityId = nextId(this.#lastActivityId, this.#now());
     const item: ActivityItem = { id: this.#lastActivityId, at, kind, ...(player && { player }) };
-    this.#activity = addLatest(this.#activity, item);
+    this.#activity = addActivity(this.#activity, item);
     this.#withHistory((history) => history.addActivity(item));
     this.#emit({ type: "activity", item });
   }

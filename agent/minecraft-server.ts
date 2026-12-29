@@ -16,14 +16,14 @@ export interface ReadableServer {
   /** null si no se puede saber, como cuando el agente no puede leer los archivos del server. */
   whitelist(): Promise<Whitelist | null>;
 
-  /** Lo último que pasó, de lo más viejo a lo más nuevo. */
-  activity(): Promise<ActivityItem[]>;
+  /** Lo último que pasó, de lo más viejo a lo más nuevo. Los comandos vienen solo si se los pide, acá y en lo demás de la bitácora. */
+  activity(commands?: boolean): Promise<ActivityItem[]>;
 
   /** Una página de la bitácora, para ir hacia atrás en lo que se guarda. */
   activityPage(query: ActivityQuery): Promise<ActivityPage>;
 
   /** Los que aparecen en la bitácora, por orden alfabético. */
-  activityPlayers(): Promise<string[]>;
+  activityPlayers(commands?: boolean): Promise<string[]>;
 
   /** Las últimas trampas, de la más vieja a la más nueva. */
   cheats(): Promise<Cheat[]>;
@@ -175,11 +175,13 @@ export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" 
 
 /** Algo que se hizo desde el panel, y el server aceptó. */
 export interface PanelAction {
-  kind: "start" | "stop" | "restart" | "kick" | "ban" | "unban" | "whitelist_on" | "whitelist_off" | "whitelist_add" | "whitelist_remove";
+  kind: "start" | "stop" | "restart" | "kick" | "ban" | "unban" | "whitelist_on" | "whitelist_off" | "whitelist_add" | "whitelist_remove" | "command";
   /** A quién. */
   player?: string;
   /** Si el ban incluyó su IP. Cuál es, no se dice. */
   withIp?: true;
+  /** El comando que se mandó. */
+  command?: string;
   /** La cuenta que lo pidió, como la dice el panel: el agente no sabe de cuentas. */
   by: string;
 }
@@ -194,10 +196,11 @@ export interface ActivityItem {
   /** La cuenta que lo hizo, si fue desde el panel. */
   by?: string;
   withIp?: true;
+  command?: string;
 }
 
 /** De qué se puede filtrar la bitácora. */
-export const ACTIVITY_FILTERS = ["players", "server", "panel"] as const;
+export const ACTIVITY_FILTERS = ["players", "server", "panel", "commands"] as const;
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 
 export interface ActivityQuery {
@@ -205,8 +208,10 @@ export interface ActivityQuery {
   before?: number;
   /** Solo lo de este jugador, o lo que hizo la cuenta con ese nombre. */
   player?: string;
-  /** Solo las entradas y salidas, solo lo del server o solo lo que se hizo desde el panel. Si falta, todo. */
+  /** Solo las entradas y salidas, solo lo del server, solo lo que se hizo desde el panel o solo los comandos. Si falta, todo. */
   kind?: ActivityFilter;
+  /** Si vienen también los comandos: son solo para quien ve la consola. Sin esto, nada dice que existen. */
+  commands?: boolean;
 }
 
 export type ActivityPage = Page<ActivityItem>;

@@ -24,6 +24,7 @@ const TEXTS: Record<ActivityKind, string | ((item: ActivityItem) => string)> = {
   whitelist_off: "apagó la lista blanca",
   whitelist_add: ({ player }) => `agregó a ${player} a la lista blanca`,
   whitelist_remove: ({ player }) => `sacó a ${player} de la lista blanca`,
+  command: ({ command }) => `mandó "${command}"`,
 };
 const BACK_FROM_CRASH = "El server se cayó y volvió solo";
 
@@ -47,7 +48,7 @@ export function describeActivity(activity: ActivityItem[]): LogEntry[] {
   return entries;
 }
 
-export const ACTIVITY_LOG: Log<ActivityItem, ActivityFilter> = {
+export const ACTIVITY_LOG: Log<ActivityItem, Exclude<ActivityFilter, "commands">> = {
   name: "la bitácora",
   kinds: { players: { word: "gente", label: "Entradas y salidas" }, server: { word: "server", label: "El server" }, panel: { word: "panel", label: "Desde el panel" } },
   page: (query) => sendAction("activity.page", query),

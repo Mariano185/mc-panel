@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { activityPage } from "./activity-page.ts";
+import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
   type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
@@ -409,16 +409,16 @@ export class SimulatedServer implements MinecraftServer {
     this.#record(kind, action);
   }
 
-  async activity() {
-    return this.#activity.slice(-LATEST_ITEMS);
+  async activity(commands?: boolean) {
+    return latestActivity(this.#activity.toReversed(), commands);
   }
 
   async activityPage(query: ActivityQuery) {
     return activityPage(this.#activity.toReversed(), query);
   }
 
-  async activityPlayers() {
-    return playersIn(this.#activity.toReversed());
+  async activityPlayers(commands?: boolean) {
+    return playersIn(delivered(this.#activity.toReversed(), commands));
   }
 
   async cheats() {
@@ -549,7 +549,7 @@ export class SimulatedServer implements MinecraftServer {
     this.#emit({ type: "console", line });
   }
 
-  #record(kind: ActivityKind, who: Pick<ActivityItem, "player" | "by" | "withIp"> = {}) {
+  #record(kind: ActivityKind, who: Omit<ActivityItem, "id" | "at" | "kind"> = {}) {
     const latest: ActivityItem = { id: nextId(this.#activity.at(-1)!.id, this.#now), at: this.#now, kind, ...who };
     this.#activity = [...this.#activity.filter(({ at }) => at >= this.#now - RANGE_LENGTH["30d"]), latest];
     this.#emit({ type: "activity", item: latest });

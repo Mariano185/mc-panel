@@ -67,9 +67,9 @@ export const actions = {
   "whitelist.add": changes(params({ name: playerName }), (server, { name }) => server.addToWhitelist(name), ({ name }) => ({ kind: "whitelist_add", player: name })),
   "whitelist.remove": changes(params({ name: playerName }), (server, { name }) => server.removeFromWhitelist(name), ({ name }) => ({ kind: "whitelist_remove", player: name })),
 
-  "activity.list": reads(params({}), (server) => server.activity()),
-  "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(ACTIVITY_FILTERS)) }), (server, query) => server.activityPage(query)),
-  "activity.players": reads(params({}), (server) => server.activityPlayers()),
+  "activity.list": reads(params({ commands: flag }), (server, { commands }) => server.activity(commands)),
+  "activity.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(ACTIVITY_FILTERS)), commands: flag }), (server, query) => server.activityPage(query)),
+  "activity.players": reads(params({ commands: flag }), (server, { commands }) => server.activityPlayers(commands)),
 
   "cheats.list": reads(params({}), (server) => server.cheats()),
   "cheats.page": reads(params({ before: optional(itemId), player: optional(seenName), kind: optional(oneOf(CHEAT_FILTERS)) }), (server, query) =>
