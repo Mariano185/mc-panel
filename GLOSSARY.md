@@ -65,7 +65,7 @@ Una cuenta que el dueño sumó a un server, con los permisos que le dio.
 _Evitar_: invitado, colaborador
 
 **Permiso**:
-Lo que el dueño le marca a un miembro. De lo que ve: Jugadores, Gráficos y Consola. De lo que hace: Prender y apagar, que es también reiniciar; Manejar jugadores, que es echar, banear y cambiar la lista blanca, e incluye ver Jugadores; y Mandar comandos, que incluye ver Consola y equivale a ser operador en el juego. El Inicio, la bitácora y el historial de tramposos no necesitan ninguno.
+Lo que el dueño le marca a un miembro. De lo que ve: Jugadores, Gráficos y Consola. De lo que hace: Prender y apagar, que es también reiniciar; Manejar jugadores, que es echar, banear y cambiar la lista blanca, e incluye ver Jugadores; y Mandar comandos, que incluye ver Consola y equivale a ser operador en el juego. El Inicio, la bitácora y el historial de tramposos no necesitan ninguno, salvo los comandos de la bitácora, que piden ver Consola.
 _Evitar_: rol, privilegio
 
 **Papelera**:
@@ -107,7 +107,7 @@ El server se cortó sin que nadie lo pidiera, aunque después vuelva solo.
 _Evitar_: apagado
 
 **Bitácora**:
-Lo normal que pasa en un server: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal, y lo que cada cuenta hizo desde el panel. Guarda 30 días y no incluye el chat. En el código es `activity`.
+Lo normal que pasa en un server: entradas, salidas, arranques, apagados y caídas. También los arranques y apagados que salen mal, y lo que cada cuenta hizo desde el panel. Los comandos los ve solo quien ve la consola. Guarda 30 días y no incluye el chat. En el código es `activity`.
 _Evitar_: actividad, eventos, historial
 
 **Trampa**:
