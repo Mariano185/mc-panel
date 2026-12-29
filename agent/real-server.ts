@@ -18,7 +18,7 @@ import { RANGE_LENGTH } from "./ranges.ts";
 import { addActivity, addLatest, addSample, LATEST_ITEMS, nextId, RECENT_MS } from "./recent.ts";
 import type { RconSettings } from "./server-properties.ts";
 import { ServerLog } from "./server-log.ts";
-import { parseService, type Service } from "./systemd.ts";
+import type { Service } from "./service.ts";
 import { parseTps } from "./tps.ts";
 import type { Usage } from "./usage.ts";
 import { addToMinute, summarizeUsage } from "./usage-history.ts";
@@ -46,8 +46,8 @@ const MISMATCH_LIMIT = 10 * SECOND;
 const PLUGIN_MARGIN = 10 * SECOND;
 
 interface Sources {
-  /** Lo que contesta `systemctl show` sobre el servicio. */
-  showService: () => Promise<string>;
+  /** Cómo está, según quien lo prende. */
+  service: () => Promise<Service>;
   askGame: () => Promise<GameStatus | null>;
   /** El registro del server. Sin él, la consola queda vacía. */
   log?: { read: () => Promise<LogRead> };
@@ -58,8 +58,8 @@ interface Sources {
   /** Cómo hablarle por RCON, o null si no se puede. Sin esto, el TPS queda sin datos. */
   rconSettings?: () => Promise<RconSettings | null>;
   rconTimeoutMs?: number;
-  /** Lo que gastan los procesos de un grupo de control. Sin esto no hay muestras de uso. */
-  usage?: (controlGroup: string) => Promise<Usage>;
+  /** Lo que gasta, según lo que diga `Service.usageOf`. Sin esto no hay muestras de uso. */
+  usage?: (usageOf: string) => Promise<Usage>;
   /** Cuántos procesadores tiene la máquina: el uso se muestra sobre el total. */
   cpus?: number;
   /** Dónde se guarda el historial de uso y la bitácora. Sin él, solo queda lo de la última hora mientras corre. */
@@ -224,7 +224,7 @@ export class RealServer implements ReadOnlyServer {
 
   /** Mira cómo está el server y avisa lo que haya cambiado. */
   async look() {
-    const service = parseService(await this.#sources.showService());
+    const service = await this.#sources.service();
     const game = service.state === "active" ? await this.#sources.askGame() : null;
     this.#lookedAt = this.#now();
     this.#service = service;
@@ -480,8 +480,7 @@ export class RealServer implements ReadOnlyServer {
       for (const name of game.names) if (!this.#named.has(nameKey(name))) this.#named.set(nameKey(name), { name, since: now });
     }
 
-    // Lo que espera systemd cuenta dos veces: para el programa que lo apaga y, si no alcanza, para el proceso.
-    this.#stopLimitMs = service.stopTimeoutMs === null ? null : 2 * service.stopTimeoutMs;
+    this.#stopLimitMs = service.stopLimitMs;
     this.#situation = this.#judge(service, stopping ? { since: systemStopping ? service.endedAt : askedAt } : null, active);
     const { problem, since } = this.#situation;
     if (before && problem && problem !== before.problem) news.push([problem, since]);
@@ -499,12 +498,12 @@ export class RealServer implements ReadOnlyServer {
   async measureUsage() {
     const running = this.#situation?.state === "running";
     const measured = running || this.#situation?.problem === "not_responding";
-    const controlGroup = measured ? this.#service?.controlGroup : null;
+    const usageOf = measured ? this.#service?.usageOf : null;
     const before = this.#lastUsage;
     this.#lastUsage = null;
-    if (!controlGroup) this.#storeMinute();
-    if (!controlGroup || !this.#sources.usage) return;
-    const usage = await this.#sources.usage(controlGroup);
+    if (!usageOf) this.#storeMinute();
+    if (!usageOf || !this.#sources.usage) return;
+    const usage = await this.#sources.usage(usageOf);
     const now = this.#now();
     this.#lastUsage = { at: now, cpuUsec: usage.cpuUsec };
     if (!before || now <= before.at) return;

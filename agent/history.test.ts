@@ -11,6 +11,7 @@ import type { GameStatus } from "./game-status.ts";
 import { History } from "./history.ts";
 import type { ActivityItem, HistoryRange, MetricsSample, UsageHistory } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
+import { parseService } from "./systemd.ts";
 import type { Usage } from "./usage.ts";
 
 const S = 1000;
@@ -45,7 +46,7 @@ async function watchHistory(t: TestContext, path: string, start = T0, initially:
     warnings.push((error as Error).message);
   }
   const server = new RealServer({
-    showService: async () => world.service,
+    service: async () => parseService(world.service),
     askGame: async () => world.game,
     usage: async (): Promise<Usage> => ({ memoryBytes: world.memoryMb * 1024 * 1024, cpuUsec: world.cpuUsec }),
     cpus: 1,

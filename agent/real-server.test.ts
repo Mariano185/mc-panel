@@ -5,6 +5,7 @@ import { systemctlShow } from "../test/systemctl.ts";
 import type { GameStatus } from "./game-status.ts";
 import type { ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
+import { parseService } from "./systemd.ts";
 
 const S = 1000;
 const MIN = 60 * S;
@@ -16,9 +17,9 @@ const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 
 async function watch(t: TestContext, first: { service: string | Error; game?: GameStatus | null }) {
   const world = { game: null as GameStatus | null, ...first, now: T0 };
   const server = new RealServer({
-    showService: async () => {
+    service: async () => {
       if (world.service instanceof Error) throw world.service;
-      return world.service;
+      return parseService(world.service);
     },
     askGame: async () => world.game,
     now: () => world.now,

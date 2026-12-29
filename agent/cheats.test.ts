@@ -11,6 +11,7 @@ import { CheatFiles } from "./cheat-files.ts";
 import { History } from "./history.ts";
 import type { Cheat, CheatPage, Player, ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
+import { parseService } from "./systemd.ts";
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 26, 18);
@@ -43,7 +44,7 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
   const warn = (message: string) => warnings.push(message);
   const world = { now: T0, service: systemctlShow("prendido", { startedAt: T0 - HOUR, activeAt: T0 - HOUR }), names: [] as string[] };
   const server = new RealServer({
-    showService: async () => world.service,
+    service: async () => parseService(world.service),
     askGame: async () => ({ version: "Paper 26.4", playersOnline: world.names.length, maxPlayers: 20, names: world.names }),
     cheatFiles: new CheatFiles(plugin, { warn }),
     history,

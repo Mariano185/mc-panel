@@ -45,13 +45,13 @@ async function watch({ dir, service, port, historyPath }: Extract<Config, { mode
   const server = new RealServer({
     history,
     warn: console.error,
-    showService: () => showService(service),
+    service: () => showService(service),
     askGame: () => askGame(port),
     log: new LogFile(log),
     playerFiles: new PlayerFiles(dir, { warn: console.error }),
     cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error }),
     rconSettings: () => readRconSettings(dir),
-    usage: (controlGroup) => readUsage(join(CGROUPS, controlGroup)),
+    usage: (group) => readUsage(join(CGROUPS, group)),
     cpus: cpus().length,
   });
   await server.look().catch((error: Error) => {

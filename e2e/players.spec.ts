@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { PlayerFiles } from "../agent/player-files.ts";
 import { RealServer } from "../agent/real-server.ts";
+import { parseService } from "../agent/systemd.ts";
 import { copySampleServer } from "../test/sample-server.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import { expect, test } from "./fixtures.ts";
@@ -221,7 +222,7 @@ test("con un server de verdad se ven todos los que jugaron, con sus números, lo
   const clock = new Date(now - MIN).toTimeString().slice(0, 8);
   const lines = [`[${clock}] [Server thread/INFO]: MateAmargo[/203.0.113.7:50312] logged in with entity id 9 at (0, 0, 0)`, `[${clock}] [Server thread/INFO]: MateAmargo joined the game`];
   const server = new RealServer({
-    showService: async () => systemctlShow("prendido", { activeAt: now - HOUR }),
+    service: async () => parseService(systemctlShow("prendido", { activeAt: now - HOUR })),
     askGame: async () => ({ version: "Paper 26.4", playersOnline: 1, maxPlayers: 20, names: [] }),
     log: { read: async () => ({ lines: lines.splice(0), writtenAt: now }) },
     playerFiles: new PlayerFiles(dir),
@@ -267,7 +268,7 @@ test("si hay conectados que no se sabe quiénes son, lo dice en vez de darlos po
   const clock = { ahead: 0 };
   const game = { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: ["MateAmargo"] };
   const server = new RealServer({
-    showService: async () => systemctlShow("prendido", { activeAt: start - 3_600_000 }),
+    service: async () => parseService(systemctlShow("prendido", { activeAt: start - 3_600_000 })),
     askGame: async () => game,
     playerFiles: new PlayerFiles(dir),
     now: () => Date.now() + clock.ahead,
@@ -298,7 +299,7 @@ test("si hay conectados que no se sabe quiénes son, lo dice en vez de darlos po
 
 test("con un server de verdad que todavía no conoce a nadie, lo dice", async ({ page, panel }) => {
   const server = new RealServer({
-    showService: async () => systemctlShow("prendido", { activeAt: Math.floor(Date.now() / 1000) * 1000 - 3_600_000 }),
+    service: async () => parseService(systemctlShow("prendido", { activeAt: Math.floor(Date.now() / 1000) * 1000 - 3_600_000 })),
     askGame: async () => ({ version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] }),
   });
   await server.look();

@@ -5,6 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import { History } from "../agent/history.ts";
 import { type HistoryRange, type Measure, MEASURES, type MetricsSample, type UsageHistory } from "../agent/minecraft-server.ts";
 import { RealServer } from "../agent/real-server.ts";
+import { parseService } from "../agent/systemd.ts";
 import { SimulatedServer } from "../agent/simulated-server.ts";
 import { hasHoles, historyMoments, MEASURE_INFO, type Moment } from "../src/lib/usage-history.ts";
 import { stopServer, wait } from "../test/panel.ts";
@@ -357,7 +358,7 @@ async function watchRealServer(
   }
   now = NOW;
   const server = new RealServer({
-    showService: async () => systemctlShow("prendido", { activeAt: start - 2 * HOUR }),
+    service: async () => parseService(systemctlShow("prendido", { activeAt: start - 2 * HOUR })),
     askGame: async () => ({ version: "Paper 26.4", playersOnline: 1, maxPlayers: 20, names: [] }),
     history,
     now: () => now,

@@ -9,6 +9,7 @@ import type { GameStatus } from "./game-status.ts";
 import { LogFile } from "./log-file.ts";
 import type { Player, ServerEvent } from "./minecraft-server.ts";
 import { RealServer } from "./real-server.ts";
+import { parseService } from "./systemd.ts";
 
 const S = 1000;
 const MIN = 60 * S;
@@ -28,7 +29,7 @@ async function watchLog(t: TestContext, first: { service?: string; game?: GameSt
   const path = join(dir, "latest.log");
   const world = { service: RUNNING, game: GAME as GameStatus | null, now: T0, ...first };
   const server = new RealServer({
-    showService: async () => world.service,
+    service: async () => parseService(world.service),
     askGame: async () => world.game,
     log: new LogFile(path, { startBytes: first.startBytes }),
     now: () => world.now,

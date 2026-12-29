@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { GameStatus } from "../agent/game-status.ts";
 import { RealServer } from "../agent/real-server.ts";
+import { parseService } from "../agent/systemd.ts";
 import { readUsage } from "../agent/usage.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import { expect, test } from "./fixtures.ts";
@@ -16,7 +17,7 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 async function watchRealServer(panel: { stopAgent: () => Promise<void>; startAgent: (server: RealServer) => Promise<void> }) {
   const start = Math.floor(Date.now() / SECOND) * SECOND;
   const world = { service: systemctlShow("prendido", { activeAt: start - 7200 * SECOND }), game: { version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] } as GameStatus | null };
-  const server = new RealServer({ showService: async () => world.service, askGame: async () => world.game });
+  const server = new RealServer({ service: async () => parseService(world.service), askGame: async () => world.game });
   await server.look();
   await panel.stopAgent();
   await panel.startAgent(server);
@@ -51,7 +52,7 @@ test("sin RCON el TPS queda sin datos, y la memoria y el procesador se ven igual
   const start = Math.floor(Date.now() / SECOND) * SECOND;
   const service = `${systemctlShow("prendido", { activeAt: start - 7200 * SECOND })}ControlGroup=/servicio\n`;
   const server = new RealServer({
-    showService: async () => service,
+    service: async () => parseService(service),
     askGame: async () => ({ version: "Paper 26.4", playersOnline: 2, maxPlayers: 20, names: [] }),
     rconSettings: async () => null,
     usage: () => readUsage(dir),
