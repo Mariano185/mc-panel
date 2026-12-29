@@ -13,9 +13,9 @@ const MINUTE = 60 * 1000;
 /** Para arriba: lo que se promete como máximo tiene que ser cierto. */
 const wholeMinutes = (ms: number) => Math.ceil(ms / MINUTE) * MINUTE;
 
-const NOTES: Record<State, (status: ServerStatus) => string> = {
+const NOTES: Record<State, (status: ServerStatus, managesPower: boolean) => string> = {
   running: ({ version }) => version ?? "",
-  stopped: ({ readOnly }) => (readOnly ? "Nadie puede entrar" : "Nadie puede entrar hasta que lo prendas"),
+  stopped: (_, managesPower) => (managesPower ? "Nadie puede entrar hasta que lo prendas" : "Nadie puede entrar"),
   starting: () => "Tarda alrededor de un minuto",
   stopping: ({ stopLimitMs }) => (stopLimitMs === null ? "Puede tardar unos minutos" : `Puede tardar hasta ${formatDuration(wholeMinutes(stopLimitMs))}`),
   problem: ({ problem }) => (problem ? PROBLEMS[problem] : ""),
@@ -29,8 +29,8 @@ function crashNotice({ state, problem, crashedAt }: ServerStatus) {
 
 const secondsLeft = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
 
-/** El estado del server en palabras: cuál es, desde cuándo y por qué. `now` es la hora del agente. */
-export function ServerState({ status, now }: { status: ServerStatus; now: number }) {
+/** El estado del server en palabras: cuál es, desde cuándo y por qué. `managesPower` es si esta cuenta lo puede prender, y `now` la hora del agente. */
+export function ServerState({ status, managesPower, now }: { status: ServerStatus; managesPower: boolean; now: number }) {
   const crash = crashNotice(status);
   const { shutdown } = status;
   const verb = shutdown?.restart ? "reinicia" : "apaga";
@@ -40,7 +40,7 @@ export function ServerState({ status, now }: { status: ServerStatus; now: number
         {STATE_NAMES[status.state]}
       </h1>
       <p className="mt-2 font-medium lg:text-lg">
-        Hace {formatDuration(now - status.since)}. {NOTES[status.state](status)}
+        Hace {formatDuration(now - status.since)}. {NOTES[status.state](status, managesPower)}
       </p>
       {/* Los segundos están a la vista; leído en voz alta, alcanza con decirlo una vez. */}
       <p role="status" className="sr-only">{shutdown && `El server se ${verb} en unos segundos. Ya se avisó en el chat.`}</p>

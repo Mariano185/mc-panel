@@ -1,0 +1,34 @@
+import type { Page } from "@playwright/test";
+import { openAccounts } from "../src/lib/accounts-db.ts";
+import { DEMO_MEMBER } from "../src/lib/demo.ts";
+import { saveMember } from "../src/lib/members.ts";
+import { NOTHING, type Permissions } from "../src/lib/permissions.ts";
+import { expect, test } from "./fixtures.ts";
+
+/** Entra como el miembro de la demo, con esos permisos. */
+async function logInWith(page: Page, panel: { url: string; accounts: string; cookie: (now?: number, name?: string) => string }, can: Partial<Permissions>) {
+  const db = openAccounts(panel.accounts);
+  const { id } = db.prepare("SELECT id FROM accounts WHERE name = ?").get(DEMO_MEMBER) as { id: number };
+  saveMember(db, 1, id, { ...NOTHING, ...can });
+  db.close();
+  const [name, value] = panel.cookie(undefined, DEMO_MEMBER).split("=") as [string, string];
+  await page.context().addCookies([{ name, value, url: panel.url }]);
+}
+
+const power = (page: Page) => page.getByRole("group", { name: "Prender y apagar" });
+const commandLine = (page: Page) => page.getByRole("form", { name: "Mandar un comando" });
+const onPlayer = (page: Page) => page.getByRole("group", { name: "Echar o banear" });
+const readOnly = (page: Page) => page.getByText("Solo lectura", { exact: false });
+
+test("con el server apagado, a quien no lo puede prender no se le dice que lo prenda", async ({ page, panel, server }) => {
+  await server.kick("ElZorro");
+  await server.kick("Lunita22");
+  await server.kick("MateAmargo");
+  await server.stop();
+  for (let i = 0; i < 5; i++) server.tick();
+  await logInWith(page, panel, { moderate: true, commands: true });
+  await page.goto("/servers/1");
+  await expect(page.getByRole("region", { name: "Estado del server" })).toContainText(/Nadie puede entrar$/);
+  await page.goto("/servers/1/consola");
+  await expect(commandLine(page)).toContainText("El server está apagado. Tiene que estar prendido para mandar comandos.");
+});
