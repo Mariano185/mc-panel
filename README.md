@@ -13,7 +13,7 @@ npm ci
 npm run demo
 ```
 
-Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`, y después escribí el código que muestra la pantalla. Para ver lo que ve un miembro, entrá como `ElZorro`, con la misma contraseña.
+Después abrí http://127.0.0.1:4321. Entrá como `MateAmargo`, con la contraseña `demo`, y después escribí el código que muestra la pantalla. Para ver lo que ve un miembro, entrá como `ElZorro`, con la misma contraseña: puede prender y apagar, pero no ve la consola.
 
 Para ver qué muestra el panel cuando algo sale mal, escribí en la Consola del panel, o en la terminal de la demo, `simular caida`, `simular arranque fallido` o `simular apagado trabado`. El server simulado contesta como Minecraft a los comandos comunes (`list`, `say`, `time set`, `kick`…), y `help` dice cuáles entiende. Con `gamemode creative Lunita22` u `op Cactus_7`, por ejemplo, queda anotada una trampa.
 
@@ -123,7 +123,13 @@ Cada persona entra con su nombre y su contraseña. La primera cuenta es la de ad
 
 El admin invita a los demás desde **Cuentas**: cada invitación es un enlace que sirve una sola vez y vence a los 7 días. Con ella se crea una cuenta en el panel, que sola no da acceso a ningún server.
 
-El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio, el historial de tramposos y la bitácora los ven siempre. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. Lo que cambia algo en el server lo puede hacer solo el dueño. El admin ve todos los servers, pero no lee la consola de uno ajeno, salvo que el dueño se la marque.
+El dueño de un server suma cuentas desde **Miembros** y marca si ven Jugadores, Gráficos y Consola. El Inicio, el historial de tramposos y la bitácora los ven siempre. También marca lo que hacen:
+
+- **Prender y apagar**: también reiniciar.
+- **Manejar jugadores**: echar, banear y cambiar la lista blanca. Incluye ver Jugadores.
+- **Mandar comandos**: incluye ver Consola, y equivale a ser operador en el juego. Marcáselo solo a alguien de mucha confianza. Para apagar o reiniciar escribiendo `stop` o `restart` hace falta también el de prender y apagar.
+
+Sin nada de eso, entran solo a mirar. Cambiarlo o sacar a alguien vale en el momento, aunque tenga el panel abierto. El admin ve, prende y apaga cualquier server, pero no lee la consola de uno ajeno ni maneja sus jugadores, salvo que el dueño se lo marque.
 
 En **Mi cuenta** cada uno ve dónde la tiene abierta, cierra las que no reconoce y cambia su contraseña. También activa el **código al entrar**: además de la contraseña se pide el de una app como Google Authenticator (TOTP), y cada uno sirve una sola vez. Para el admin es obligatorio.
 
