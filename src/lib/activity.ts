@@ -48,13 +48,18 @@ export function describeActivity(activity: ActivityItem[]): LogEntry[] {
   return entries;
 }
 
-export const ACTIVITY_LOG: Log<ActivityItem, Exclude<ActivityFilter, "commands">> = {
+const KINDS = { players: { word: "gente", label: "Entradas y salidas" }, server: { word: "server", label: "El server" }, panel: { word: "panel", label: "Desde el panel" } };
+
+/** La bitácora que lee esta cuenta. Los comandos son solo para quien ve la consola. */
+const activityLog = (commands: boolean): Log<ActivityItem, ActivityFilter> => ({
   name: "la bitácora",
-  kinds: { players: { word: "gente", label: "Entradas y salidas" }, server: { word: "server", label: "El server" }, panel: { word: "panel", label: "Desde el panel" } },
-  page: (query) => sendAction("activity.page", query),
-  players: () => sendAction("activity.players", {}),
+  kinds: { ...KINDS, ...(commands && { commands: { word: "comandos", label: "Comandos" } }) },
+  page: (query) => sendAction("activity.page", { ...query, commands }),
+  players: () => sendAction("activity.players", { commands }),
   matches: matchesActivity,
   describe: describeActivity,
   empty: "Todavía no pasó nada.",
   end: "Se guardan los últimos 30 días.",
-};
+});
+export const ACTIVITY_LOG = activityLog(false);
+export const ACTIVITY_LOG_WITH_COMMANDS = activityLog(true);

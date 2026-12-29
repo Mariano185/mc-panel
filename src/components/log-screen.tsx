@@ -57,7 +57,7 @@ function Filters<K extends string>({ log, filters, players }: { log: Pick<Log<ne
   const hydrated = useHydrated();
   const change = (changes: LogFilters<K>) => goTo(filtersSearch(log, { ...filters, ...changes }), { push: false });
   const { player = "", kind } = filters;
-  const kinds: [K | undefined, string][] = [[undefined, "Todo"], ...(Object.keys(log.kinds) as K[]).map((key): [K, string] => [key, log.kinds[key].label])];
+  const kinds: [K | undefined, string][] = [[undefined, "Todo"], ...(Object.keys(log.kinds) as K[]).map((key): [K, string] => [key, log.kinds[key]!.label])];
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
       <label className="flex flex-col gap-1">

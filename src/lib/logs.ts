@@ -23,8 +23,8 @@ export interface LogEntry {
 export interface Log<Item, K extends string> {
   /** Cómo se lo nombra en una frase. */
   name: string;
-  /** Lo que se puede elegir ver: cómo se escribe en la dirección de la página y en su botón. */
-  kinds: Record<K, { word: string; label: string }>;
+  /** Lo que esta cuenta puede elegir ver: cómo se escribe en la dirección de la página y en su botón. */
+  kinds: { [key in K]?: { word: string; label: string } };
   /** Le piden al agente una página, y los jugadores que aparecen. */
   page: (query: LogFilters<K> & { before?: number }) => Promise<Page<Item>>;
   players: () => Promise<string[]>;
@@ -45,7 +45,7 @@ type Kinds<K extends string> = Pick<Log<never, K>, "kinds">;
 export function readFilters<K extends string>({ kinds }: Kinds<K>, search: string): LogFilters<K> {
   const params = new URLSearchParams(search);
   const player = params.get("jugador");
-  const kind = (Object.keys(kinds) as K[]).find((key) => kinds[key].word === params.get("ver"));
+  const kind = (Object.keys(kinds) as K[]).find((key) => kinds[key]!.word === params.get("ver"));
   return { ...(isSeenName(player) && { player }), ...(kind && { kind }) };
 }
 
@@ -53,7 +53,7 @@ export function readFilters<K extends string>({ kinds }: Kinds<K>, search: strin
 export function filtersSearch<K extends string>({ kinds }: Kinds<K>, { player, kind }: LogFilters<K>): string {
   const params = new URLSearchParams();
   if (player) params.set("jugador", player);
-  if (kind) params.set("ver", kinds[kind].word);
+  if (kind) params.set("ver", kinds[kind]!.word);
   const query = params.toString();
   return query && `?${query}`;
 }
