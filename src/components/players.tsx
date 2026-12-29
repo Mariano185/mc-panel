@@ -5,6 +5,7 @@ import { useAgentNow } from "@/hooks/use-agent-now";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useLive } from "@/hooks/use-live";
 import type { Snapshot } from "@/lib/live";
+import type { Permissions } from "@/lib/permissions";
 import {
   emptyMessage, formatCount, formatPlayed, PLAYER_FILTERS, PLAYER_ORDERS, type PlayerFilter, type PlayerOrder, playersSearch, type PlayersAddress,
   type PlayersView, readAddress, sinceText, STATUS_NAMES, unnamedWarning, visiblePlayers,
@@ -20,9 +21,9 @@ const DOTS: Record<Player["status"], string> = { online: "bg-primary", offline: 
 
 /**
  * Todos los que jugaron alguna vez, con un orden, un filtro y un buscador, y el detalle del que se elija.
- * El elegido, el orden y el filtro van en la dirección de la página: `search` es la que se usó para armarla.
+ * El elegido, el orden y el filtro van en la dirección de la página: `search` es la que se usó para armarla, y `can` lo que puede esta cuenta.
  */
-export function Players({ initial, search }: { initial: Snapshot | null; search: string }) {
+export function Players({ initial, search, can }: { initial: Snapshot | null; search: string; can: Permissions }) {
   const snapshot = useLive().snapshot ?? initial;
   const address = readAddress(useAddressSearch(search));
   if (!snapshot) {
@@ -33,14 +34,15 @@ export function Players({ initial, search }: { initial: Snapshot | null; search:
       </div>
     );
   }
-  return <PlayersScreen snapshot={snapshot} address={address} />;
+  return <PlayersScreen snapshot={snapshot} address={address} can={can} />;
 }
 
-function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { snapshot: Snapshot; address: PlayersAddress }) {
+function PlayersScreen({ snapshot: { status, players, whitelist }, address, can }: { snapshot: Snapshot; address: PlayersAddress; can: Permissions }) {
   const now = useAgentNow(status);
   // La página llega armada desde el panel: hasta que React se engancha, los controles no harían nada o quedarían desfasados.
   const hydrated = useHydrated();
   const [search, setSearch] = useState("");
+  const manages = can.moderate && !status.readOnly;
   const view: PlayersView = { ...address, search };
   // El orden y el filtro reemplazan la dirección: volver atrás es volver al jugador de antes.
   const change = (changes: Partial<PlayersAddress>) => goTo(playersSearch({ ...address, ...changes }), { push: false });
@@ -102,11 +104,11 @@ function PlayersScreen({ snapshot: { status, players, whitelist }, address }: { 
         )}
         <PlayersTable players={players} view={view} now={now} onPick={pick} />
       </div>
-      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} whitelist={whitelist} now={now} />
+      <PlayerDetail name={address.player} player={players.find(({ name }) => name === address.player)} status={status} manages={manages} whitelist={whitelist} now={now} />
       {/* Abajo de la tabla, y en el celular después del detalle. Si no se sabe cómo está, no se muestra. */}
       {whitelist && (
         <div className="px-4 pb-8 max-lg:pt-6 md:px-8 lg:col-start-1">
-          <WhitelistSection whitelist={whitelist} players={players} status={status} />
+          <WhitelistSection whitelist={whitelist} players={players} status={status} manages={manages} />
         </div>
       )}
     </div>

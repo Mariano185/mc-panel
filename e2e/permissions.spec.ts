@@ -20,6 +20,37 @@ const commandLine = (page: Page) => page.getByRole("form", { name: "Mandar un co
 const onPlayer = (page: Page) => page.getByRole("group", { name: "Echar o banear" });
 const readOnly = (page: Page) => page.getByText("Solo lectura", { exact: false });
 
+test("con prender y apagar se ven esos botones, y ninguno de lo demás", async ({ page, panel, server }) => {
+  await logInWith(page, panel, { players: true, console: true, power: true });
+  await page.goto("/servers/1/jugadores?jugador=Lunita22");
+  await expect(page.getByRole("heading", { name: "Lunita22" })).toBeVisible();
+  await expect(onPlayer(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Lista blanca" }).getByRole("button")).toHaveCount(0);
+  await page.goto("/servers/1/consola");
+  await expect(page.getByRole("region", { name: "Líneas del registro" })).toContainText("MateAmargo joined the game");
+  await expect(commandLine(page)).toHaveCount(0);
+
+  await page.goto("/servers/1");
+  await expect(readOnly(page)).toHaveCount(0);
+  await power(page).getByRole("button", { name: "Apagar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Apagar" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  expect((await server.status()).shutdown?.restart).toBe(false);
+});
+
+test("con manejar jugadores se puede echar y tocar la lista blanca, y nada de lo demás", async ({ page, panel, server }) => {
+  await logInWith(page, panel, { moderate: true });
+  await page.goto("/servers/1");
+  await expect(page.getByRole("link", { name: "Ver a ElZorro" })).toBeVisible();
+  await expect(power(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "Ver a ElZorro" }).click();
+  await expect(page.getByRole("button", { name: "Prender la lista blanca" })).toBeEnabled();
+  await onPlayer(page).getByRole("button", { name: "Echar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Echar" }).click();
+  await expect(page.getByRole("complementary")).toContainText("Desconectado");
+  expect((await server.status()).playersOnline).toBe(2);
+});
+
 test("con mandar comandos se escribe en la consola, y stop explica qué falta", async ({ page, panel, server }) => {
   await logInWith(page, panel, { commands: true });
   await page.goto("/servers/1");
