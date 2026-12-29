@@ -252,11 +252,12 @@ test("un miembro con Consola la lee entera, pero no manda comandos", async (t) =
   assert.deepEqual(menu((await reader.open()).body), ["", "tramposos", "bitacora", "consola"]);
 });
 
-test("la demo trae un miembro que ve Jugadores y Gráficos, pero no la consola", async (t) => {
+test("la demo trae un miembro que ve Jugadores y Gráficos y puede prender y apagar, pero no ve la consola", async (t) => {
   const panel = await startPanel();
   t.after(panel.close);
   const home = await send(`${panel.url}/servers/1`, { headers: { cookie: panel.cookie(undefined, DEMO_MEMBER) } });
   assert.deepEqual(menu(home.body), ["", "tramposos", "bitacora", "jugadores", "graficos"]);
+  assert.match(home.body, /data-access="member players charts power"/);
 });
 
 test("lo que ve un miembro en un server no vale en otro", async (t) => {
