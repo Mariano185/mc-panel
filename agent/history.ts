@@ -92,9 +92,9 @@ export class History {
    */
   #separateIds() {
     const mixedUp = this.#db.prepare(`
-      WITH every AS (SELECT id, at FROM activity UNION ALL SELECT id, at FROM panel_actions),
-        pairs AS (SELECT id, at, LAG(id) OVER both AS id_before, LAG(at) OVER both AS at_before FROM every WINDOW both AS (ORDER BY id, at))
-      SELECT 1 FROM pairs WHERE id = id_before OR at < at_before - ${MINUTE} LIMIT 1
+      WITH every AS (SELECT id, at, 0 AS panel FROM activity UNION ALL SELECT id, at, 1 FROM panel_actions),
+        pairs AS (SELECT id, at, panel, LAG(id) OVER both AS id_before, LAG(at) OVER both AS at_before, LAG(panel) OVER both AS panel_before FROM every WINDOW both AS (ORDER BY id, at))
+      SELECT 1 FROM pairs WHERE id = id_before OR (panel != panel_before AND at < at_before - ${MINUTE}) LIMIT 1
     `).get();
     if (!mixedUp) return;
     const items = [...this.activity()].reverse().sort((a, b) => a.at - b.at);
@@ -134,7 +134,7 @@ export class History {
         UNION ALL SELECT id, at, kind, NULL, account, detail FROM panel_actions ORDER BY id DESC
       `).iterate() as Iterable<{ id: number; at: number; kind: ActivityKind; player: string | null; account: string | null; detail: string | null }>;
       for (const { player, account, detail, ...item } of rows) {
-        if (account !== null) yield { ...item, by: account, ...(JSON.parse(detail!) as Pick<ActivityItem, "player" | "withIp" | "command">) };
+        if (account !== null) yield { ...item, by: account, ...(JSON.parse(detail!) as Pick<ActivityItem, "player" | "withIp" | "command" | "secret">) };
         else yield { ...item, ...(player !== null && { player }) };
       }
     } catch (error) {

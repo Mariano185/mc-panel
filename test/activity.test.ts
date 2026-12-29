@@ -30,6 +30,8 @@ test("lo que hizo una cuenta desde el panel dice quién y a quién", () => {
   assert.equal(done({ kind: "whitelist_off" }), "MateAmargo apagó la lista blanca");
   assert.equal(done({ kind: "whitelist_add", player: "Lunita22" }), "MateAmargo agregó a Lunita22 a la lista blanca");
   assert.equal(done({ kind: "whitelist_remove", player: "Lunita22" }), "MateAmargo sacó a Lunita22 de la lista blanca");
+  assert.equal(done({ kind: "command", command: "say hola" }), 'MateAmargo mandó "say hola"');
+  assert.equal(done({ kind: "command", command: "login", secret: true }), 'MateAmargo mandó un "login". Lo que escribió no se guarda: puede tener una contraseña');
 });
 
 test("lo más nuevo va primero, en palabras", () => {

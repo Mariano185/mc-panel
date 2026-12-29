@@ -7,6 +7,7 @@ import { ask, serve } from "../test/agent.ts";
 import { systemctlShow } from "../test/systemctl.ts";
 import { History } from "./history.ts";
 import type { ActivityItem, ActivityKind, ActivityPage } from "./minecraft-server.ts";
+import { nextId } from "./recent.ts";
 import { RealServer } from "./real-server.ts";
 
 const MIN = 60_000;
@@ -69,6 +70,11 @@ test("los números de la bitácora no dicen cuántas cosas pasaron: salen de la 
   await stop();
   const { items } = await page();
   assert.deepEqual(items.map(({ id }) => id), [1, 2, T0 + MIN]);
+  // Si el reloj se atrasa tampoco van de corrido, y nunca se repiten.
+  const ids = Array.from({ length: 50 }, () => 0);
+  ids.forEach((_, i) => (ids[i] = nextId(ids[i - 1] ?? T0, T0 - MIN)));
+  assert.ok(ids.every((id, i) => id > (ids[i - 1] ?? T0)));
+  assert.ok(ids.some((id, i) => id > (ids[i - 1] ?? T0) + 1));
 });
 
 test("si la base no anda, queda lo último que vio el agente", async (t) => {

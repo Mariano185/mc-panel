@@ -180,8 +180,9 @@ export interface PanelAction {
   player?: string;
   /** Si el ban incluyó su IP. Cuál es, no se dice. */
   withIp?: true;
-  /** El comando que se mandó. */
+  /** El comando que se mandó. Si podía llevar una contraseña (`secret`), solo cuál se usó. */
   command?: string;
+  secret?: true;
   /** La cuenta que lo pidió, como la dice el panel: el agente no sabe de cuentas. */
   by: string;
 }
@@ -197,6 +198,7 @@ export interface ActivityItem {
   by?: string;
   withIp?: true;
   command?: string;
+  secret?: true;
 }
 
 /** De qué se puede filtrar la bitácora. */

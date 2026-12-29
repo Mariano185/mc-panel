@@ -1,6 +1,7 @@
 import { ActionError } from "./action-error.ts";
 import { ACTIVITY_FILTERS, type AnyServer, CHEAT_FILTERS, HISTORY_RANGES, type MinecraftServer, type PanelAction, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
+import { commandToNote } from "./server-log.ts";
 import { accountName, flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
 
 type ParamsCheck<P> = (value: unknown) => P;
@@ -44,7 +45,7 @@ export const actions = {
     return server.sendCommand(command);
   }, ({ command }) => {
     const power = powerCommand(command);
-    return power && { kind: power };
+    return power ? { kind: power } : { kind: "command", ...commandToNote(command) };
   }),
 
   "players.list": reads(params({}), (server) => server.players()),
