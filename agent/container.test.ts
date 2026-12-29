@@ -49,6 +49,36 @@ test("un arranque: apagado, prendiendo hasta que el juego contesta, y prendido",
   assert.deepEqual(await activity(), [["started", 50 * S]]);
 });
 
+test("si se cae y vuelve solo, queda anotado como caída", async (t) => {
+  const { after, activity } = await watch(t, { container: RUNNING, game: GAME });
+  const waiting = await after(6 * S, { container: container("esperando para volver", { startedAt: T0 - 60 * MIN, finishedAt: T0 + 4 * S }), game: null });
+  assert.deepEqual([waiting.state, waiting.since, waiting.crashedAt], ["starting", T0 + 4 * S, T0 + 4 * S]);
+  const starting = await after(2 * S, { container: container("volvió solo", { startedAt: T0 + 7 * S, finishedAt: T0 + 4 * S }) });
+  assert.deepEqual([starting.state, starting.since, starting.crashedAt], ["starting", T0 + 4 * S, T0 + 4 * S]);
+  const back = await after(30 * S, { game: GAME });
+  assert.deepEqual([back.state, back.crashedAt], ["running", T0 + 4 * S]);
+  assert.deepEqual(await activity(), [["crashed", 4 * S], ["started", 38 * S]]);
+});
+
+test("si no logra arrancar queda con problemas, también cuando deja de intentar", async (t) => {
+  const { after, activity } = await watch(t, { container: container("creado") });
+  const trying = (at: number, restarts: number) => container("esperando para volver", { startedAt: T0 + at - S, finishedAt: T0 + at }, restarts);
+  assert.equal((await after(4 * S, { container: trying(3 * S, 1) })).state, "starting");
+  const failed = await after(5 * MIN, { container: trying(5 * MIN, 9) });
+  assert.deepEqual([failed.state, failed.problem], ["problem", "start_failed"]);
+  const gaveUp = await after(4 * S, { container: container("apagado pedido", { startedAt: T0 + 5 * MIN, finishedAt: T0 + 5 * MIN + S, ExitCode: 1 }, 9) });
+  assert.deepEqual([gaveUp.state, gaveUp.problem], ["problem", "start_failed"]);
+  assert.deepEqual((await activity()).map(([kind]) => kind), ["start_failed"]);
+});
+
+test("si lo cortaron a la fuerza lo dice, y si se quedó sin memoria es una caída", async (t) => {
+  const forced = await watch(t, { container: RUNNING, game: GAME });
+  const cut = { startedAt: T0 - 60 * MIN, finishedAt: T0 + 4 * S, ExitCode: 137 };
+  assert.equal((await forced.after(6 * S, { container: container("apagado pedido", cut), game: null })).problem, "stop_forced");
+  const killed = await watch(t, { container: RUNNING, game: GAME });
+  assert.equal((await killed.after(6 * S, { container: container("esperando para volver", { ...cut, OOMKilled: true }), game: null })).crashedAt, T0 + 4 * S);
+});
+
 test("lo que no se entiende de Docker no se adivina", async (t) => {
   const { after, docker } = await watch(t, { container: RUNNING, game: GAME });
   await assert.rejects(after(S, { container: container("prendido", { Status: "bailando" }) }), /Docker.*bailando/);
