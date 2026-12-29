@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import type { SimulatedServer } from "../agent/simulated-server.ts";
 import { wait } from "../test/panel.ts";
+import { DEMO_MEMBER } from "../src/lib/demo.ts";
 import { describeActivity } from "../src/lib/activity.ts";
 import { expect, test } from "./fixtures.ts";
-import { idsShown, readAll, rows } from "./helpers.ts";
+import { idsShown, pageAs, readAll, rows } from "./helpers.ts";
 
 const ZONE = "Asia/Tokyo";
 test.use({ timezoneId: ZONE });
@@ -75,6 +76,36 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => entry.player === "ElZorro" && !/el server$/.test(entry.text)));
   await expect(player).toHaveValue("ElZorro");
   await expect(page.getByRole("button", { name: "Entradas y salidas" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("quien ve la consola encuentra los comandos con su filtro, y el texto se ve tal cual", async ({ page, browser, panel, server }) => {
+  const html = '<img src=x onerror="document.title=1"> <b>hola</b>';
+  server.recordAction({ kind: "command", command: "time set day", by: "ElZorro" });
+  await page.goto("/servers/1/bitacora");
+  await page.getByRole("button", { name: "Comandos" }).click();
+  await expect(page).toHaveURL("/servers/1/bitacora?ver=comandos");
+  await expect(rows(page)).toHaveText([/ElZorro mandó "time set day"$/]);
+  server.recordAction({ kind: "command", command: `say ${html}`, by: "MateAmargo" });
+  await expect(rows(page).first()).toContainText(`MateAmargo mandó "say ${html}"`);
+  await expect(rows(page).getByRole("img")).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Quién" }).selectOption("MateAmargo");
+  await expect(rows(page)).toHaveCount(1);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+
+  // Más de una página: ir hacia atrás también los trae.
+  for (let i = 0; i < 60; i++) server.recordAction({ kind: "command", command: `say ${i}`, by: "MateAmargo" });
+  await page.goto("/servers/1/bitacora");
+  await expect(rows(page)).toHaveCount(50);
+  await older(page).click();
+  await expect(page.getByText('"time set day"')).toBeVisible();
+
+  const member = await pageAs(browser, panel, DEMO_MEMBER);
+  await member.goto("/servers/1/bitacora?ver=comandos");
+  await expect(rows(member).first()).toContainText("ElZorro entró");
+  await expect(member.getByRole("button", { name: "Desde el panel" })).toBeVisible();
+  await expect(member.getByRole("button", { name: "Comandos" })).toHaveCount(0);
+  await expect(member.getByText("mandó")).toHaveCount(0);
 });
 
 test("la bitácora manda al historial de tramposos, que va aparte", async ({ page }) => {
