@@ -25,7 +25,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const { action, params = {} } = await readBody(request);
     const forbidden = whyNotAsk(server, action, params);
     if (forbidden) throw new AgentError("forbidden", forbidden);
-    const data = await askAgent(action as ActionName, params as never);
+    const data = await askAgent(action as ActionName, params as never, locals.session!.account.name);
     return Response.json({ data: action === "server.status" ? visibleStatus(server, data as ServerStatus) : data });
   } catch (error) {
     if (!(error instanceof AgentError)) throw error;

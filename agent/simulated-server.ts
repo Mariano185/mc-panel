@@ -3,7 +3,7 @@ import { activityPage } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
   type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
-  type MinecraftServer, type Player, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
+  type MinecraftServer, type Player, type PanelAction, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { isCheatMode, MODE_NAMES } from "./game-modes.ts";
@@ -403,6 +403,10 @@ export class SimulatedServer implements MinecraftServer {
     await this.sendCommand(`whitelist remove ${name}`);
   }
 
+  recordAction({ kind, ...action }: PanelAction) {
+    this.#record(kind, action);
+  }
+
   async activity() {
     return this.#activity.slice(-LATEST_ITEMS);
   }
@@ -494,7 +498,7 @@ export class SimulatedServer implements MinecraftServer {
     this.#learnAddress(player);
     this.#update(player, { status: "online", since: this.#now });
     this.#print("join", `${player.name} joined the game`, player.name);
-    this.#record("join", player.name);
+    this.#record("join", { player: player.name });
     const cheating = this.#cheating.get(player.name);
     if (!cheating) return;
     cheating.since = this.#now;
@@ -505,7 +509,7 @@ export class SimulatedServer implements MinecraftServer {
   #leave(player: Player) {
     this.#update(player, { status: "offline", since: this.#now });
     this.#print("leave", `${player.name} left the game`, player.name);
-    this.#record("leave", player.name);
+    this.#record("leave", { player: player.name });
     const cheating = this.#cheating.get(player.name);
     if (cheating) cheating.playedMs += this.#now - cheating.since;
     this.#noteWork(player.name);
@@ -543,8 +547,8 @@ export class SimulatedServer implements MinecraftServer {
     this.#emit({ type: "console", line });
   }
 
-  #record(kind: ActivityKind, player?: string) {
-    const latest: ActivityItem = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...(player && { player }) };
+  #record(kind: ActivityKind, who: Pick<ActivityItem, "player" | "by"> = {}) {
+    const latest: ActivityItem = { id: this.#activity.at(-1)!.id + 1, at: this.#now, kind, ...who };
     this.#activity = [...this.#activity.filter(({ at }) => at >= this.#now - RANGE_LENGTH["30d"]), latest];
     this.#emit({ type: "activity", item: latest });
   }

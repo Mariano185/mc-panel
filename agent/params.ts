@@ -56,5 +56,11 @@ const WHOLE_NAME = new RegExp(`^${SEEN_NAME}$`);
 export const isSeenName = (value: unknown): value is string => typeof value === "string" && WHOLE_NAME.test(value);
 export const seenName: Check<string> = (value, name) => (isSeenName(value) ? value : invalid(`"${name}" no es un nombre de jugador válido.`));
 
+/** El nombre de la cuenta que pide algo. Es solo un texto: quién es lo sabe el panel. */
+export function accountName(value: unknown): string {
+  if (typeof value === "string" && value.trim() !== "" && /^\P{C}{1,64}$/u.test(value)) return value;
+  throw new ActionError("invalid_request", "Falta decir qué cuenta lo pide.");
+}
+
 export const oneOf = <T extends string>(options: readonly T[]): Check<T> => (value, name) =>
   options.find((option) => option === value) ?? invalid(`"${name}" tiene que ser uno de: ${options.join(", ")}.`);

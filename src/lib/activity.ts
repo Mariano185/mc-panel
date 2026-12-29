@@ -3,7 +3,7 @@ import type { ActivityItem, ActivityKind, ActivityQuery } from "../../agent/mine
 import type { Log, LogEntry } from "./logs.ts";
 import { sendAction } from "./send-action.ts";
 
-/** Lo que se dice de cada cosa. En las de un jugador, va después de su nombre. */
+/** Lo que se dice de cada cosa. En las que hizo alguien, va después de su nombre. */
 const TEXTS: Record<ActivityKind, string> = {
   join: "entró",
   leave: "salió",
@@ -14,6 +14,9 @@ const TEXTS: Record<ActivityKind, string> = {
   stop_stuck: "El server no terminó de apagarse",
   stop_forced: "El server se cortó a la fuerza",
   not_responding: "El server dejó de contestar",
+  start: "prendió el server",
+  stop: "apagó el server",
+  restart: "reinició el server",
 };
 const BACK_FROM_CRASH = "El server se cayó y volvió solo";
 
@@ -23,7 +26,7 @@ export function describeActivity(activity: ActivityItem[]): LogEntry[] {
   /** La caída de la que todavía no volvió. */
   let crash: LogEntry | null = null;
   for (const item of activity) {
-    const { id, at, kind, player } = item;
+    const { id, at, kind, player = item.by } = item;
     if (kind === "started" && crash) {
       crash.text = BACK_FROM_CRASH;
       crash = null;

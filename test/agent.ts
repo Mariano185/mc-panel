@@ -38,7 +38,8 @@ export function raw(socketPath: string, text: string): Promise<any> {
   });
 }
 
-export const ask = (socketPath: string, action: string, params: object = {}) =>
-  raw(socketPath, JSON.stringify({ id: 1, action, params }) + "\n");
+/** Le pide algo al agente, como lo hace el panel: con la cuenta que lo pidió. */
+export const ask = (socketPath: string, action: string, params: object = {}, account: unknown = "MateAmargo") =>
+  raw(socketPath, JSON.stringify({ id: 1, action, params, account }) + "\n");
 
 export const statusOf = async (socketPath: string) => (await ask(socketPath, "server.status")).data;

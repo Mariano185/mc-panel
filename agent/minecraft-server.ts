@@ -78,6 +78,9 @@ export interface MinecraftServer extends ReadableServer {
   /** Cualquier nombre válido, aunque nunca haya entrado. */
   addToWhitelist(name: string): Promise<void>;
   removeFromWhitelist(name: string): Promise<void>;
+
+  /** Anota en la bitácora algo que se hizo desde el panel. */
+  recordAction(action: PanelAction): void;
 }
 
 export type AnyServer = MinecraftServer | ReadOnlyServer;
@@ -168,7 +171,14 @@ export interface Player {
 
 export type IpBan = "own" | "other" | null;
 
-export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" | ServerProblem;
+export type ActivityKind = "join" | "leave" | "started" | "stopped" | "crashed" | ServerProblem | PanelAction["kind"];
+
+/** Algo que se hizo desde el panel, y el server aceptó. */
+export interface PanelAction {
+  kind: "start" | "stop" | "restart";
+  /** La cuenta que lo pidió, como la dice el panel: el agente no sabe de cuentas. */
+  by: string;
+}
 
 /** Algo que pasó en el server. El chat no cuenta. */
 export interface ActivityItem {
@@ -177,6 +187,8 @@ export interface ActivityItem {
   kind: ActivityKind;
   /** Quién entró o salió. */
   player?: string;
+  /** La cuenta que lo hizo, si fue desde el panel. */
+  by?: string;
 }
 
 /** De qué se puede filtrar la bitácora. */

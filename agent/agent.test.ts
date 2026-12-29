@@ -194,6 +194,35 @@ test("stop y restart escritos de cualquier forma hacen lo mismo que Apagar y Rei
   }
 });
 
+/** Lo que se hizo desde el panel, de lo más viejo a lo más nuevo, sin el número ni la hora. */
+const doneFromPanel = async (socketPath: string) =>
+  ((await ask(socketPath, "activity.list")).data as ActivityItem[]).filter(({ by }) => by).map(({ id, at, ...action }) => action);
+
+test("prender, apagar y reiniciar quedan en la bitácora con la cuenta que lo pidió, solo si el server lo aceptó", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  assert.equal((await ask(socketPath, "server.start", {}, "Lunita22")).ok, false);
+  assert.equal((await ask(socketPath, "server.restart", {}, "Lunita22")).ok, true);
+  assert.equal((await ask(socketPath, "server.stop", {}, "ElZorro")).ok, false);
+  wait(server, 60);
+  // Escrito en la consola es lo mismo.
+  await ask(socketPath, "console.send", { command: "/stop" }, "TintaRoja");
+  wait(server, 60);
+  await ask(socketPath, "server.start", {}, "MateAmargo");
+  assert.deepEqual(await doneFromPanel(socketPath), [{ kind: "restart", by: "Lunita22" }, { kind: "stop", by: "TintaRoja" }, { kind: "start", by: "MateAmargo" }]);
+});
+
+test("sin decir qué cuenta lo pide no se cambia nada", async (t) => {
+  const { socketPath } = await agentWith(t);
+  for (const account of [null, "", "  ", 7, ["MateAmargo"], "Mate\nAmargo", "a".repeat(65)]) {
+    const { error } = await ask(socketPath, "server.stop", {}, account);
+    assert.deepEqual([error?.code, error?.message], ["invalid_request", "Falta decir qué cuenta lo pide."], JSON.stringify(account));
+  }
+  assert.equal((await raw(socketPath, '{"id":1,"action":"server.stop"}\n')).error.code, "invalid_request");
+  assert.equal((await statusOf(socketPath)).shutdown, null);
+  // Para mirar no hace falta.
+  assert.equal((await ask(socketPath, "players.list", {}, null)).ok, true);
+});
+
 test("lo que solo se parece a stop o restart va a la consola como cualquier comando", async (t) => {
   for (const command of ["stopwatch", "say stop", "say restart ya", "tellraw @a stop", "plugin:stop", "execute as @a run say stop"]) {
     const { socketPath } = await agentWith(t);
@@ -1195,7 +1224,7 @@ test("lleva la bitácora, sin el chat", async (t) => {
   wait(server, 6);
   const news = (await list()).filter(({ id }) => id > before.at(-1)!.id);
   assert.deepEqual(news.slice(0, 2).map(({ kind, player }) => [kind, player]), [["join", "Cactus_7"], ["leave", "ElZorro"]]);
-  assert.deepEqual(news.map(({ kind }) => kind).filter((kind) => kind !== "join" && kind !== "leave"), ["crashed", "started", "stopped", "start_failed"]);
+  assert.deepEqual(news.map(({ kind }) => kind).filter((kind) => kind !== "join" && kind !== "leave"), ["crashed", "started", "stop", "stopped", "start", "start_failed"]);
   const ids = (await list()).map(({ id }) => id);
   assert.deepEqual(ids, ids.toSorted((a, b) => a - b));
 
