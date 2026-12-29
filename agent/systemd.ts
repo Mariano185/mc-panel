@@ -1,24 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-
-/** Lo que systemd sabe del servicio. Las horas van en milisegundos, o null si systemd no las tiene. */
-export interface Service {
-  state: "active" | "activating" | "deactivating" | "inactive" | "failed";
-  /** Si lo que está haciendo se lo pidió alguien. Cuando el proceso termina solo, nadie lo pidió. */
-  requested: boolean;
-  /** Se cortó solo, y el sistema lo volvió a prender o está por hacerlo. Se borra al apagarlo o reiniciarlo a mano. */
-  revived: boolean;
-  /** Si la última vez no terminó a tiempo y el sistema lo cortó a la fuerza. */
-  timedOut: boolean;
-  startedAt: number | null;
-  activeAt: number | null;
-  endedAt: number | null;
-  offAt: number | null;
-  /** Lo que espera systemd en cada paso de un apagado, o null si espera para siempre. */
-  stopTimeoutMs: number | null;
-  /** Dónde están sus procesos en el árbol de grupos de control (cgroup), o null si no está corriendo. */
-  controlGroup: string | null;
-}
+import type { Service } from "./service.ts";
 
 const PROPERTIES = [
   "LoadState", "ActiveState", "SubState", "Job", "Result", "ExecMainStatus", "NRestarts",
@@ -45,9 +27,9 @@ const UNITS: Record<string, number> = { us: 0.001, ms: 1, s: 1000, min: 60_000, 
 const run = promisify(execFile);
 
 /** Consulta el servicio. `show` solo lee, y no hacen falta permisos especiales. */
-export async function showService(service: string): Promise<string> {
+export async function showService(service: string): Promise<Service> {
   const { stdout } = await run("systemctl", ["show", "--timestamp=unix", `--property=${[...PROPERTIES, ...OPTIONAL].join(",")}`, "--", service], { timeout: 5000 });
-  return stdout;
+  return parseService(stdout);
 }
 
 /** Ante algo que no se entiende falla: es preferible no saber a mostrar un estado inventado. */
@@ -55,6 +37,7 @@ export function parseService(output: string): Service {
   const properties = parseProperties(output);
   if (properties.LoadState === "not-found") throw new Error("El servicio no existe.");
   const state = STATES[properties.ActiveState] ?? misunderstood("ActiveState", properties.ActiveState);
+  const stopTimeout = parseTimeout(properties.TimeoutStopUSec);
   return {
     state: state === "failed" && properties.ExecMainStatus === CLOSED_WHEN_ASKED ? "inactive" : state,
     requested: properties.Job !== "",
@@ -64,8 +47,10 @@ export function parseService(output: string): Service {
     activeAt: parseTime(properties.ActiveEnterTimestamp),
     endedAt: parseTime(properties.ActiveExitTimestamp),
     offAt: parseTime(properties.InactiveEnterTimestamp),
-    stopTimeoutMs: parseTimeout(properties.TimeoutStopUSec),
-    controlGroup: properties.ControlGroup || null,
+    // Lo que espera cuenta dos veces: para el programa que lo apaga y, si no alcanza, para el proceso.
+    stopLimitMs: stopTimeout === null ? null : 2 * stopTimeout,
+    // Dónde están sus procesos en el árbol de grupos de control (cgroup).
+    usageOf: properties.ControlGroup || null,
   };
 }
 

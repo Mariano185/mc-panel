@@ -9,6 +9,7 @@ import { systemctlShow } from "../test/systemctl.ts";
 import type { GameStatus } from "./game-status.ts";
 import { RealServer } from "./real-server.ts";
 import { readRconSettings } from "./server-properties.ts";
+import { parseService } from "./systemd.ts";
 import { readUsage } from "./usage.ts";
 
 const S = 1000;
@@ -36,11 +37,11 @@ async function watchUsage(t: TestContext, { answer = ((_, reply) => reply(tpsRep
   cpSync(SAMPLES, group, { recursive: true });
   const world = { now: T0, game: GAME as GameStatus | null, service: RUNNING };
   const server = new RealServer({
-    showService: async () => world.service,
+    service: async () => parseService(world.service),
     askGame: async () => world.game,
     rconSettings: () => readRconSettings(dir),
     rconTimeoutMs,
-    usage: (controlGroup) => readUsage(join(dir, "cgroup", controlGroup)),
+    usage: (group) => readUsage(join(dir, "cgroup", group)),
     cpus: 4,
     now: () => world.now,
   });

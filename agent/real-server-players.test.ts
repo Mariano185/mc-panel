@@ -9,6 +9,7 @@ import type { GameStatus } from "./game-status.ts";
 import type { Player, ServerEvent } from "./minecraft-server.ts";
 import { PlayerFiles } from "./player-files.ts";
 import { RealServer } from "./real-server.ts";
+import { parseService } from "./systemd.ts";
 import { readText } from "./watched-file.ts";
 
 const S = 1000;
@@ -33,7 +34,7 @@ async function watchPlayers(t: TestContext, files: Record<string, string> = {}) 
   const reads: string[] = [];
   const warnings: string[] = [];
   const server = new RealServer({
-    showService: async () => world.service,
+    service: async () => parseService(world.service),
     askGame: async () => world.game,
     log: { read: async () => ({ lines: logged.splice(0), writtenAt: world.now }) },
     playerFiles: new PlayerFiles(folder.dir, {

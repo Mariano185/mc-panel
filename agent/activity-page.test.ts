@@ -9,6 +9,7 @@ import { History } from "./history.ts";
 import type { ActivityItem, ActivityKind, ActivityPage } from "./minecraft-server.ts";
 import { nextId } from "./recent.ts";
 import { RealServer } from "./real-server.ts";
+import { parseService } from "./systemd.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 0, 31, 12);
@@ -23,7 +24,7 @@ async function agentWith(t: TestContext, past: Past[], { saved = true } = {}) {
   t.after(() => (history.close(), rmSync(dir, { recursive: true, force: true })));
   const world = { now: T0, service: systemctlShow("prendido", { activeAt: T0 - 60 * MIN }) };
   past.forEach(([kind, player, by, command], i) => history.addActivity({ id: i + 1, at: T0 + (i - past.length) * MIN, kind, ...(player && { player }), ...(by && { by }), ...(command && { command }) }));
-  const server = new RealServer({ showService: async () => world.service, askGame: async () => GAME, history: saved ? history : null, now: () => world.now });
+  const server = new RealServer({ service: async () => parseService(world.service), askGame: async () => GAME, history: saved ? history : null, now: () => world.now });
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
