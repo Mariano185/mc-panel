@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { test, type TestContext } from "node:test";
 import { openAccounts } from "../src/lib/accounts-db.ts";
-import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
+import { DEMO_NEWCOMER, DEMO_OWNER } from "../src/lib/demo.ts";
 import { send, submit } from "./browser.ts";
 import { startPanel } from "./panel.ts";
 import { eventually, openTab } from "./tab.ts";
@@ -67,6 +67,16 @@ test("el dueño marca lo que hace un miembro, y eso marca lo que necesita ver", 
   assert.deepEqual([await status("/jugadores"), await status("/consola"), await ask("console.send", { command: "say hola" }), await ask("server.stop")], [200, 200, 200, 403]);
   await press({ accion: "guardar", id });
   assert.deepEqual([await ask("players.kick", { name: "ElZorro" }), await ask("console.send", { command: "say hola" })], [403, 403]);
+});
+
+test("si el miembro es el admin, dice que puede prender y apagar aunque no se lo marquen", async (t) => {
+  const { url, accounts, press, newcomer } = await panelWith(t);
+  const db = openAccounts(accounts);
+  db.prepare("UPDATE servers SET owner_id = (SELECT id FROM accounts WHERE name = ?)").run(DEMO_NEWCOMER);
+  const { id } = db.prepare("SELECT id FROM accounts WHERE name = ?").get(DEMO_OWNER) as { id: number };
+  db.close();
+  await press({ accion: "guardar", id: String(id), charts: "on" }, newcomer);
+  assert.match((await send(`${url}/servers/1/miembros`, { headers: newcomer })).body, /Ve Gráficos\. Es el admin: prende y apaga cualquier server\.</);
 });
 
 test("para sacar a alguien hay que confirmarlo, y se lo puede volver a sumar", async (t) => {
