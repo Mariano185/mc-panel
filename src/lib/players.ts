@@ -170,7 +170,7 @@ export function banText({ status, ipBan, ipKnown }: Player): string | null {
 
 /** Por qué no se puede echar, banear ni sacar un ban en cada estado del server. Prendido, sí. */
 const NO_PLAYER_ACTIONS: Record<Exclude<ServerState, "running">, string> = {
-  stopped: "El server está apagado. Prendelo desde el Inicio para banear o sacar un ban.",
+  stopped: "El server está apagado. Tiene que estar prendido para banear o sacar un ban.",
   starting: "El server todavía está prendiendo. Cuando termine, vas a poder banear o sacar un ban.",
   stopping: "El server está guardando el mundo: ahora no se puede banear ni sacar un ban.",
   problem: "El server tiene problemas y no está prendido: ahora no se puede banear ni sacar un ban.",

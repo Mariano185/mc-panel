@@ -196,7 +196,7 @@ test("con el server apagado no se puede banear ni sacar un ban, y dice por qué"
   await server.stop();
   wait(server, 3);
   await page.goto("/servers/1/jugadores?jugador=RompeTodo99");
-  await expect(actions(page)).toContainText("El server está apagado. Prendelo desde el Inicio para banear o sacar un ban.");
+  await expect(actions(page)).toContainText("El server está apagado. Tiene que estar prendido para banear o sacar un ban.");
   await expect(button(page, "Sacar el ban")).toHaveAttribute("aria-disabled", "true");
   // Queda enfocable, pero no hace nada: el pedido saldría en el mismo clic.
   await button(page, "Sacar el ban").click({ force: true });

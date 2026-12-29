@@ -175,7 +175,7 @@ test("stop escrito apaga como el botón, avisando, y el server no se vuelve a pr
   await expect(lines(page).last()).toContainText("Saving worlds");
   wait(server, 3);
   await expect(field(page)).toBeDisabled();
-  await expect(field(page)).toHaveAccessibleDescription("El server está apagado. Prendelo desde el Inicio para mandar comandos.");
+  await expect(field(page)).toHaveAccessibleDescription("El server está apagado. Tiene que estar prendido para mandar comandos.");
   wait(server, 120);
   expect((await server.status()).state).toBe("stopped");
 });
@@ -199,7 +199,7 @@ test("con el server apagado el campo está deshabilitado, dice por qué y no pie
   await expect(field(page)).toBeDisabled();
   await expect(sendButton(page)).toBeDisabled();
   await expect(quick(page, "list")).toBeDisabled();
-  await expect(form(page)).toContainText("El server está apagado. Prendelo desde el Inicio para mandar comandos.");
+  await expect(form(page)).toContainText("El server está apagado. Tiene que estar prendido para mandar comandos.");
   // El foco no se va al principio de la página.
   await expect(form(page)).toBeFocused();
   await form(page).screenshot({ path: testInfo.outputPath("apagado.png") });

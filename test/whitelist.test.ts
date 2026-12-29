@@ -74,7 +74,7 @@ test("al echar a alguien, puede volver a entrar si la lista blanca está apagada
 
 test("la lista blanca se cambia por la consola del server: si no está prendido, dice por qué", () => {
   assert.equal(whyNoWhitelistChanges({ state: "running" }), null);
-  assert.equal(whyNoWhitelistChanges({ state: "stopped" }), "El server está apagado. Prendelo desde el Inicio para cambiar la lista blanca.");
+  assert.equal(whyNoWhitelistChanges({ state: "stopped" }), "El server está apagado. Tiene que estar prendido para cambiar la lista blanca.");
   assert.equal(whyNoWhitelistChanges({ state: "starting" }), "El server todavía está prendiendo. Cuando termine, vas a poder cambiar la lista blanca.");
   assert.equal(whyNoWhitelistChanges({ state: "stopping" }), "El server está guardando el mundo: ahora no se puede cambiar la lista blanca.");
   assert.equal(whyNoWhitelistChanges({ state: "problem" }), "El server tiene problemas y no está prendido: ahora no se puede cambiar la lista blanca.");
