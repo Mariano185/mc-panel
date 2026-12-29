@@ -4,7 +4,7 @@ import Panel from "../../../layouts/panel.astro";
 import { accountsDb } from "../../../lib/accounts-db";
 import { readForm } from "../../../lib/form";
 import { listPeople, removeMember, saveMember } from "../../../lib/members";
-import { NOTHING, type Permission, type Permissions, DOES, SEES } from "../../../lib/permissions";
+import { NOTHING, type Permission, type Permissions, DOES, INCLUDES, SEES } from "../../../lib/permissions";
 
 /** Qué quiere decir cada cosa que se puede hacer. */
 const EXPLAINED: Record<keyof typeof DOES, string> = {
@@ -57,7 +57,7 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
         <form method="post" action={here} aria-labelledby="who" class="bg-paper scheme-light text-paper-foreground flex flex-col gap-5 rounded-md p-6">
           <h2 id="who" class="text-xl font-bold">{chosen.can ? "Permisos de" : "Sumar a"} {chosen.name}</h2>
           <input type="hidden" name="id" value={chosen.id} />
-          <div class="grid gap-x-10 gap-y-5 sm:grid-cols-2">
+          <permission-boxes class="grid gap-x-10 gap-y-5 sm:grid-cols-2">
             <fieldset>
               <legend class="pb-1.5 text-lg font-bold">Qué ve</legend>
               <p class="text-paper-muted mb-1">El Inicio, el historial de tramposos y la bitácora, siempre.</p>
@@ -73,7 +73,7 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
               <p class="text-paper-muted mb-1">Sin nada marcado, entra solo a mirar.</p>
               {powers.map(([key, label]) => (
                 <label class="flex min-h-11 items-start gap-2.5 py-2">
-                  <input type="checkbox" name={key} checked={chosen.can?.[key]} aria-labelledby={`does-${key}`} aria-describedby={`about-${key}`} class="accent-link size-5.5 flex-none" />
+                  <input type="checkbox" name={key} checked={chosen.can?.[key]} data-includes={INCLUDES[key]} aria-labelledby={`does-${key}`} aria-describedby={`about-${key}`} class="accent-link size-5.5 flex-none" />
                   <span>
                     <span id={`does-${key}`}>{label}</span>
                     <span id={`about-${key}`} class="text-paper-muted block text-sm">{EXPLAINED[key]}</span>
@@ -81,7 +81,7 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
                 </label>
               ))}
             </fieldset>
-          </div>
+          </permission-boxes>
           <div class="flex flex-wrap gap-2.5">
             <BlockButton name="accion" value="guardar">{chosen.can ? "Guardar" : "Sumar al server"}</BlockButton>
             <a href={here} class="border-paper-border flex min-h-13 items-center rounded-md border px-4.5 font-semibold">Cancelar</a>
@@ -129,3 +129,20 @@ const buttonClass = "border-input hover:bg-muted flex min-h-11 items-center roun
     </section>
   </div>
 </Panel>
+
+<script>
+  // Al guardar, el panel marca igual lo que falte. Esto es para que se vea antes.
+  customElements.define(
+    "permission-boxes",
+    class extends HTMLElement {
+      connectedCallback() {
+        this.addEventListener("change", ({ target }) => {
+          const { name, checked, dataset } = target as HTMLInputElement;
+          const included = this.querySelector<HTMLInputElement>(`[name="${dataset.includes}"]`);
+          if (checked && included) included.checked = true;
+          if (!checked) for (const box of this.querySelectorAll<HTMLInputElement>(`[data-includes="${name}"]`)) box.checked = false;
+        });
+      }
+    },
+  );
+</script>
