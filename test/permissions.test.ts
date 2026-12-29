@@ -48,6 +48,7 @@ const CHANGES: Partial<Record<ActionName, Permission>> = {
   "server.start": "power", "server.stop": "power", "server.restart": "power",
   "players.kick": "moderate", "players.ban": "moderate", "players.unban": "moderate",
   "whitelist.enable": "moderate", "whitelist.disable": "moderate", "whitelist.add": "moderate", "whitelist.remove": "moderate",
+  "console.send": "commands",
 };
 
 test("cada acción que cambia algo la pide solo quien tiene su permiso, aunque mande el pedido a mano", async (t) => {
@@ -216,6 +217,28 @@ test("sin Gráficos se ve la última hora del Inicio y nada más", async (t) => 
   assert.equal((await with_.open("/graficos")).status, 200);
   assert.equal((await with_.ask("metrics.history", { range: "30d" })).status, 200);
   assert.deepEqual(menu((await with_.open()).body), ["", "tramposos", "bitacora", "graficos"]);
+});
+
+test("mandar comandos incluye ver la consola", async (t) => {
+  const { server, member } = await panelWith(t);
+  const helper = member({ commands: true });
+  assert.equal((await helper.open("/consola")).status, 200);
+  assert.equal((await helper.ask("console.send", { command: "say hola" })).status, 200);
+  assert.ok((await server.consoleHistory()).some(({ text }) => text === "[Server] hola"));
+});
+
+test("escribir stop o restart en la consola pide además el permiso de prender y apagar", async (t) => {
+  const { server, member, admin } = await panelWith(t);
+  const [writer, both] = [member({ commands: true }), member({ commands: true, power: true }, "Tincho_8")];
+  for (const command of ["stop", "restart", " /STOP ", "minecraft:stop", "/ Bukkit:Restart ya"]) {
+    const { code, error } = await writer.ask("console.send", { command });
+    assert.deepEqual([code, error], ["forbidden", "Para apagar o reiniciar hace falta también el permiso de prender y apagar."], command);
+  }
+  // Prender y apagar solo tampoco alcanza para escribir.
+  assert.equal((await admin.ask("console.send", { command: "stop" })).code, "forbidden");
+  assert.equal((await server.status()).shutdown, null);
+  assert.equal((await both.ask("console.send", { command: "stop" })).status, 200);
+  assert.equal((await server.status()).shutdown?.restart, false);
 });
 
 test("un miembro con Consola la lee entera, pero no manda comandos", async (t) => {

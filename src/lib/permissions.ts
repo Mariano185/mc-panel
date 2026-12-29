@@ -1,15 +1,16 @@
 import type { ActionName } from "../../agent/actions.ts";
+import { powerCommand } from "../../agent/console-command.ts";
 import type { Server } from "./servers.ts";
 
 /** Lo que una cuenta puede ver de un server. El Inicio, el historial de tramposos y la bitácora los ven todos los que entran. */
 export const SEES = { players: "Jugadores", charts: "Gráficos", console: "Consola" };
 /** Lo que puede hacer. */
-export const DOES = { power: "Prender y apagar", moderate: "Manejar jugadores" };
+export const DOES = { power: "Prender y apagar", moderate: "Manejar jugadores", commands: "Mandar comandos" };
 export type Permission = keyof typeof SEES | keyof typeof DOES;
 export type Permissions = Record<Permission, boolean>;
-export const NOTHING: Permissions = { players: false, charts: false, console: false, power: false, moderate: false };
+export const NOTHING: Permissions = { players: false, charts: false, console: false, power: false, moderate: false, commands: false };
 /** Lo que incluye cada uno: sin eso no serviría. */
-export const INCLUDES: Partial<Record<Permission, Permission>> = { moderate: "players" };
+export const INCLUDES: Partial<Record<Permission, Permission>> = { moderate: "players", commands: "console" };
 
 /** El permiso que pide cada acción, o null si alcanza con entrar al server. La que no está acá la puede pedir solo el dueño. */
 const NEEDS = new Map<string, Permission | null>([
@@ -17,15 +18,21 @@ const NEEDS = new Map<string, Permission | null>([
   ["metrics.history", "charts"], ["players.list", "players"], ["whitelist.get", "players"], ["console.history", "console"],
   ["server.start", "power"], ["server.stop", "power"], ["server.restart", "power"],
   ["players.kick", "moderate"], ["players.ban", "moderate"], ["players.unban", "moderate"],
-  ["whitelist.enable", "moderate"], ["whitelist.disable", "moderate"], ["whitelist.add", "moderate"], ["whitelist.remove", "moderate"],
+  ["whitelist.enable", "moderate"], ["whitelist.disable", "moderate"], ["whitelist.add", "moderate"], ["whitelist.remove", "moderate"], ["console.send", "commands"],
 ] satisfies [ActionName, Permission | null][]);
 
-/** Si quien entró a este server puede pedir esa acción. */
-export function canAsk(server: Server, action: string): boolean {
-  if (server.role === "owner") return true;
+/** Por qué quien entró a este server no puede pedir eso, o null si puede. */
+export function whyNotAsk(server: Server, action: string, params: unknown): string | null {
+  if (server.role === "owner") return null;
   const needs = NEEDS.get(action);
-  return needs === null || (needs !== undefined && server.can[needs]);
+  if (needs === undefined || (needs !== null && !server.can[needs])) return "No tenés permiso para eso en este server.";
+  return action === "console.send" && isPowerCommand(params) && !server.can.power ? "Para apagar o reiniciar hace falta también el permiso de prender y apagar." : null;
 }
+
+const isPowerCommand = (params: unknown) => {
+  const command = (params as { command?: unknown } | null)?.command;
+  return typeof command === "string" && powerCommand(command) !== null;
+};
 
 /** Si puede cambiar algo. */
 export const canChange = ({ can }: Server) => (Object.keys(DOES) as Permission[]).some((key) => can[key]);

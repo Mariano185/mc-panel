@@ -11,7 +11,7 @@ export interface Person {
 }
 
 /** En qué columna se guarda cada permiso. */
-const COLUMNS: Record<Permission, string> = { players: "sees_players", charts: "sees_charts", console: "sees_console", power: "does_power", moderate: "does_moderate" };
+const COLUMNS: Record<Permission, string> = { players: "sees_players", charts: "sees_charts", console: "sees_console", power: "does_power", moderate: "does_moderate", commands: "does_commands" };
 const PERMISSIONS = Object.keys(COLUMNS) as Permission[];
 /** Las columnas, para leerlas. */
 export const MEMBER_COLUMNS = Object.values(COLUMNS).join(", ");
