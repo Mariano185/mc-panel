@@ -72,6 +72,15 @@ test("cada acción que cambia algo la pide solo quien tiene su permiso, aunque m
   }
 });
 
+test("una acción que no está en la lista de permisos no la puede pedir nadie más que el dueño", async (t) => {
+  const { member, admin, owner } = await panelWith(t);
+  const everything = member(Object.fromEntries(Object.keys(NOTHING).map((permission) => [permission, true])));
+  const unlisted = "server.wipe" as ActionName;
+  assert.deepEqual([(await everything.ask(unlisted)).code, (await admin.ask(unlisted)).code], ["forbidden", "forbidden"]);
+  // Al dueño le contesta el agente, que tampoco la conoce.
+  assert.equal((await owner.ask(unlisted)).code, "unknown_action");
+});
+
 test("los que ya eran miembros antes de que existieran estos permisos no pueden cambiar nada", async (t) => {
   const path = join(mkdtempSync(join(tmpdir(), "mc-panel-")), "cuentas.sqlite");
   t.after(() => rmSync(dirname(path), { recursive: true }));
