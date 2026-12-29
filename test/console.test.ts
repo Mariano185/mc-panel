@@ -67,7 +67,7 @@ test("dice por qué no se pueden mandar comandos, y solo con el server prendido 
   assert.equal(whyNoCommands(status("stopped")), "El server está apagado. Tiene que estar prendido para mandar comandos.");
   assert.equal(whyNoCommands(status("starting")), "El server todavía está prendiendo. Cuando termine, vas a poder mandar comandos.");
   assert.equal(whyNoCommands(status("stopping")), "El server está guardando el mundo: ahora no recibe comandos.");
-  assert.equal(whyNoCommands(status("problem")), "El server tiene problemas y no está prendido: ahora no recibe comandos.");
+  assert.equal(whyNoCommands(status("problem")), "El server tiene problemas: ahora no recibe comandos.");
   // Solo lectura gana: aunque esté prendido, desde acá no se cambia nada.
   for (const state of ["running", "stopped"] as const) {
     assert.equal(whyNoCommands(status(state, true)), "Solo lectura: desde acá podés mirar la consola, pero no mandar comandos.");

@@ -62,7 +62,7 @@ const NOT_RUNNING: Record<Exclude<ServerState, "running">, string> = {
   stopped: "El server está apagado. Tiene que estar prendido para mandar comandos.",
   starting: "El server todavía está prendiendo. Cuando termine, vas a poder mandar comandos.",
   stopping: "El server está guardando el mundo: ahora no recibe comandos.",
-  problem: "El server tiene problemas y no está prendido: ahora no recibe comandos.",
+  problem: "El server tiene problemas: ahora no recibe comandos.",
 };
 
 /** Por qué no se pueden mandar comandos ahora, o null si se puede. Sin estado todavía, tampoco. */
