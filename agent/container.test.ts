@@ -19,7 +19,8 @@ async function watch(t: TestContext, first: { container: FakeContainer; game?: G
   const docker = await startFakeDocker(t);
   docker.container = first.container;
   const world = { game: first.game ?? null, now: T0 };
-  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 200 });
+  const warnings: string[] = [];
+  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 200, warn: (message) => void warnings.push(message) });
   if (first.down) await docker.close();
   const server = new RealServer({ service: () => own.look(), askGame: async () => world.game, usage: (id) => own.usage(id), cpus: 4, silentAs: "docker_silent", now: () => world.now });
   await server.look().catch((error) => assert.ok(first.down, error));
@@ -29,6 +30,7 @@ async function watch(t: TestContext, first: { container: FakeContainer; game?: G
   return {
     docker,
     server,
+    warnings,
     /** Los estados que avisó, sin que se los pidan. */
     told: () => events.splice(0).flatMap((event) => (event.type === "status" ? [event.status.problem ?? event.status.state] : [])),
     samples: async () => (await ask(socketPath, "metrics.recent")).data as object[],
@@ -49,10 +51,13 @@ async function watch(t: TestContext, first: { container: FakeContainer; game?: G
 const RUNNING = container("prendido", { startedAt: T0 - 60 * MIN });
 
 test("un arranque: apagado, prendiendo hasta que el juego contesta, y prendido", async (t) => {
-  const { status, after, activity } = await watch(t, { container: container("nunca se creó") });
+  const { status, after, activity, warnings } = await watch(t, { container: container("nunca se creó") });
   assert.equal((await status()).state, "stopped");
+  await after(2 * S);
+  // Puede que falte crearlo, o que el nombre esté mal: lo dice una sola vez.
+  assert.deepEqual(warnings, ["El contenedor server-de-prueba no existe. Hasta que se cree, el server figura apagado."]);
   assert.equal((await after(2 * S, { container: container("creado") })).state, "stopped");
-  const starting = await after(8 * S, { container: container("prendido", { startedAt: T0 + 9 * S }) });
+  const starting = await after(6 * S, { container: container("prendido", { startedAt: T0 + 9 * S }) });
   assert.deepEqual([starting.state, starting.since], ["starting", T0 + 9 * S]);
   const on = await after(40 * S, { game: GAME });
   assert.deepEqual([on.state, on.since, on.playersOnline, on.version], ["running", T0 + 50 * S, 2, "Paper 26.4"]);

@@ -37,16 +37,25 @@ interface Stats {
 export class ServerContainer {
   readonly #docker: Docker;
   readonly #name: string;
+  readonly #warn: (message: string) => void;
+  /** Si ya avisó que no existe. */
+  #toldMissing = false;
 
-  constructor({ socketPath, name, timeoutMs }: { socketPath: string; name: string; timeoutMs?: number }) {
+  constructor({ socketPath, name, timeoutMs, warn = console.error }: { socketPath: string; name: string; timeoutMs?: number; warn?: (message: string) => void }) {
     this.#docker = new Docker(socketPath, timeoutMs);
     this.#name = name;
+    this.#warn = warn;
   }
 
   /** Cómo está. Ante algo que no se entiende falla: es preferible no saber a mostrar un estado inventado. */
   async look(): Promise<Service> {
     const found = await this.#docker.get(`/containers/${encodeURIComponent(this.#name)}/json`);
-    if (found === null) return { ...OFF, offAt: null };
+    if (found === null) {
+      if (!this.#toldMissing) this.#warn(`El contenedor ${this.#name} no existe. Hasta que se cree, el server figura apagado.`);
+      this.#toldMissing = true;
+      return OFF;
+    }
+    this.#toldMissing = false;
     const { Id: id, RestartCount: restarts, State } = checked(found);
     const [startedAt, finishedAt] = [parseTime(State.StartedAt), parseTime(State.FinishedAt)];
     const service: Service = { ...OFF, revived: restarts > 0, startedAt, activeAt: startedAt, endedAt: finishedAt, offAt: finishedAt };
