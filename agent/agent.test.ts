@@ -194,9 +194,11 @@ test("stop y restart escritos de cualquier forma hacen lo mismo que Apagar y Rei
   }
 });
 
-/** Lo que se hizo desde el panel, de lo más viejo a lo más nuevo, sin el número ni la hora. */
-const doneFromPanel = async (socketPath: string) =>
-  ((await ask(socketPath, "activity.list")).data as ActivityItem[]).filter(({ by }) => by).map(({ id, at, ...action }) => action);
+/** Lo que se hizo desde el panel además de lo inventado, de lo más viejo a lo más nuevo, sin el número ni la hora. */
+async function doneFromPanel(socketPath: string) {
+  const invented = (await new SimulatedServer({ seed: 1 }).activity()).at(-1)!.id;
+  return ((await ask(socketPath, "activity.list")).data as ActivityItem[]).filter(({ by, id }) => by && id > invented).map(({ id, at, ...action }) => action);
+}
 
 test("prender, apagar y reiniciar quedan en la bitácora con la cuenta que lo pidió, solo si el server lo aceptó", async (t) => {
   const { server, socketPath } = await agentWith(t);
@@ -1160,7 +1162,7 @@ test("la bitácora simulada tiene 30 días que cierran con lo demás", async (t)
   assert.ok(items.some(({ kind }) => kind === "crashed"));
   // Cada uno entra y sale, una vez cada una, y termina como lo muestra Jugadores.
   for (const { name, status, since } of await server.players()) {
-    const own = items.filter(({ player }) => player === name);
+    const own = items.filter(({ player, by }) => player === name && !by);
     own.forEach(({ kind }, i) => assert.equal(kind, i % 2 ? "leave" : "join", name));
     assert.deepEqual([own.at(-1)!.kind, own.at(-1)!.at], [status === "online" ? "join" : "leave", since], name);
   }

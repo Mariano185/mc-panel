@@ -49,7 +49,12 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   await expect(player.getByRole("option")).toHaveText(["Todos", "Cactus_7", "ElZorro", "Lunita22", "MateAmargo", "PampaDev", "RompeTodo99"]);
 
   await page.getByRole("button", { name: "El server" }).click();
-  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => !entry.player));
+  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => !entry.player || /el server$/.test(entry.text)));
+  await page.getByRole("button", { name: "Desde el panel" }).click();
+  await expect.poll(() => rows(page).allTextContents().then((texts) => texts.map((text) => text.split(" ").slice(1).join(" ")))).toEqual([
+    "MateAmargo prendió el server", "ElZorro apagó el server", "MateAmargo baneó a RompeTodo99", "ElZorro prendió el server", "MateAmargo apagó el server",
+  ]);
+  await page.getByRole("button", { name: "El server" }).click();
   await player.selectOption("Lunita22");
   await expect(page.getByText("No hay nada con esos filtros.")).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
@@ -58,7 +63,7 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => entry.player === "Lunita22"));
   await player.selectOption("Todos");
   await page.getByRole("button", { name: "Entradas y salidas" }).click();
-  const people = wanted((entry) => entry.player);
+  const people = wanted((entry) => /^(entró|salió)$/.test(entry.text));
   await expect.poll(() => idsShown(page)).toEqual(people.slice(0, 50));
   await older(page).click();
   await expect.poll(() => idsShown(page)).toEqual(people.slice(0, 100));
@@ -67,7 +72,7 @@ test("la bitácora se filtra por jugador y por lo que pasó, también al ir haci
   await player.selectOption("ElZorro");
   await expect(page).toHaveURL("/servers/1/bitacora?jugador=ElZorro&ver=gente");
   await page.reload();
-  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => entry.player === "ElZorro"));
+  await expect.poll(() => idsShown(page)).toEqual(wanted((entry) => entry.player === "ElZorro" && !/el server$/.test(entry.text)));
   await expect(player).toHaveValue("ElZorro");
   await expect(page.getByRole("button", { name: "Entradas y salidas" })).toHaveAttribute("aria-pressed", "true");
 });
