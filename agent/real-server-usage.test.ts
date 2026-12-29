@@ -82,6 +82,16 @@ test("cada muestra trae el TPS de RCON, la memoria sin la caché y el procesador
   assert.deepEqual(rcon.commands, ["tps"]);
 });
 
+test("si se cayó y volvió entre dos miradas, el procesador empieza de cero: no hay muestra en vez de un número imposible", async (t) => {
+  const { look, usedCpu, samples } = await watchUsage(t);
+  usedCpu(-900_000_000);
+  await look(2 * S);
+  assert.deepEqual(await samples(), []);
+  usedCpu(-898_000_000);
+  await look(2 * S);
+  assert.deepEqual((await samples()).map(({ cpuPercent }) => cpuPercent), [25]);
+});
+
 /** Mide el TPS y deja una muestra, como pasa a cada minuto. */
 async function minute(watched: Awaited<ReturnType<typeof watchUsage>>) {
   await watched.measure();
