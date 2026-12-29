@@ -1,8 +1,9 @@
 import { request } from "node:http";
+import type { Duplex } from "node:stream";
 
 /** La versión de la API que se usa: la de Docker 25, que las siguientes todavía entienden. */
 const API = "/v1.44";
-const TIMEOUT_MS = 5000;
+export const TIMEOUT_MS = 5000;
 
 /** Docker no contestó: puede estar apagado, reiniciándose o colgado. */
 export class DockerDown extends Error {}
@@ -22,18 +23,35 @@ export class Docker {
     this.#timeoutMs = timeoutMs;
   }
 
+  /**
+   * Se conecta con la entrada de un contenedor. Lo que se escribe llega tal cual, sin pasar por ninguna shell. Cuando se
+   * termina de escribir, Docker se lo pasa entero al server y recién ahí cierra la conexión.
+   */
+  attach(container: string, signal: AbortSignal): Promise<Duplex> {
+    return new Promise((resolve, reject) => {
+      const headers = { Connection: "Upgrade", Upgrade: "tcp" };
+      const sent = request({ socketPath: this.#socketPath, method: "POST", path: `${API}/containers/${container}/attach?stream=1&stdin=1`, signal, agent: false, headers });
+      sent.on("upgrade", (_, socket) => resolve(socket));
+      sent.on("response", (response) => {
+        response.destroy();
+        reject(new Error(`Docker contestó ${response.statusCode} en vez de abrir la entrada del server.`));
+      });
+      sent.on("error", (error) => reject(down(signal.aborted ? "Tarda demasiado." : error.message)));
+      sent.end();
+    });
+  }
+
   /** `path` ya viene armado: quien llama se ocupa de escapar lo que haga falta. */
   ask(method: "GET" | "POST", path: string, body?: object): Promise<DockerReply> {
     return new Promise((resolve, reject) => {
-      const down = (reason: string) => reject(new DockerDown(`Docker no contesta. ${reason}`));
       const signal = AbortSignal.timeout(this.#timeoutMs);
       const sent = request({ socketPath: this.#socketPath, method, path: API + path, signal, agent: false, headers: { "content-type": "application/json" } }, (response) => {
         let text = "";
         response.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
         response.on("end", () => resolve({ status: response.statusCode!, text }));
-        response.on("error", (error) => down(error.message));
+        response.on("error", (error) => reject(down(error.message)));
       });
-      sent.on("error", (error) => down(signal.aborted ? "Tarda demasiado." : error.message));
+      sent.on("error", (error) => reject(down(signal.aborted ? "Tarda demasiado." : error.message)));
       sent.end(body && JSON.stringify(body));
     });
   }
@@ -61,6 +79,8 @@ export class Docker {
     return text.split("\n").filter(Boolean).map(parse);
   }
 }
+
+const down = (reason: string) => new DockerDown(`Docker no contesta. ${reason}`);
 
 const unexpected = (status: number, text: string) => new Error(`Docker contestó ${status}: ${text.trim()}`);
 

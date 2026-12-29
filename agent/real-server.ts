@@ -7,7 +7,7 @@ import { History, WITHOUT_HISTORY } from "./history.ts";
 import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
   ServerState, ServerStatus, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -336,6 +336,11 @@ export abstract class WatchedServer implements ReadableServer {
 
   async whitelist(): Promise<Whitelist | null> {
     return this.#records.whitelist;
+  }
+
+  /** Anota en la bitácora algo que se hizo desde el panel. */
+  recordAction({ kind, ...details }: PanelAction) {
+    this.#record(kind, this.#now(), details);
   }
 
   subscribe(listener: (event: ServerEvent) => void): () => void {

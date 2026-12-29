@@ -58,8 +58,8 @@ export const actions = {
   "whitelist.get": reads(params({}), (server) => server.whitelist()),
   // Vacía deja a todos afuera: se puede, pero solo si quien la prende ya lo sabe. Desde la consola se prende sin preguntar.
   "whitelist.enable": changes(params({ confirmed: flag }), async (server, { confirmed }) => {
-    const { enabled, names } = await server.whitelist();
-    if (!enabled && names.length === 0 && !confirmed) {
+    const whitelist = await server.whitelist();
+    if (whitelist && !whitelist.enabled && whitelist.names.length === 0 && !confirmed) {
       throw new ActionError("needs_confirmation", "La lista blanca está vacía: si la prendés así, no entra nadie.");
     }
     return server.setWhitelistEnabled(true);
