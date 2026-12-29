@@ -1,18 +1,10 @@
-import type { Browser } from "@playwright/test";
 import { DEMO_NEWCOMER } from "../src/lib/demo.ts";
 import { expect, test } from "./fixtures.ts";
-
-/** Otra persona, en su propio navegador, que ya entró. */
-async function friendPage(browser: Browser, panel: { url: string; cookie: (now?: number, name?: string) => string }) {
-  const context = await browser.newContext({ baseURL: panel.url });
-  const [name, value] = panel.cookie(undefined, DEMO_NEWCOMER).split("=") as [string, string];
-  await context.addCookies([{ name, value, url: panel.url }]);
-  return context.newPage();
-}
+import { pageAs } from "./helpers.ts";
 
 test("sumar a alguien, cambiarle lo que ve y sacarlo, con su panel abierto", async ({ page, browser, panel, logIn }) => {
   await logIn();
-  const friend = await friendPage(browser, panel);
+  const friend = await pageAs(browser, panel, DEMO_NEWCOMER);
   const menu = friend.getByRole("navigation").getByRole("link");
   await friend.goto("/");
   await expect(friend.getByText("Todavía no estás en ningún server.")).toBeVisible();
@@ -55,7 +47,7 @@ test("si le cambian lo que ve mientras se le abre la página, se arma de nuevo",
   await page.getByRole("link", { name: "Sumar a TintaRoja" }).click();
   await page.getByRole("button", { name: "Sumar al server" }).click();
 
-  const friend = await friendPage(browser, panel);
+  const friend = await pageAs(browser, panel, DEMO_NEWCOMER);
   let connect = () => {};
   const waiting = new Promise<void>((resolve) => (connect = resolve));
   await friend.route("**/events", async (route) => {
@@ -79,7 +71,7 @@ test("marcar un permiso, usarlo y perderlo con el panel abierto", async ({ page,
   const row = page.getByRole("listitem").filter({ hasText: "TintaRoja" });
   await expect(row).toContainText("Ve Jugadores, Gráficos. Puede prender y apagar.");
 
-  const friend = await friendPage(browser, panel);
+  const friend = await pageAs(browser, panel, DEMO_NEWCOMER);
   await friend.goto("/servers/1");
   await friend.getByRole("button", { name: "Reiniciar" }).click();
   await friend.getByRole("alertdialog").getByRole("button", { name: "Reiniciar" }).click();

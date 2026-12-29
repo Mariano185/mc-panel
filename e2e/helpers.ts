@@ -1,6 +1,14 @@
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import type { Page as LogPage } from "../agent/pages.ts";
 import type { LogEntry } from "../src/lib/logs.ts";
+
+/** Otra persona, en su propio navegador, que ya entró con esa cuenta. */
+export async function pageAs(browser: Browser, panel: { url: string; cookie: (now?: number, name?: string) => string }, account: string) {
+  const context = await browser.newContext({ baseURL: panel.url });
+  const [name, value] = panel.cookie(undefined, account).split("=") as [string, string];
+  await context.addCookies([{ name, value, url: panel.url }]);
+  return context.newPage();
+}
 
 /** El texto de cada línea de la consola, sin la hora ni la marca. */
 export const consoleTexts = (page: Page) =>
