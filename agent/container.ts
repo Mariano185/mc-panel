@@ -14,7 +14,7 @@ const KILLED = 137;
 interface Inspected {
   Id: string;
   RestartCount: number;
-  State: { Status: string; ExitCode: number; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
+  State: { Status: string; ExitCode: number; Error?: string; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
 }
 
 /** La señal con la que se pide que cierre. Hay otras que no lo apagan. */
@@ -60,11 +60,13 @@ export class ServerContainer {
       // Se cortó, y Docker espera un poco antes de volver a prenderlo.
       case "restarting":
         return { ...service, state: "activating", startedAt: finishedAt };
-      case "created":
       case "removing":
         return service;
+      case "created":
       case "exited":
       case "dead": {
+        // No lo pudo ni prender, por ejemplo porque el puerto está ocupado.
+        if (State.Error) return { ...service, state: "failed" };
         if (CLOSED_WELL.includes(State.ExitCode)) return service;
         return { ...service, state: "failed", timedOut: State.ExitCode === KILLED && !State.OOMKilled };
       }

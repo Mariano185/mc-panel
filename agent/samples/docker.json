@@ -5,6 +5,11 @@
     "State": { "Status": "created", "Running": false, "Paused": false, "Restarting": false, "OOMKilled": false, "Dead": false, "Pid": 0, "ExitCode": 0, "Error": "", "StartedAt": "0001-01-01T00:00:00Z", "FinishedAt": "0001-01-01T00:00:00Z" },
     "RestartCount": 0
   },
+  "no se pudo prender": {
+    "Id": "c0c0a0000000000000000000000000000000000000000000000000000000cafe",
+    "State": { "Status": "created", "Running": false, "Paused": false, "Restarting": false, "OOMKilled": false, "Dead": false, "Pid": 0, "ExitCode": 128, "Error": "failed to set up container networking", "StartedAt": "0001-01-01T00:00:00Z", "FinishedAt": "0001-01-01T00:00:00Z" },
+    "RestartCount": 0
+  },
   "prendido": {
     "Id": "c0c0a0000000000000000000000000000000000000000000000000000000cafe",
     "State": { "Status": "running", "Running": true, "Paused": false, "Restarting": false, "OOMKilled": false, "Dead": false, "Pid": 4242, "ExitCode": 0, "Error": "", "StartedAt": "2026-12-29T22:47:01.502295842Z", "FinishedAt": "0001-01-01T00:00:00Z" },

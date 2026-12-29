@@ -93,6 +93,15 @@ test("si no logra arrancar queda con problemas, también cuando deja de intentar
   assert.deepEqual((await activity()).map(([kind]) => kind), ["start_failed"]);
 });
 
+test("si Docker no lo puede ni prender, por ejemplo porque el puerto está ocupado, no logró arrancar", async (t) => {
+  const { after } = await watch(t, { container: container("creado") });
+  for (const sample of ["no se pudo prender", "apagado pedido"]) {
+    const failed = await after(2 * S, { container: container(sample, { ExitCode: 128, Error: "driver failed programming external connectivity: address already in use" }) });
+    assert.deepEqual([failed.state, failed.problem], ["problem", "start_failed"], sample);
+  }
+  assert.equal((await after(2 * S, { container: container("prendido", { startedAt: T0 + 6 * S }) })).state, "starting");
+});
+
 test("si lo cortaron a la fuerza lo dice, y si se quedó sin memoria es una caída", async (t) => {
   const forced = await watch(t, { container: RUNNING, game: GAME });
   const cut = { startedAt: T0 - 60 * MIN, finishedAt: T0 + 4 * S, ExitCode: 137 };
