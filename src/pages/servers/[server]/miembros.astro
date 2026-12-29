@@ -4,12 +4,12 @@ import Panel from "../../../layouts/panel.astro";
 import { accountsDb } from "../../../lib/accounts-db";
 import { readForm } from "../../../lib/form";
 import { listPeople, removeMember, saveMember } from "../../../lib/members";
-import { type Permission, type Permissions, SEES } from "../../../lib/permissions";
+import { NOTHING, type Permission, type Permissions, SEES } from "../../../lib/permissions";
 
 /** Lo que un miembro va a poder hacer más adelante. */
 const LATER = ["Prender, apagar y reiniciar", "Echar, banear y manejar la lista blanca", "Mandar comandos por la consola"];
 /** Lo que viene marcado al sumar a alguien. */
-const USUAL: Permissions = { players: true, charts: true, console: false };
+const USUAL: Permissions = { ...NOTHING, players: true, charts: true };
 const screens = Object.entries(SEES) as [Permission, string][];
 
 const db = accountsDb();
@@ -17,11 +17,13 @@ const server = Astro.locals.server!;
 const here = `${server.path}/miembros`;
 const people = listPeople(db, server.id);
 const find = (id: string | null | undefined) => people.find((person) => String(person.id) === id);
+/** Lo que se marcó en el formulario: lo que no está marcado no viene. */
+const readMarked = (fields: object) => Object.fromEntries(Object.keys(NOTHING).map((key) => [key, key in fields])) as Permissions;
 
 if (Astro.request.method === "POST") {
   const { accion, id, ...marked } = await readForm(Astro.request);
   const person = find(id);
-  if (person && accion === "guardar") saveMember(db, server.id, person.id, { players: "players" in marked, charts: "charts" in marked, console: "console" in marked });
+  if (person && accion === "guardar") saveMember(db, server.id, person.id, readMarked(marked));
   else if (person && accion === "sacar") removeMember(db, server.id, person.id);
   else Astro.response.status = 400;
   if (Astro.response.status !== 400) return Astro.redirect(here, 303);
