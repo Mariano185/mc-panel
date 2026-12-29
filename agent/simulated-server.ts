@@ -3,7 +3,7 @@ import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
   type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
-  type MinecraftServer, type Player, type PanelAction, type PluginState, type ServerEvent, type ServerProblem, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
+  type MinecraftServer, type Player, type PanelAction, type PluginState, type NotedProblem, type ServerEvent, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { isCheatMode, MODE_NAMES } from "./game-modes.ts";
@@ -61,7 +61,7 @@ export class SimulatedServer implements MinecraftServer {
   #since: number;
   #countdown = 0;
   #restarting = false;
-  #problem: ServerProblem | null = null;
+  #problem: NotedProblem | null = null;
   #crashedAt: number | null = null;
   #pendingShutdown: ServerStatus["shutdown"] = null;
   #nextStartFails = false;
@@ -606,7 +606,7 @@ export class SimulatedServer implements MinecraftServer {
     }
   }
 
-  #enter(state: ServerState, seconds = 0, problem: ServerProblem | null = null) {
+  #enter(state: ServerState, seconds = 0, problem: NotedProblem | null = null) {
     this.#state = state;
     this.#problem = problem;
     this.#since = this.#now;

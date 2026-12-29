@@ -7,6 +7,7 @@ const PROBLEMS: Record<ServerProblem, string> = {
   stop_stuck: "El apagado no termina.",
   stop_forced: "El apagado no terminó y el sistema lo cortó. Puede faltar lo último que se jugó.",
   not_responding: "Está prendido, pero el juego no contesta.",
+  docker_silent: "No se sabe cómo está el server: Docker no contesta.",
 };
 
 const MINUTE = 60 * 1000;

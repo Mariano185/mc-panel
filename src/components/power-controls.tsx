@@ -14,6 +14,7 @@ const WAYS_OUT: Record<ServerProblem, PowerAction[]> = {
   stop_stuck: ["stop"],
   stop_forced: ["start"],
   not_responding: ["restart", "stop"],
+  docker_silent: [],
 };
 
 /** Los botones que tienen sentido ahora. Mientras algo está en marcha, ninguno. */

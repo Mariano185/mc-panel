@@ -99,7 +99,7 @@ El tramo entre que el server empieza a apagarse y que queda apagado, mientras gu
 _Evitar_: apagando, deteniendo
 
 **Con problemas**:
-El estado del server cuando no logra arrancar, cuando un apagado no termina o hay que cortarlo a la fuerza, o cuando está prendido y el juego no contesta.
+El estado del server cuando no logra arrancar, cuando un apagado no termina o hay que cortarlo a la fuerza, o cuando está prendido y el juego no contesta. También cuando no se sabe cómo está porque Docker no contesta.
 _Evitar_: error, roto
 
 **Caída**:
