@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import type { ActionName } from "../../../../../agent/actions.ts";
 import type { ServerStatus } from "../../../../../agent/minecraft-server.ts";
 import { AgentError, askAgent } from "../../../../lib/agent.ts";
-import { canAsk } from "../../../../lib/permissions.ts";
+import { whyNotAsk } from "../../../../lib/permissions.ts";
 import { visibleStatus } from "../../../../lib/visible.ts";
 
 const HTTP_STATUS: Record<AgentError["code"], number> = {
@@ -23,7 +23,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const server = locals.server!;
   try {
     const { action, params = {} } = await readBody(request);
-    if (!canAsk(server, action)) throw new AgentError("forbidden", "No tenés permiso para eso en este server.");
+    const forbidden = whyNotAsk(server, action, params);
+    if (forbidden) throw new AgentError("forbidden", forbidden);
     const data = await askAgent(action as ActionName, params as never);
     return Response.json({ data: action === "server.status" ? visibleStatus(server, data as ServerStatus) : data });
   } catch (error) {
