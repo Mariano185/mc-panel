@@ -1,5 +1,6 @@
 import { Docker } from "./docker.ts";
 import type { Service } from "./service.ts";
+import type { Usage } from "./usage.ts";
 
 /** Lo que puede tardar en guardar el mundo antes de decir que el apagado no termina. */
 const STOP_LIMIT_MS = 3 * 60_000;
@@ -22,6 +23,13 @@ const STOP_SIGNAL = "15";
 interface Signal {
   timeNano?: number;
   Actor?: { Attributes?: { signal?: string } };
+}
+
+/** Lo que se usa de lo que gasta. Falta lo que Docker no tiene permiso para medir. */
+interface Stats {
+  memory_stats?: { usage?: number; stats?: { file?: number } };
+  /** En nanosegundos. */
+  cpu_stats?: { cpu_usage?: { total_usage?: number } };
 }
 
 /** El contenedor donde corre el server. */
@@ -62,6 +70,14 @@ export class ServerContainer {
       default:
         return misunderstood(State.Status);
     }
+  }
+
+  /** Lo que gasta ahora. Docker lo saca del mismo lado que el agente cuando mira un servicio. */
+  async usage(id: string): Promise<Usage> {
+    const stats = (await this.#docker.get(`/containers/${id}/stats?stream=false&one-shot=true`)) as Stats | null;
+    const [memory, cached, cpu] = [stats?.memory_stats?.usage, stats?.memory_stats?.stats?.file, stats?.cpu_stats?.cpu_usage?.total_usage];
+    if (memory === undefined || cached === undefined || cpu === undefined) throw new Error("Docker no dice cuánta memoria o procesador usa el server.");
+    return { memoryBytes: memory - cached, cpuUsec: cpu / 1000 };
   }
 
   /** Mientras se apaga, Docker sigue diciendo que está prendido. Lo que se sabe es que alguien se lo pidió. */
