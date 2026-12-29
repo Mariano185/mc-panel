@@ -25,7 +25,7 @@ Un server de mentira, con jugadores inventados, que se comporta como el verdader
 _Evitar_: mock, server de prueba
 
 **Demo**:
-El panel funcionando con el server simulado.
+El panel funcionando con el server simulado. La demo con Paper es lo mismo con un server de verdad, descartable.
 
 **Solo lectura**:
 La forma de trabajo en que el agente mira el server pero no puede cambiar nada.
