@@ -29,7 +29,7 @@ async function agentWith(t: TestContext) {
       const { id: _, at, ...note } = history.activity().next().value!;
       return note as Omit<ActivityItem, "id" | "at">;
     },
-    page: async () => (await ask(socketPath, "activity.page", { commands: true, kind: "commands" })).data.items as ActivityItem[],
+    page: async () => (await ask(socketPath, "activity.page", { commands: true, kind: "commands" })).data.items.filter(({ by }: ActivityItem) => by === "TintaRoja") as ActivityItem[],
     /** Todo lo que hay escrito en el disco, tal cual. */
     onDisk: () => readdirSync(dir).map((file) => readFileSync(join(dir, file), "latin1")).join(""),
   };
@@ -45,7 +45,7 @@ test("cada comando queda con la cuenta que lo mandó, solo si el server lo acept
   assert.equal((await page()).length, 3);
   // Un stop escrito es apagar, y lo ven todos.
   assert.deepEqual(await note("stop"), { kind: "stop", by: "TintaRoja" });
-  assert.equal((await ask(socketPath, "console.send", { command: "say ya no" })).ok, true);
+  assert.equal((await ask(socketPath, "console.send", { command: "say ya no" }, "TintaRoja")).ok, true);
   assert.equal((await page()).length, 4);
 });
 

@@ -48,6 +48,10 @@ export function inventedActivity(startedAt: number, players: Player[], seed: num
       if (random() < 0.4 && leave < lastJoin && !wasOff) past.push({ at: join, kind: "join", player }, { at: leave, kind: "leave", player });
     }
   }
+  // Los ve solo quien ve la consola.
+  for (const [ago, note] of [[3, { command: "time set day" }], [26, { command: "say mañana a la noche hay evento" }], [27, { command: "authme", secret: true }]] as const) {
+    past.push({ at: startedAt - ago * HOUR, kind: "command", by: "MateAmargo", ...note });
+  }
   let last = 0;
   return past.sort((a, b) => a.at - b.at).map((entry) => ({ id: (last = nextId(last, entry.at)), ...entry }));
 }
