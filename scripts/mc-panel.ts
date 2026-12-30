@@ -3,7 +3,7 @@
 // nada más del repo, porque se baja suelto para la primera instalación.
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { BlockList, createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -326,6 +326,7 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
   const version = await chooseVersion(asked);
   const files = await fetchVersion(version);
   checkAccounts(version, files, answers.url);
+  if (answers["docker-user"]) checkDocker(version, files, answers);
 
   try {
     run("useradd", ["--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", PANEL]);
@@ -347,6 +348,18 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
   }
   console.log(`Listo, quedó instalada la ${version}: ${answers.url || directUrl}`);
   admin("--if-missing");
+}
+
+/** Si Docker o la máquina no están listos para el server, dice qué falta y corta. Lo mira con el usuario de Docker. */
+function checkDocker(version: string, files: string, { dir, "docker-user": user, "game-port": port }: Answers) {
+  const script = join(files, "scripts/check-docker.ts");
+  if (!existsSync(script)) fail(`La ${version} no se puede instalar con un server en Docker. Elegí otra.`);
+  console.log("Revisando si el server va a andar bien en Docker");
+  // La carpeta temporal la puede leer solo root.
+  chmodSync(files, 0o755);
+  // Desde /, porque ese usuario puede no tener permiso para entrar donde está parado root.
+  const { status } = spawnSync("runuser", ["-u", user, "--", nodePath(), script, "--dir", dir, "--port", port, "--container", CONTAINER], { cwd: "/", stdio: ["ignore", "inherit", "inherit"] });
+  if (status !== 0) fail("No se instaló nada.");
 }
 
 /** Si systemd no puede filtrar, no dice nada: hay que probar si un servicio sin permiso para usar la red llega igual. */

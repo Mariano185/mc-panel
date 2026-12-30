@@ -46,9 +46,23 @@ async function putServer() {
   rmSync(server, { recursive: true, force: true });
 }
 
-test("con la máquina preparada como dice la guía, instala y maneja el server", async () => {
+async function refuses(command: string, ...problems: RegExp[]) {
+  const { code, output } = await machine.try(command);
+  assert.equal(code, 1, output);
+  for (const problem of problems) assert.match(output, problem);
+  assert.equal(await machine.run("ls -d /etc/mc-panel /usr/local/lib/mc-panel 2>/dev/null || getent passwd mc-panel || echo nada"), "nada");
+}
+
+test("con un Docker que no sirve no instala, y dice cómo arreglarlo", async () => {
   await followGuide(machine, "1. ");
   await putServer();
+
+  await refuses(`${INSTALL} --docker-user root --memory 4G`, /no puede ser el de root/);
+  await refuses(DOCKER, /esconde al server la IP.*con 172\.17\.0\.1/, /TimeoutStopSec=11min/, /chown -R minecraft:/, /docs\/docker\.md/);
+  await refuses(`${DOCKER} --service minecraft.service`, /--service no va con --docker-user/);
+});
+
+test("con la máquina preparada como dice la guía, instala y maneja el server", async () => {
   for (const part of ["2. ", "3. ", "4. "]) await followGuide(machine, part);
   panel = await openPanel(await machine.run(`${DOCKER} --manage`));
   await panel.reaches("stopped");
