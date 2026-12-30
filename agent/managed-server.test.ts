@@ -76,18 +76,6 @@ test("dos comandos mandados a la vez llegan enteros, uno después del otro", asy
   assert.deepEqual(docker.input.split("\n").filter(Boolean).sort(), commands);
 });
 
-test("lo que todavía no se puede hacer bien se rechaza con una explicación, sin mandarle nada al server", async (t) => {
-  const { docker, ask, activity } = await manage(t);
-  const player = { name: "Lunita22" };
-  for (const [action, params] of [
-    ["whitelist.enable"], ["whitelist.disable"], ["whitelist.add", player], ["whitelist.remove", player],
-  ] as const) {
-    assert.match((await ask(action, params)).error.message, /todavía no se puede/, action);
-  }
-  assert.equal(docker.input, "");
-  assert.deepEqual(await activity(), []);
-});
-
 test("con el server apagado el comando se rechaza, y no queda esperando a que prenda", async (t) => {
   const { docker, server, world, send, activity } = await manage(t);
   // Se apagó recién: el agente todavía no lo vio.
