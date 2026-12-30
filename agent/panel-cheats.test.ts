@@ -68,6 +68,18 @@ test("dos cuentas que mandan lo mismo a la vez quedan cada una con la suya", asy
   assert.deepEqual(by(await cheats()).sort(), ["MateAmargo", "TintaRoja"]);
 });
 
+test("el op y el creativo dados desde el panel también llevan la cuenta, aunque sean para varios", async (t) => {
+  const { send, note, order, cheats } = await play(t);
+  await send("TintaRoja", "op Lunita22");
+  await send("MateAmargo", "gamemode creative @a");
+  const [op, mode] = [order(), order()];
+  for (const player of ["Lunita22", "ElZorro"]) note({ type: "mode", player, detail: { mode: "creative" }, typed: "gamemode creative @a", order: mode });
+  note({ type: "op", player: "Lunita22", detail: { given: true }, typed: "op Lunita22", order: op });
+  assert.deepEqual((await cheats()).map((cheat) => [cheat.player, cheat.kind, "by" in cheat && cheat.by]), [
+    ["Lunita22", "mode", "MateAmargo"], ["ElZorro", "mode", "MateAmargo"], ["Lunita22", "op", "TintaRoja"],
+  ]);
+});
+
 test("lo que no salió del panel no se le carga a ninguna cuenta", async (t) => {
   const { docker, send, note, order, cheats } = await play(t);
   await send("TintaRoja", "give @a diamond");

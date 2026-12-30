@@ -17,6 +17,8 @@ interface Sent {
  */
 export class SentCommands {
   #sent: Sent[] = [];
+  /** Las cuentas ya reconocidas, por el número que le puso el plugin al comando. */
+  readonly #known = new Map<string, string>();
 
   /** Hay que llamarlo antes de mandarlo: el plugin puede anotarlo enseguida. Devuelve cómo olvidarlo, si no llegó. */
   add(command: string, by: string, at: number): () => void {
@@ -28,10 +30,15 @@ export class SentCommands {
   /** La cuenta que mandó lo que anotó el plugin, o undefined si no salió del panel. */
   accountOf({ order, at, cheat }: CheatNote): string | undefined {
     if (!order || !cheat || !("typed" in cheat) || !cheat.typed) return undefined;
+    // Un comando puede dejar varias anotaciones: una por cada jugador al que le tocó.
+    const known = this.#known.get(order);
+    if (known) return known;
     const text = comparable(cheat.typed);
     const found = this.#sent.find((sent) => sent.text === text && sent.at <= at && at - sent.at <= NOTED_WITHIN_MS);
     if (!found) return undefined;
     this.#sent = this.#sent.filter((sent) => sent !== found);
+    this.#known.set(order, found.by);
+    if (this.#known.size > KEEP) this.#known.delete(this.#known.keys().next().value!);
     return found.by;
   }
 }
