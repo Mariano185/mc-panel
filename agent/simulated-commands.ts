@@ -1,13 +1,15 @@
 import { parseCommand } from "./console-command.ts";
-import type { GameMode, Player } from "./minecraft-server.ts";
+import type { FromConsole, GameMode, Player } from "./minecraft-server.ts";
 import { isPlayerName, sameName } from "./params.ts";
 import type { SimulatedServer } from "./simulated-server.ts";
 
 const MINUTE = 60 * 1000;
 
-/** Lo que tiene a mano un comando: el server simulado, cómo contestar en la consola y lo que puede cambiar en el juego. */
+/** Lo que tiene a mano un comando: el server simulado, quién lo mandó, cómo contestar en la consola y lo que puede cambiar en el juego. */
 export interface CommandContext {
   server: SimulatedServer;
+  /** Lo que se anota si es una trampa. */
+  from: FromConsole & { typed: string };
   reply: (text: string) => void;
   game: Game;
 }
@@ -61,13 +63,13 @@ const isAddress = (text: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(text);
 const named = (players: Player[], name = "") => players.find((player) => sameName(player.name, name));
 const online = async (server: SimulatedServer) => (await server.players()).filter((player) => player.status === "online");
 
-async function changeOp({ server, reply }: CommandContext, given: boolean, target: string | undefined) {
+async function changeOp({ server, reply, from }: CommandContext, given: boolean, target: string | undefined) {
   if (!target) return false;
   const player = named(await server.players(), target);
   if (!player) return reply("That player does not exist");
   if (server.ops.has(player.name) === given) return reply(`Nothing changed. The player ${given ? "already is" : "is not"} an operator`);
   reply(`Made ${player.name} ${given ? "a server operator" : "no longer a server operator"}`);
-  server.setOp(player.name, given);
+  server.setOp(player.name, given, from);
 }
 
 /** Los comandos que entiende el server simulado, con las mismas palabras que usa Minecraft para contestar. */
@@ -97,7 +99,7 @@ const ANSWERS: Record<string, Answer> = {
     const weather = lookUp(WEATHER, kind);
     return weather !== undefined && reply(`Set the weather to ${weather}`);
   },
-  gamemode: async ({ words: [mode, target] }, { server, reply }) => {
+  gamemode: async ({ words: [mode, target] }, { server, reply, from }) => {
     const modeName = lookUp(GAME_MODES, mode);
     if (!modeName || !target) return false;
     const players = await online(server);
@@ -105,10 +107,11 @@ const ANSWERS: Record<string, Answer> = {
     if (targets.length === 0) return reply("No player was found");
     for (const { name } of targets) {
       reply(`Set ${name}'s game mode to ${modeName}`);
-      server.setMode(name, mode as GameMode);
+      server.setMode(name, mode as GameMode, from);
     }
   },
-  give: async ({ words: [target, item, amount = "1"] }, { server, reply }) => {
+  give: async ({ words: [target, item, amount = "1"], from: rest }, { server, reply, from }) => {
+    server.noteConsoleCheat({ command: "give", args: rest(0) }, from);
     const count = Number(amount);
     if (!item || !Number.isInteger(count) || count < 1) return false;
     const player = named(await online(server), target);

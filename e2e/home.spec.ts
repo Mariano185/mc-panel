@@ -88,7 +88,7 @@ test("las últimas trampas están abajo a la derecha, por día, y las nuevas apa
   expect(here!.x).toBeGreaterThan(log!.x + log!.width);
   expect(here!.y).toBeGreaterThan(now!.y + now!.height);
   await server.sendCommand("gamemode creative Lunita22");
-  await expect(items.first()).toContainText("Lunita22 se pasó a creativo");
+  await expect(items.first()).toContainText("Lunita22 quedó en creativo desde la consola");
   await cheats(page).getByRole("link", { name: "Ver todo" }).click();
   await expect(page).toHaveURL("/servers/1/tramposos");
 });
