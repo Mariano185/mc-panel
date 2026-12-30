@@ -149,8 +149,8 @@ export class History {
       const known = this.#db.prepare("SELECT 1 FROM cheats WHERE uuid = ?");
       const insert = this.#db.prepare("INSERT INTO cheats VALUES (?, ?, ?, ?, ?)");
       let { last } = this.#db.prepare("SELECT COALESCE(MAX(id), 0) AS last FROM cheats").get() as { last: number };
-      for (const { uuid, at, cheat } of notes) {
-        if (!cheat) this.#db.prepare("INSERT OR IGNORE INTO plugin_starts VALUES (?)").run(at);
+      for (const { uuid, at, started, cheat } of notes) {
+        if (started) this.#db.prepare("INSERT OR IGNORE INTO plugin_starts VALUES (?)").run(at);
         if (!cheat || known.get(uuid)) continue;
         const { player, ...detail } = cheat;
         // Sin jugador, si salió de la consola. La columna no puede quedar vacía: es la de la versión 0.2.0.

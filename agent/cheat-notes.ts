@@ -1,12 +1,21 @@
 import { type Amounts, CHEAT_COMMANDS, type CheatDetail, type FromConsole, type NotedCheat, type UsedCommand } from "./minecraft-server.ts";
 import { isSeenName } from "./params.ts";
 
-/** Lo que anota el plugin en una línea: una trampa, que todavía no tiene número, o que arrancó. */
+/** Un comando que llegó a la consola. `order` lo distingue de los otros, aunque digan lo mismo. */
+export interface ConsoleOrder {
+  order: string;
+  typed: string;
+}
+
+/** Lo que anota el plugin en una línea. */
 export interface CheatNote {
   uuid: string;
   at: number;
-  /** El número del comando de la consola que lo hizo. Por RCON no tiene. */
-  order?: string;
+  /** Si arrancó. */
+  started?: true;
+  /** El comando de la consola que lo hizo. El que llega por RCON no se distingue de los otros. */
+  from?: ConsoleOrder;
+  /** La trampa, que todavía no tiene número. null si es otra cosa. */
   cheat: NotedCheat | null;
 }
 
@@ -31,7 +40,7 @@ function amounts(value: unknown): Amounts | null {
 const isEmpty = (value: Amounts) => Object.keys(value).length === 0;
 
 /** Sin lo que no se ve: podría dar vuelta el renglón o esconder algo. */
-const visible = (text: string) => text.replace(/\p{C}/gu, "");
+export const visible = (text: string) => text.replace(/\p{C}/gu, "");
 
 /** Lo que se dice de la consola, si fue desde ahí, o null si está mal. */
 function fromConsole({ console: used, typed, order }: Record<string, unknown>): Partial<FromConsole> | null {
@@ -39,6 +48,11 @@ function fromConsole({ console: used, typed, order }: Record<string, unknown>): 
   if (used !== true || (order !== undefined && !isId(order))) return null;
   if (typed === undefined) return { console: true };
   return typeof typed === "string" && typed.length <= MAX_TYPED ? { console: true, typed: visible(typed) } : null;
+}
+
+function consoleOrder(detail: Record<string, unknown>): ConsoleOrder | null {
+  const known = fromConsole(detail);
+  return known?.typed !== undefined && isId(detail.order) ? { order: detail.order, typed: known.typed } : null;
 }
 
 function usedCommand({ command: name, args, execute }: Record<string, unknown>): UsedCommand | null {
@@ -87,10 +101,12 @@ export function parseCheatNote(line: string): CheatNote | null {
   if (!note) return null;
   const { id, at, type, player, detail } = note;
   if (!isId(id) || !isTime(at)) return null;
-  if (type === "started") return { uuid: id, at, cheat: null };
+  if (type === "started") return { uuid: id, at, started: true, cheat: null };
+  const from = isObject(detail) ? consoleOrder(detail) : null;
+  if (type === "console") return from && { uuid: id, at, from, cheat: null };
   if (typeof type !== "string" || !Object.hasOwn(DETAILS, type) || !isObject(detail)) return null;
   const cheat = player === undefined && type === "command" ? consoleCheat(detail) : playerCheat(player, DETAILS[type]!(detail));
-  return cheat && { uuid: id, at, ...(isId(detail.order) && { order: detail.order }), cheat };
+  return cheat && { uuid: id, at, ...(from && { from }), cheat };
 }
 
 const playerCheat = (player: unknown, known: CheatDetail | null): NotedCheat | null => known && isSeenName(player) ? { player, ...known } : null;
