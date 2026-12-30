@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ask, serve } from "../test/agent.ts";
 import { container, startFakeDocker } from "../test/fake-docker.ts";
 import { ServerContainer } from "./container.ts";
 import type { GameStatus } from "./game-status.ts";
 import { ManagedServer } from "./managed-server.ts";
+import { ShutdownOrderFile } from "./shutdown-order.ts";
 
 const S = 1000;
 /** Lo que se espera después de avisar, para que las pruebas no tarden 10 segundos. */
@@ -17,11 +21,21 @@ async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
   const world = { game: GAME as GameStatus | null, late: 0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs });
-  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, { options: async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }), noticeMs: NOTICE });
+  const order = join(await mkdtemp(join(tmpdir(), "mc-panel-")), "shutdown.json");
+  t.after(() => rm(dirname(order), { recursive: true, force: true }));
+  const managed = () => new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, { options: async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }), noticeMs: NOTICE, orderFile: new ShutdownOrderFile(order) });
+  const server = managed();
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
     docker, server, world,
+    /** Se corta el agente, y arranca otro. */
+    restartAgent: () => {
+      server.close();
+      const next = managed();
+      t.after(() => next.close());
+      return next;
+    },
     send: (command: string, account?: string) => ask(socketPath, "console.send", { command }, account),
     activity: async () => (await ask(socketPath, "activity.list", { commands: true })).data as { kind: string; by?: string; command?: string }[],
     ask: (action: string, params?: object) => ask(socketPath, action, params),
@@ -274,5 +288,64 @@ test("si no se puede avisar en el chat se apaga igual, y el estado lo dice", asy
   assert.equal((await ask("server.status")).data.shutdown.announced, false);
   world.game = null;
   await until("stopped");
+  assert.deepEqual(changes(), ["stop"]);
+});
+
+/** Espera a que pase algo, mientras el agente mira cada tanto. */
+async function eventually(server: ManagedServer, done: () => boolean) {
+  for (let i = 0; i < 200 && !done(); i++) {
+    await server.look().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(done(), "nunca pasó");
+}
+
+test("reiniciar el agente mientras espera a los que juegan no pierde el apagado", async (t) => {
+  for (const action of ["server.stop", "server.restart"]) {
+    const { docker, world, ask, changes, restartAgent } = await manage(t);
+    world.game = { ...GAME, playersOnline: 1 };
+    assert.equal((await ask(action)).ok, true);
+    const next = restartAgent();
+    await next.look();
+    assert.equal((await next.status()).shutdown?.restart, action === "server.restart");
+    await eventually(next, () => changes().length > 0);
+    // Una vez hecho, no se repite.
+    await next.look();
+    await next.look();
+    const last = restartAgent();
+    await last.look();
+    assert.deepEqual(changes(), [action.split(".")[1]]);
+    assert.equal(docker.input.split("\n").filter(Boolean).length, 2, "avisa de nuevo, porque vuelve a esperar");
+  }
+});
+
+test("reiniciar el agente mientras guarda no pierde el apagado ni lo repite", async (t) => {
+  const { docker, world, ask, changes, restartAgent } = await manage(t);
+  docker.stopsAtOnce = false;
+  assert.equal((await ask("server.stop")).ok, true);
+  const next = restartAgent();
+  await next.look();
+  assert.equal((await next.status()).state, "stopping");
+  world.game = null;
+  docker.finishStop();
+  await eventually(next, () => "ExitCode" in docker.container!.State && docker.container!.State.ExitCode === 143);
+  await next.look();
+  assert.equal((await next.status()).state, "stopped");
+  // Si después lo prenden por otro lado, aquel pedido ya no vale.
+  docker.container = container("prendido", { startedAt: Date.now() + 5 });
+  await restartAgent().look();
+  assert.deepEqual(changes(), ["stop"]);
+});
+
+test("si Docker se corta justo cuando hay que apagarlo, se apaga cuando vuelve", async (t) => {
+  const { docker, world, server, ask, changes } = await manage(t);
+  t.mock.method(console, "error", () => {});
+  world.game = { ...GAME, playersOnline: 1 };
+  assert.equal((await ask("server.stop")).ok, true);
+  await docker.close();
+  await new Promise((resolve) => setTimeout(resolve, NOTICE + 50));
+  assert.deepEqual(changes(), []);
+  await docker.open();
+  await eventually(server, () => changes().length > 0);
   assert.deepEqual(changes(), ["stop"]);
 });
