@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { freePort } from "../scripts/free-port.ts";
 import { startFakeDocker } from "./fake-docker.ts";
 
 /** Una máquina de mentira donde todo está bien, y lo que dice la comprobación. */
 async function machine(t: TestContext) {
   const docker = await startFakeDocker(t);
-  const programs = mkdtempSync(join(tmpdir(), "mc-panel-"));
-  t.after(() => rmSync(programs, { recursive: true, force: true }));
+  const root = mkdtempSync(join(tmpdir(), "mc-panel-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [programs, dir, port] = [join(root, "programs"), join(root, "server"), await freePort()];
+  mkdirSync(programs);
+  mkdirSync(dir);
+  const properties = (text: string) => writeFileSync(join(dir, "server.properties"), text);
+  properties(`server-port=${port}\nserver-ip=\n`);
+  writeFileSync(join(dir, "paper.jar"), "");
   /** Lo que contesta un programa del sistema según lo que se le pregunte. Si no se dice, falla. */
   const answers = (program: string, replies: Record<string, string>) =>
     writeFileSync(join(programs, program), ["#!/bin/sh", 'case "$*" in', ...Object.entries(replies).map(([asked, reply]) => `*${asked}*) echo "${reply}";;`), "*) exit 1;;", "esac", ""].join("\n"), { mode: 0o755 });
@@ -18,10 +25,10 @@ async function machine(t: TestContext) {
   answers("systemctl", { "is-enabled": "enabled", TimeoutStopUSec: "11min" });
   return {
     docker,
-    answers,
+    answers, dir, port, properties,
     check: () =>
       new Promise<{ code: number; output: string }>((resolve) => {
-        const child = execFile(process.execPath, ["scripts/check-docker.ts"], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
+        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", dir, "--port", String(port)], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
           resolve({ code: child.exitCode!, output: stdout + stderr }));
       }),
   };
@@ -45,6 +52,23 @@ test("si al prender o apagar la máquina el server no quedaría bien, dice cómo
   answers("loginctl", { Linger: "yes" });
   answers("systemctl", { "is-enabled": "enabled", TimeoutStopUSec: "infinity" });
   assert.equal((await check()).code, 0);
+});
+
+test("si a la carpeta del server le falta algo, dice todo junto", async (t) => {
+  const { answers, dir, port, properties, check } = await machine(t);
+  properties("server-ip=192.0.2.7\n");
+  rmSync(join(dir, "paper.jar"));
+  answers("find", { [dir]: `${dir}/world` });
+  const { code, output } = await check();
+  assert.equal(code, 1);
+  assert.match(output, new RegExp(`el puerto del juego es 25565, y no ${port}\\.`));
+  assert.match(output, /server-ip tiene que quedar vacío/);
+  assert.match(output, /Falta \S+paper\.jar/);
+  assert.match(output, /world no es de [^]*chown -R/);
+  answers("find", {});
+  assert.match((await check()).output, /No se pudo revisar de quién son/);
+  rmSync(join(dir, "server.properties"));
+  assert.match((await check()).output, /no puede leer \S+server\.properties\. .*chown -R/);
 });
 
 test("con un Docker que no sirve, dice cuál es el problema y dónde está cómo arreglarlo", async (t) => {

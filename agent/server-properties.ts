@@ -42,7 +42,7 @@ export function parsePlayerSettings(text: string): PlayerSettings {
 }
 
 /** El formato de propiedades de Java: `clave=valor`, comentarios con `#` o `!`, y barras para escapar. */
-function parseJavaProperties(text: string): Map<string, string> {
+export function parseJavaProperties(text: string): Map<string, string> {
   const properties = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trimStart();
