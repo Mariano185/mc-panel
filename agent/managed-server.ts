@@ -1,8 +1,10 @@
 import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
+import { ipBanTargets } from "./console-command.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
 import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import { inTurn } from "./in-turn.ts";
+import { canonicalAddress } from "./ip-bans.ts";
 import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS, type Whitelist } from "./minecraft-server.ts";
 import { sameName } from "./params.ts";
 import { banCommands, kickCommand, listedAs, unbanCommands, whitelistAddCommand, whitelistRemoveCommand, whitelistSwitchCommand } from "./player-commands.ts";
@@ -80,11 +82,19 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     const { state, problem } = await this.status();
     if (problem === "docker_silent") throw explain(new DockerDown());
     requireRunning(state);
+    ipBanTargets(command).forEach((target) => this.#checkIpBan(target));
     try {
       await this.#container.type(command);
     } catch (error) {
       throw explain(error);
     }
+  }
+
+  /** La IP que comparten todos no se banea, tampoco desde la consola. `target` es una IP o un nombre. */
+  #checkIpBan(target: string) {
+    const address = canonicalAddress(target) ?? this.addressOf(target);
+    if (!address) throw new ActionError("invalid_state", `No se sabe con qué IP entró ${target}, y puede ser la que comparten todos. Baneá solo el nombre.`);
+    if (this.isShared(address)) throw new ActionError("invalid_state", "Esa es la IP de Docker, con la que el server ve a todos: banearla los dejaría afuera.");
   }
 
   /** Si se corta en cada intento de arrancar, deja de probar. Una caída después de haber andado empieza la cuenta de nuevo. */
