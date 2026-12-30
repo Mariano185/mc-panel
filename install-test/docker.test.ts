@@ -109,6 +109,15 @@ test("el panel no puede leer la carpeta del server ni hablarle a Docker", async 
   assert.equal((await inside("mc-panel-agent", "ls -A /home /home/minecraft /root")).output, "/home:\nminecraft\n\n/home/minecraft:\nserver\n\n/root:\n");
 });
 
+test("desde el contenedor del server no se llega a lo que la máquina abre solo para ella", async () => {
+  const listener = await machine.run(`systemd-run --quiet --collect --unit=solo-local $(which node) -e 'require("net").createServer((s) => s.end("entró")).listen(4999, "127.0.0.1")'; sleep 1; bash -c ': < /dev/tcp/127.0.0.1/4999' && echo abierto`);
+  assert.equal(listener, "abierto");
+  // 10.0.2.2 es la máquina de afuera en la red que usa un Docker sin root.
+  const visit = `use IO::Socket::INET; for (qw(127.0.0.1 172.17.0.1 10.0.2.2 10.0.2.1)) { print "$_ " if IO::Socket::INET->new(PeerAddr => $_, PeerPort => 4999, Timeout => 3) }`;
+  assert.equal(await machine.run(`DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker exec mc-panel-server perl -e '${visit}'`, "minecraft"), "");
+  await machine.run("systemctl stop solo-local");
+});
+
 test("actualizar el panel y volver atrás no reinicia el server", async () => {
   const since = await container();
   assert.match(since, /^true /);
