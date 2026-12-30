@@ -9,9 +9,10 @@ import { DockerDown } from "./docker.ts";
 import { askGame } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
 import { LogFile } from "./log-file.ts";
+import { ManagedServer } from "./managed-server.ts";
 import type { AnyServer } from "./minecraft-server.ts";
 import { PlayerFiles } from "./player-files.ts";
-import { RealServer } from "./real-server.ts";
+import { RealServer, type Sources } from "./real-server.ts";
 import { readRconSettings } from "./server-properties.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 import { showService } from "./systemd.ts";
@@ -48,6 +49,7 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
       name: `el servicio ${config.service}`,
       service: () => showService(config.service),
       usage: (group: string) => readUsage(join(CGROUPS, group)),
+      container: undefined,
     };
   }
   const container = new ServerContainer({ socketPath: config.dockerSocket, name: config.container });
@@ -56,15 +58,17 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
     service: () => container.look(),
     usage: (id: string) => container.usage(id),
     silentAs: "docker_silent" as const,
+    // En solo lectura el server ni se entera de que hay algo para cambiarlo.
+    container: config.readOnly ? undefined : container,
   };
 }
 
 async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Followed> {
   const { dir, port, historyPath } = config;
-  const { name, ...host } = hostOf(config);
+  const { name, container, ...host } = hostOf(config);
   const log = join(dir, "logs", "latest.log");
   const history = await openHistory(historyPath);
-  const server = new RealServer({
+  const sources: Sources = {
     history,
     warn: console.error,
     ...host,
@@ -74,7 +78,8 @@ async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Fo
     cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error }),
     rconSettings: () => readRconSettings(dir),
     cpus: cpus().length,
-  });
+  };
+  const server = container ? new ManagedServer(sources, container) : new RealServer(sources);
   const cannotLook = `No se puede mirar ${name}.`;
   await server.look().catch((error: Error) => {
     // Al prender la máquina, el agente puede llegar antes que Docker: el panel lo dice hasta que conteste.

@@ -11,7 +11,7 @@ interface Watched {
 export type Config = { socketPath: string } & (
   | { mode: "simulated"; readOnly: boolean }
   | ({ mode: "real"; service: string } & Watched)
-  | ({ mode: "docker"; container: string; dockerSocket: string } & Watched)
+  | ({ mode: "docker"; readOnly: boolean; container: string; dockerSocket: string } & Watched)
 );
 
 /** Los nombres que acepta systemd, sin comodines ni nada que parezca una opción. */
@@ -47,7 +47,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   let config: Config;
   if (mode === "simulated") config = { mode, socketPath, readOnly: readOnly === "true" };
   else {
-    if (readOnly === "false") problems.push("AGENT_READ_ONLY no puede ser false: por ahora, a un server de verdad solo se lo puede mirar.");
+    if (mode === "real" && readOnly === "false") problems.push("AGENT_READ_ONLY no puede ser false: a un server que corre con systemd solo se lo puede mirar. Para manejarlo tiene que correr en Docker.");
     const watched: Watched = {
       dir: required("MINECRAFT_DIR", "la carpeta del server", isDirectory, "no es una carpeta que se pueda ver"),
       port: Number(required("MINECRAFT_PORT", "el puerto del juego", isPort, "tiene que ser un puerto, de 1 a 65535")),
@@ -58,6 +58,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       config = {
         mode,
         socketPath,
+        readOnly: readOnly === "true",
         ...watched,
         container: required("MINECRAFT_CONTAINER", "el nombre del contenedor donde corre", (name) => CONTAINER_NAME.test(name), "no es un nombre de contenedor válido"),
         dockerSocket: required("DOCKER_SOCKET", "el socket de Docker", isAbsolute, "tiene que ser una ruta completa, como /run/user/1000/docker.sock"),
