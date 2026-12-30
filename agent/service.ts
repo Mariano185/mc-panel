@@ -3,8 +3,8 @@ export interface Service {
   state: "active" | "activating" | "deactivating" | "inactive" | "failed";
   /** Si lo que está haciendo se lo pidió alguien. Cuando el proceso termina solo, nadie lo pidió. */
   requested: boolean;
-  /** Se cortó solo, y el sistema lo volvió a prender o está por hacerlo. Se borra al apagarlo o reiniciarlo a mano. */
-  revived: boolean;
+  /** Cuántas veces se cortó solo, y el sistema lo volvió a prender o está por hacerlo. Vuelve a cero al prenderlo o reiniciarlo a mano. */
+  restarts: number;
   /** Si la última vez no terminó a tiempo y el sistema lo cortó a la fuerza. */
   timedOut: boolean;
   startedAt: number | null;

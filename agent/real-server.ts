@@ -481,13 +481,13 @@ export abstract class WatchedServer implements ReadableServer {
     const wasOn = this.#run !== null || before?.state === "stopping" || before?.problem === "stop_stuck";
     let crashed = false;
     if (wasOn && !sameRun && !stopping) {
-      crashed = askedAt === null && (service.state === "failed" ? !service.timedOut : service.state !== "inactive" && service.revived);
+      crashed = askedAt === null && (service.state === "failed" ? !service.timedOut : service.state !== "inactive" && service.restarts > 0);
       if (askedAt !== null) this.#endedAfterStop = service.endedAt;
       if (crashed) news.push(["crashed", service.endedAt ?? now]);
       else if (service.state !== "failed") news.push(["stopped", service.offAt ?? now]);
     }
     // Si se rindió después de una caída, el aviso queda.
-    const revivedAfterCrash = service.revived && service.endedAt !== this.#endedAfterStop;
+    const revivedAfterCrash = service.restarts > 0 && service.endedAt !== this.#endedAfterStop;
     if (stopping || service.state === "inactive" || (service.state === "failed" && service.timedOut)) this.#crashedAt = null;
     else if (revivedAfterCrash || crashed) this.#crashedAt = service.endedAt;
     else if (service.state !== "failed") this.#crashedAt = null;
@@ -603,7 +603,7 @@ export abstract class WatchedServer implements ReadableServer {
       const { since, answeredAt } = this.#run;
       return now - answeredAt > SILENCE_LIMIT ? as("problem", answeredAt, "not_responding") : as("running", since);
     }
-    const firstTry = service.revived ? this.#tryingSince : null;
+    const firstTry = service.restarts > 0 ? this.#tryingSince : null;
     this.#tryingSince = firstTry ?? service.startedAt ?? now;
     const late = this.#tryingSince + START_LIMIT;
     if (now <= late) return as("starting", this.#tryingSince);

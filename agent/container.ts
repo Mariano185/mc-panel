@@ -79,7 +79,7 @@ export class ServerContainer {
     this.#toldMissing = false;
     const { Id: id, RestartCount: restarts, State } = checked(found);
     const [startedAt, finishedAt] = [parseTime(State.StartedAt), parseTime(State.FinishedAt)];
-    const service: Service = { ...OFF, revived: restarts > 0, startedAt, activeAt: startedAt, endedAt: finishedAt, offAt: finishedAt };
+    const service: Service = { ...OFF, restarts, startedAt, activeAt: startedAt, endedAt: finishedAt, offAt: finishedAt };
     switch (State.Status) {
       case "running":
       case "paused": {
@@ -168,7 +168,7 @@ export class ServerContainer {
   }
 }
 
-const OFF: Service = { state: "inactive", requested: false, revived: false, timedOut: false, startedAt: null, activeAt: null, endedAt: null, offAt: null, stopLimitMs: STOP_LIMIT_MS, usageOf: null };
+const OFF: Service = { state: "inactive", requested: false, restarts: 0, timedOut: false, startedAt: null, activeAt: null, endedAt: null, offAt: null, stopLimitMs: STOP_LIMIT_MS, usageOf: null };
 
 function misunderstood(what: string): never {
   throw new Error(`No se entiende lo que contestó Docker: ${what}`);

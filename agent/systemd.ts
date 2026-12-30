@@ -41,7 +41,8 @@ export function parseService(output: string): Service {
   return {
     state: state === "failed" && properties.ExecMainStatus === CLOSED_WHEN_ASKED ? "inactive" : state,
     requested: properties.Job !== "",
-    revived: properties.SubState.startsWith("auto-restart") || Number(properties.NRestarts) > 0,
+    // La primera vez, mientras espera para volver a prenderlo todavía no la contó.
+    restarts: Math.max(Number(properties.NRestarts), properties.SubState.startsWith("auto-restart") ? 1 : 0),
     timedOut: properties.Result === "timeout",
     startedAt: parseTime(properties.InactiveExitTimestamp),
     activeAt: parseTime(properties.ActiveEnterTimestamp),
