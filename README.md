@@ -125,13 +125,15 @@ En `plugin/` hay un plugin de Paper propio, en Java, que detecta quién hace tra
 
 También anota y avisa quién recibe o pierde op, y quién se lo dio si se sabe. Mira quiénes lo tienen una vez por segundo, así que se entera aunque no haya sido con el comando o el server estuviera apagado. Los que ya tenían op la primera vez que arranca no figuran.
 
-De los comandos anota, sin avisar, solo `give`, `item`, `xp`, `experience`, `enchant`, `effect`, `fly` y `god`, y solo si quien lo escribió tiene permiso para usarlo. Los anota aunque después el juego los rechace, por ejemplo por estar mal escritos. Ningún otro comando llega al archivo, así que tampoco una contraseña.
+De los comandos anota, sin avisar, solo `give`, `item`, `xp`, `experience`, `enchant`, `effect`, `fly` y `god`, y solo si quien lo escribió tiene permiso para usarlo. Los anota aunque después el juego los rechace, por ejemplo por estar mal escritos. De los demás no llega nada al archivo, así que tampoco una contraseña.
+
+Lo que se escribe en la consola del server también cuenta: esos comandos, y `op`, `deop` y `gamemode`, se anotan enteros. Si salió del panel, el historial dice qué cuenta lo mandó; si no, como cuando llega por RCON, dice que fue desde la consola. De la cuenta sabe solo el agente, que la reconoce por el texto y la hora: en el chat y en el archivo del plugin figura la consola. Lo que hacen los bloques de comandos no se anota: pueden repetirlo 20 veces por segundo, y para poner uno hacen falta op y creativo, que ya quedan anotados.
 
 No tiene comandos ni configuración, y nadie queda exceptuado.
 
-Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene con cada versión, en la carpeta `plugins` del server y reinicialo.
+Es para Paper 26.4. Se instala a mano: copiá `mc-panel-plugin.jar`, que viene con cada versión, en la carpeta `plugins` del server y reinicialo. Si vas a actualizar los dos, actualizá primero el panel: lee lo que anotan las versiones anteriores del plugin, pero un panel viejo saltea lo que no conoce del plugin nuevo.
 
-Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2026-12.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera. En `ops.json`, al lado, recuerda quiénes tenían op: si se borra, empieza de nuevo.
+Escribe en `plugins/McPanel` un archivo por mes, con una línea JSON por hecho y los meses en UTC: [así se ve](plugin/example/cheats-2027-01.jsonl). Solo agrega al final, en un hilo aparte: si el disco no anda, el juego sigue y lo anotado espera. En `ops.json`, al lado, recuerda quiénes tenían op: si se borra, empieza de nuevo.
 
 El agente copia lo anotado a su base, sin tocar los archivos, y el panel lo muestra en **Tramposos** y en el Inicio, a todos los que tienen acceso al server. No se borra nunca, aunque se borren los archivos, y si el agente estuvo apagado se pone al día al volver. Si el plugin no está, o el server arrancó sin él, lo avisa: que no haya nada anotado no quiere decir que nadie hizo trampa.
 
