@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import type { CheatNote } from "./cheat-notes.ts";
-import type { ActivityItem, ActivityKind, Cheat, CheatDetail, MetricsSample } from "./minecraft-server.ts";
+import type { ActivityItem, ActivityKind, Cheat, MetricsSample } from "./minecraft-server.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
 import { nextId } from "./recent.ts";
 
@@ -153,7 +153,8 @@ export class History {
         if (!cheat) this.#db.prepare("INSERT OR IGNORE INTO plugin_starts VALUES (?)").run(at);
         if (!cheat || known.get(uuid)) continue;
         const { player, ...detail } = cheat;
-        insert.run(++last, uuid, at, player, JSON.stringify(detail));
+        // Sin jugador, si salió de la consola. La columna no puede quedar vacía: es la de la versión 0.2.0.
+        insert.run(++last, uuid, at, player ?? "", JSON.stringify(detail));
         added.push({ id: last, at, ...cheat });
       }
     });
@@ -169,7 +170,7 @@ export class History {
   *cheats(): Generator<Cheat, void> {
     try {
       const rows = this.#db.prepare("SELECT id, at, player, detail FROM cheats ORDER BY id DESC").iterate() as Iterable<{ id: number; at: number; player: string; detail: string }>;
-      for (const { detail, ...cheat } of rows) yield { ...cheat, ...(JSON.parse(detail) as CheatDetail) };
+      for (const { player, detail, ...cheat } of rows) yield { ...cheat, ...(player !== "" && { player }), ...JSON.parse(detail) } as Cheat;
     } catch (error) {
       throw readError(error);
     }

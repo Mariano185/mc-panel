@@ -52,7 +52,7 @@ function describeCommand({ player, command, args, execute }: Extract<Cheat, { ki
   // Uno que no se conoce puede estar mal escrito, y entonces el juego no le dio nada.
   if (!target || !item || !isKnownItem(item)) return typed;
   const given = listItems({ [item]: Number(amount) });
-  if (target === "@s" || sameName(target, player)) return `usó /give para darse ${given}`;
+  if (target === "@s" || (player && sameName(target, player))) return `usó /give para darse ${given}`;
   return isSeenName(target) ? `usó /give para darle ${given} a ${target}` : typed;
 }
 
