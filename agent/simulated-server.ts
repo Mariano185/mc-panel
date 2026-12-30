@@ -325,7 +325,7 @@ export class SimulatedServer implements MinecraftServer {
   /** Lo que se sabe de alguien que ya jugó. */
   #target(name: string): Target {
     const player = this.#find(name);
-    return { name: player.name, online: player.status === "online", banned: player.status === "banned", address: this.#addresses.get(player.name), bannedIps: this.#bans() };
+    return { name: player.name, online: player.status === "online", since: player.since, banned: player.status === "banned", address: this.#addresses.get(player.name), bannedIps: this.#bans() };
   }
 
   #learnAddress(player: Player) {

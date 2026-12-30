@@ -2,7 +2,9 @@ import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
 import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
+import { inTurn } from "./in-turn.ts";
 import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS } from "./minecraft-server.ts";
+import { kickCommand } from "./player-commands.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
 import type { Service } from "./service.ts";
 import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
@@ -11,6 +13,11 @@ import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
 const LOOK_LIMIT_MS = 3000;
 /** Lo que se demora una respuesta para que el estado esté al día. */
 const ANSWER_LIMIT_MS = 300;
+
+/** Lo que se espera para ver que un comando tuvo efecto, contando todo. Menos de lo que el panel espera al agente. */
+const CONFIRM_LIMIT_MS = 4000;
+/** Cada cuánto se mira si ya lo tuvo. */
+const CONFIRM_EVERY_MS = 100;
 
 /** Si en este tiempo no se pudo apagar y lo prendieron de nuevo, el pedido ya no vale. */
 const ORDER_LIMIT_MS = 10 * 60_000;
@@ -27,7 +34,11 @@ interface Settings {
   orderFile?: ShutdownOrderFile;
   /** Lo que tienen los que juegan para terminar lo que estén haciendo. */
   noticeMs?: number;
+  confirmMs?: number;
 }
+
+/** Escribe un comando del juego y espera a ver que haya tenido efecto. `what` es lo que tenía que pasar. */
+type Tell = (command: string, done: () => boolean, what: string) => Promise<void>;
 
 /** Un server de verdad que además se puede manejar: el que corre en un contenedor. */
 export class ManagedServer extends WatchedServer implements MinecraftServer {
@@ -49,12 +60,16 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   #closing = false;
   /** Si está haciendo un cambio. */
   #changing = false;
+  readonly #confirmMs: number;
+  /** Lo que se hace con los jugadores va de a uno: cada cosa se decide con lo que dejó la anterior. */
+  readonly #tellingGame = inTurn();
 
-  constructor(sources: Sources, container: OwnContainer, { options, orderFile, noticeMs = SHUTDOWN_NOTICE_SECONDS * 1000 }: Settings) {
+  constructor(sources: Sources, container: OwnContainer, { options, orderFile, noticeMs = SHUTDOWN_NOTICE_SECONDS * 1000, confirmMs = CONFIRM_LIMIT_MS }: Settings) {
     super(sources);
     this.#options = options;
     this.#now = sources.now ?? Date.now;
     this.#noticeMs = noticeMs;
+    this.#confirmMs = confirmMs;
     this.#orderFile = orderFile;
     this.#order = orderFile?.load() ?? null;
     this.#container = container;
@@ -210,8 +225,32 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     void work.catch((error: Error) => console.error(`${problem} ${error.message}`)).then(() => this.look()).catch(() => {});
   }
 
+  kick = (name: string, { reason }: { reason?: string } = {}) =>
+    this.#withGame(async (tell) => {
+      const before = this.target(name);
+      const left = () => !this.target(name).online || this.target(name).since !== before.since;
+      await tell(kickCommand(before, reason), left, `${name} haya salido`);
+    });
+
+  /** Hace algo con los comandos del juego, y no con sus archivos, que el server puede pisar. */
+  #withGame<T>(work: (tell: Tell) => Promise<T>): Promise<T> {
+    const limit = Date.now() + this.#confirmMs;
+    const read = () => Promise.all([this.readLog(), this.readPlayers()]).catch(() => {});
+    return this.#tellingGame(async () => {
+      await read();
+      return work(async (command, done, what) => {
+        if (Date.now() > limit) throw new ActionError("invalid_state", "El server está tardando demasiado: no se hizo nada. Probá de nuevo en un momento.");
+        // Con su nombre completo: así, si un plugin tiene uno que se llama igual, lo hace el juego.
+        await this.sendCommand(`minecraft:${command}`);
+        for (await read(); !done(); await read()) {
+          if (Date.now() > limit) throw new ActionError("invalid_state", `No se pudo confirmar que ${what}. Fijate en la consola qué contestó el server.`);
+          await wait(CONFIRM_EVERY_MS);
+        }
+      });
+    });
+  }
+
   // Lo que sigue todavía no se puede hacer bien.
-  kick = () => notYet("echar");
   ban = () => notYet("banear");
   unban = () => notYet("sacar un ban");
   setWhitelistEnabled = () => notYet("cambiar la lista blanca");

@@ -12,7 +12,8 @@ import type {
   ServerState, ServerStatus, Shutdown, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
-import { nameKey } from "./params.ts";
+import { nameKey, sameName } from "./params.ts";
+import { neverPlayed, type Target } from "./player-commands.ts";
 import { NO_RECORDS, NO_STATS, type PlayerRecords } from "./player-files.ts";
 import { Rcon } from "./rcon.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
@@ -344,6 +345,15 @@ export abstract class WatchedServer implements ReadableServer {
 
   async players(): Promise<Player[]> {
     return this.#players();
+  }
+
+  /** Lo que hay que saber de alguien que ya jugó para echarlo o banearlo. */
+  protected target(name: string): Target {
+    const player = this.#players().find((other) => other.name === name);
+    if (!player) throw neverPlayed(name);
+    const { status, since } = player;
+    const { bans, bannedIps } = this.#records;
+    return { name, online: status === "online", since, banned: bans.some((ban) => sameName(ban.name, name)), address: this.#log.addressOf(name), bannedIps };
   }
 
   /** Los minutos guardados y, después, las muestras de cada 2 segundos desde que arrancó. */

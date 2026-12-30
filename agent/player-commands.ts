@@ -11,6 +11,8 @@ export interface Target {
   /** Como lo escribe el juego: para banear a alguien que no está conectado, las mayúsculas cuentan. */
   name: string;
   online: boolean;
+  /** Desde cuándo está o no está conectado. */
+  since: number;
   /** Si está baneado su nombre. */
   banned: boolean;
   /** La IP desde la que entró por última vez, si se sabe. */
