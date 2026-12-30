@@ -262,6 +262,26 @@ test("sin decir qué cuenta lo pide no se cambia nada", async (t) => {
   assert.equal((await ask(socketPath, "players.list", {}, null)).ok, true);
 });
 
+test("una cuenta que pide cambios sin parar se frena sola, y las demás siguen", async (t) => {
+  let now = Date.now();
+  const { socketPath } = await serve(t, new SimulatedServer({ seed: 1 }), () => now);
+  const say = (account: string) => ask(socketPath, "console.send", { command: "say hola" }, account);
+  const replies = await Promise.all(Array.from({ length: 80 }, () => say("MateAmargo")));
+  assert.equal(replies.filter(({ ok }) => ok).length, 60);
+  const { error } = await ask(socketPath, "server.stop");
+  assert.deepEqual([error.code, /demasiadas cosas seguidas/.test(error.message)], ["invalid_state", true]);
+  // Mirar puede siempre, y otra cuenta también cambia.
+  assert.equal((await ask(socketPath, "console.history")).ok, true);
+  assert.equal((await say("ElZorro")).ok, true);
+  now += 10_000;
+  assert.equal((await Promise.all(Array.from({ length: 20 }, () => say("MateAmargo")))).filter(({ ok }) => ok).length, 10);
+  // Si se corrige la hora de la máquina para atrás, no se la hace esperar de más.
+  now -= 3_600_000;
+  assert.equal((await say("MateAmargo")).ok, false);
+  now += 2000;
+  assert.equal((await say("MateAmargo")).ok, true);
+});
+
 test("lo que solo se parece a stop o restart va a la consola como cualquier comando", async (t) => {
   for (const command of ["stopwatch", "say stop", "say restart ya", "tellraw @a stop", "plugin:stop", "execute as @a run say stop"]) {
     const { socketPath } = await agentWith(t);
