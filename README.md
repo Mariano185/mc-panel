@@ -82,7 +82,7 @@ curl -fLO https://github.com/Mariano185/mc-panel/releases/latest/download/mc-pan
 node mc-panel.ts install
 ```
 
-Pregunta la carpeta del server, su servicio, el puerto del juego, dónde abrir el panel y, si hay un proxy, la dirección de afuera. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
+Pregunta la carpeta del server, con qué corre, el puerto del juego, dónde abrir el panel y, si hay un proxy, la dirección de afuera. Si algo falla, saca lo que haya puesto. Después queda el comando `mc-panel`:
 
 | Comando | Qué hace |
 |---|---|
@@ -91,15 +91,32 @@ Pregunta la carpeta del server, su servicio, el puerto del juego, dónde abrir e
 | `mc-panel admin` | Da un enlace para crear la cuenta de admin o, si ya está, cambiarle la contraseña. Sirve una sola vez y vence en 24 horas |
 | `mc-panel uninstall` | Saca todo, con la configuración, las cuentas y el historial |
 
-Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft. Antes de usar un archivo se compara con la suma de verificación publicada, y si no coincide no se instala.
+Nada se actualiza solo, y ninguno de estos comandos toca el server de Minecraft: sigue prendido, o apagado, como estaba. Antes de usar un archivo se compara con la suma de verificación publicada, y si no coincide no se instala.
 
 - **El panel** corre con un usuario sin ningún permiso. No puede leer la carpeta del server, ni la configuración, ni manejar servicios.
-- **El agente** corre con otro usuario, que tampoco es root. Puede leer la carpeta del server aunque sea privada, pero no escribir en ella, y de `/root` y `/home` no ve nada más.
+- **El agente** corre con otro usuario, que tampoco es root. Si el server corre con systemd, puede leer la carpeta del server aunque sea privada, pero no escribir en ella, y de `/root` y `/home` no ve nada más.
 - **Se abre solo en una dirección de la red de casa o de una VPN.** No abras su puerto a internet: va por HTTP, sin cifrar. Donde systemd puede filtrar direcciones, el panel además rechaza las de afuera. En un contenedor sin privilegios no puede, y el instalador lo avisa.
 
 La configuración queda en `/etc/mc-panel`: `agent.env` para el agente y `panel.env` para el panel. El historial está en `/var/lib/mc-panel`, y las cuentas en `/var/lib/mc-panel-accounts`, que puede leer solo el panel.
 
-Para mirar otro server, cambiá sus datos en `agent.env` y la carpeta en los dos `server.conf` de `/etc/systemd/system/mc-panel.service.d` y `/etc/systemd/system/mc-panel-agent.service.d`. Después corré `systemctl daemon-reload` y `systemctl restart mc-panel-agent mc-panel`.
+### Con el server en Docker
+
+Es lo que hace falta para manejar el server desde el panel, y no solo mirarlo. Primero hay que [preparar la máquina](docs/docker.md), una sola vez. Después, al instalar, decí qué usuario tiene el Docker sin root:
+
+```bash
+node mc-panel.ts install --docker-user minecraft
+```
+
+Antes de tocar nada revisa que ese Docker sirva, que el server vaya a ver la IP verdadera de cada jugador y que la máquina lo deje guardar al apagarse. Si falta algo dice qué es, y no instala.
+
+- **Pregunta si querés manejarlo.** Si no, solo se lo mira, y figura apagado mientras no exista su contenedor. Para cambiarlo después, poné `AGENT_READ_ONLY=false` en `/etc/mc-panel/agent.env` y corré `systemctl restart mc-panel-agent`.
+- **El agente corre con el usuario de Docker**, así que puede todo lo que puede ese usuario: por eso no tiene que tener nada más. El panel sigue con el suyo, que no llega ni a Docker ni a la carpeta del server.
+- **El contenedor se llama `mc-panel-server`** y se crea la primera vez que prendés el server desde el panel. Desinstalar no lo apaga ni lo borra.
+- **Si el server ya anda con systemd**, está [cómo mudarlo a otra máquina](docs/mudanza.md), y cómo volver atrás.
+
+### Mirar otro server
+
+Si corre con systemd, cambiá sus datos en `agent.env` y la carpeta en los dos `server.conf` de `/etc/systemd/system/mc-panel.service.d` y `/etc/systemd/system/mc-panel-agent.service.d`. Después corré `systemctl daemon-reload` y `systemctl restart mc-panel-agent mc-panel`. Si va en Docker, conviene desinstalar el panel y volver a instalarlo, así revisa todo de nuevo: guardá antes las cuentas y el historial, como en [la mudanza](docs/mudanza.md).
 
 ### Atrás de un proxy con HTTPS
 
