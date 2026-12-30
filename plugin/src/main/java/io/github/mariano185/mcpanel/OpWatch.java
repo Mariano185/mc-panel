@@ -17,13 +17,10 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
-import org.bukkit.event.server.RemoteServerCommandEvent;
-import org.bukkit.event.server.ServerCommandEvent;
 
 /**
  * Quién recibe o pierde op. Mira quiénes lo tienen, así que se entera aunque no lo hayan dado con el comando, o con el server
@@ -33,8 +30,8 @@ final class OpWatch implements Listener {
   /** Cuánto se recuerda un comando, por si el cambio tarda en verse. */
   private static final int MEMORY_SECONDS = 2;
 
-  /** {@code by} es null si salió de la consola. */
-  private record Order(boolean gives, String target, String by, int until) {
+  /** Lo dio un jugador, {@code by}, o salió de la consola. El otro es null. */
+  private record Order(boolean gives, String target, String by, ConsoleCommand console, int until) {
     private boolean explains(boolean gives, String name) {
       return this.gives == gives && (target.equalsIgnoreCase(name) || target.startsWith("@"));
     }
@@ -63,26 +60,18 @@ final class OpWatch implements Listener {
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onCommand(PlayerCommandPreprocessEvent event) {
     var typed = access.read(event.getMessage());
-    if (access.canUse(event.getPlayer(), typed)) remember(typed, event.getPlayer().getName());
+    if (access.canUse(event.getPlayer(), typed)) remember(typed, event.getPlayer().getName(), null);
   }
 
-  /** Los bloques de comandos no cuentan: no se sabe de quién son. */
-  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-  void onConsole(ServerCommandEvent event) {
-    if (event.getSender() instanceof ConsoleCommandSender) remember(access.read(event.getCommand()), null);
+  void onConsole(ConsoleCommand used) {
+    remember(used.command(), null, used);
   }
 
-  /** Lo que llega por RCON también es la consola, pero el juego lo avisa aparte. */
-  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-  void onRemote(RemoteServerCommandEvent event) {
-    remember(access.read(event.getCommand()), null);
-  }
-
-  private void remember(TypedCommand typed, String by) {
+  private void remember(TypedCommand typed, String by, ConsoleCommand console) {
     if (!typed.name().equals("op") && !typed.name().equals("deop")) return;
     // Lo que ya cambió fue por un comando de antes, no por este.
     look();
-    orders.add(new Order(typed.name().equals("op"), typed.args(), by, seconds + MEMORY_SECONDS));
+    orders.add(new Order(typed.name().equals("op"), typed.args(), by, console, seconds + MEMORY_SECONDS));
   }
 
   /** Hay que llamarlo una vez por segundo. */
@@ -113,8 +102,8 @@ final class OpWatch implements Listener {
     if (order == null) {
       log.note("op", name, detail);
       log.announce(name + (gives ? " quedó como op" : " dejó de ser op"));
-    } else if (order.by() == null) {
-      detail.addProperty("console", true);
+    } else if (order.console() != null) {
+      order.console().explain(detail);
       log.note("op", name, detail);
       log.announce(name + (gives ? " recibió op desde la consola" : " perdió el op desde la consola"));
     } else {
