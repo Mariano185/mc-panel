@@ -131,7 +131,7 @@ test("con gente jugando avisa en el chat, espera 10 segundos y recién ahí apag
     assert.equal((await ask(socketPath, action)).ok, true);
     const { state, shutdown, now } = await statusOf(socketPath);
     assert.equal(state, "running");
-    assert.deepEqual(shutdown, { at: now + 10_000, restart: action === "server.restart" });
+    assert.deepEqual(shutdown, { at: now + 10_000, restart: action === "server.restart", announced: true });
     assert.match((await consoleTexts(socketPath)).at(-1)!, notice);
     wait(server, 9);
     assert.equal(await stateOf(socketPath), "running");

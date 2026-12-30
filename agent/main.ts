@@ -61,7 +61,7 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
     usage: (id: string) => container.usage(id),
     silentAs: "docker_silent" as const,
     // En solo lectura el server ni se entera de que hay algo para cambiarlo.
-    manage: config.readOnly ? undefined : (sources: Sources) => new ManagedServer(sources, container, options),
+    manage: config.readOnly ? undefined : (sources: Sources) => new ManagedServer(sources, container, { options }),
   };
 }
 
