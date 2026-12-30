@@ -6,6 +6,9 @@ import { resolve } from "node:path";
  */
 export const JAVA_IMAGE = "eclipse-temurin:25-jre-noble@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb";
 
+/** Lo que espera Docker a que guarde el mundo cuando se apaga la máquina. */
+export const SAVE_LIMIT_SECONDS = 600;
+
 /** Lo que cambia de un server a otro. Sale de la configuración de la instalación y de la carpeta del server, nunca del navegador. */
 export interface ContainerOptions {
   dir: string;
@@ -35,8 +38,7 @@ export function containerTemplate({ dir, port, rconPort, memory }: ContainerOpti
     OpenStdin: true,
     StdinOnce: false,
     ExposedPorts: Object.fromEntries(Object.keys(ports).map((name) => [name, {}])),
-    // Lo que espera Docker a que guarde el mundo cuando se apaga la máquina, en segundos.
-    StopTimeout: 600,
+    StopTimeout: SAVE_LIMIT_SECONDS,
     HostConfig: {
       Mounts: [{ Type: "bind", Source: resolve(dir), Target: "/server" }],
       PortBindings: ports,
