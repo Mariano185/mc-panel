@@ -220,6 +220,7 @@ test("si no se pudo avisar en el chat, la pantalla lo dice y se apaga igual", as
   let stopped = false;
   const service = async () => parseService(systemctlShow(stopped ? "apagado" : "prendido"));
   const container = {
+    look: service,
     start: async () => {},
     restart: async () => {},
     giveUp: async () => {},

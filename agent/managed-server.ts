@@ -2,18 +2,21 @@ import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
 import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
-import { type MinecraftServer, type ServerStatus, type Shutdown, SHUTDOWN_NOTICE_SECONDS } from "./minecraft-server.ts";
+import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS } from "./minecraft-server.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
+import type { Service } from "./service.ts";
 import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
 
 /** Lo que se espera para saber cómo está antes de cambiarlo. Menos de lo que el panel espera al agente. */
 const LOOK_LIMIT_MS = 3000;
+/** Lo que se demora una respuesta para que el estado esté al día. */
+const ANSWER_LIMIT_MS = 300;
 
 /** Los arranques fallidos seguidos antes de dejar de intentar. */
 const START_ATTEMPTS = 5;
 
 /** Lo que se le puede hacer a su contenedor. */
-type OwnContainer = Pick<ServerContainer, "start" | "stop" | "restart" | "giveUp" | "type">;
+type OwnContainer = Pick<ServerContainer, "look" | "start" | "stop" | "restart" | "giveUp" | "type">;
 
 interface Settings {
   /** Cómo crear el contenedor, si no existe. */
@@ -69,7 +72,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     const { state, restarts } = this.service!;
     const running = (await this.status()).state === "running";
     if (running || restarts < this.#restartsBefore) this.#restartsBefore = restarts;
-    if (this.#closing || running || state === "inactive" || state === "failed") return;
+    if (this.#closing || running || isOff(state)) return;
     if (restarts - this.#restartsBefore <= START_ATTEMPTS) return;
     this.#closing = true;
     this.#followUp(this.#container.giveUp().finally(() => (this.#closing = false)), "No se pudo dejar de intentar prender el server.");
@@ -79,10 +82,12 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   /** Contesta enseguida: cómo sigue lo cuenta el estado. */
   start = () =>
     this.#alone(async () => {
-      const { state, problem } = await this.#lookNow();
-      if (state !== "stopped" && problem !== "start_failed" && problem !== "stop_forced") throw new ActionError("invalid_state", STATE_REASONS[state]);
+      const { state } = await this.#askDocker();
+      const seen = await this.status();
+      // Lo último que se vio puede ser de antes de que prendiera.
+      if (!isOff(state) && seen.problem !== "start_failed") throw new ActionError("invalid_state", STATE_REASONS[seen.state === "stopped" ? "starting" : seen.state]);
       this.#followUp(this.#container.start(this.#options), "No se pudo prender el server.");
-      await this.look();
+      await this.#lookSoon();
     });
 
   stop = () => this.#requestShutdown(false);
@@ -91,10 +96,15 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   #requestShutdown(restart: boolean) {
     return this.#alone(async () => {
       if (this.shutdown) throw new ActionError("invalid_state", `El server ya está por ${this.shutdown.restart ? "reiniciarse" : "apagarse"}.`);
-      const { state, problem, playersOnline } = await this.#lookNow();
+      const service = await this.#askDocker();
+      // Por si alguien entró recién.
+      await this.#lookSoon();
+      const { state, problem, playersOnline } = await this.status();
+      if (isOff(service.state)) throw new ServerOff();
+      const closing = service.state === "deactivating";
       // Si el juego no contesta o el apagado no termina, pedirlo es la forma de salir.
-      if (problem !== "not_responding" && problem !== "stop_stuck") requireRunning(state);
-      this.#setOrder({ restart, run: this.service!.startedAt! });
+      if (problem !== (closing ? "stop_stuck" : "not_responding")) requireRunning(closing ? "stopping" : state);
+      this.#setOrder({ restart, run: service.startedAt! });
       await this.#carryOut(restart, playersOnline);
     });
   }
@@ -148,8 +158,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       })
       .finally(() => (this.#closing = false));
     this.#followUp(closed, `No se pudo ${restart ? "reiniciar" : "apagar"} el server.`);
-    // Para que el estado ya diga que se está apagando.
-    await this.look().catch(() => {});
+    await this.#lookSoon();
   }
 
   /** Deja de seguir el server. */
@@ -171,11 +180,14 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     }
   }
 
-  /** Cómo está en este momento, y no la última vez que se miró. */
-  async #lookNow(): Promise<ServerStatus> {
-    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new DockerDown()), LOOK_LIMIT_MS).unref());
-    await Promise.race([this.look(), late]);
-    return this.status();
+  /** Cómo está en este momento, según Docker. Al juego no se le pregunta: si está colgado, tarda en saberse. */
+  #askDocker(): Promise<Service> {
+    return Promise.race([this.#container.look(), wait(LOOK_LIMIT_MS).then(() => Promise.reject(new DockerDown()))]);
+  }
+
+  /** Mira cómo está ahora, para que el estado ya lo diga, pero sin demorar la respuesta. */
+  async #lookSoon() {
+    await Promise.race([this.look().catch(() => {}), wait(ANSWER_LIMIT_MS)]);
   }
 
   /** Espera a que termine algo que puede tardar, y mira cómo quedó. */
@@ -191,6 +203,11 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   addToWhitelist = () => notYet("cambiar la lista blanca");
   removeFromWhitelist = () => notYet("cambiar la lista blanca");
 }
+
+/** No lo cuenta como algo pendiente: si no queda nada más, el agente puede terminar. */
+const wait = (ms: number) => new Promise<void>((resolve) => void setTimeout(resolve, ms).unref());
+
+const isOff = (state: Service["state"]) => state === "inactive" || state === "failed";
 
 /** Por qué no se pudo mandar, para quien lo pidió. */
 function explain(error: unknown): unknown {
