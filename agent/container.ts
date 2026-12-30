@@ -14,12 +14,14 @@ const CLOSED_WELL = [0, 143];
 /** El sistema lo cortó de golpe. */
 const KILLED = 137;
 
+/** Las redes en las que está un contenedor prendido. */
+type Networks = Record<string, { Gateway?: string; IPPrefixLen?: number; IPv6Gateway?: string; GlobalIPv6PrefixLen?: number }>;
+
 /** Lo que se usa de lo que contesta Docker sobre un contenedor. */
 interface Inspected {
   Id: string;
   RestartCount: number;
-  /** Las redes en las que está. Con la de la máquina, o apagado, no hay puerta de enlace. */
-  NetworkSettings?: { Networks?: Record<string, { Gateway?: string; IPPrefixLen?: number; IPv6Gateway?: string; GlobalIPv6PrefixLen?: number }> };
+  NetworkSettings?: { Networks?: Networks };
   Config?: { OpenStdin?: boolean; StdinOnce?: boolean };
   State: { Status: string; ExitCode: number; Error?: string; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
 }
@@ -70,8 +72,8 @@ export class ServerContainer {
   #gaveUp: Promise<void> = Promise.resolve();
   /** Si ya avisó que no existe. */
   #toldMissing = false;
-  /** Las direcciones de las redes de Docker en las que estaba la última vez que se lo vio prendido. */
-  #networks = networksOf({});
+  /** Las direcciones de las redes de Docker en las que estaba la última vez que se lo vio prendido. null si no se sabe. */
+  #networks: BlockList | null = null;
 
   constructor({ socketPath, name, timeoutMs = TIMEOUT_MS, warn = console.error }: { socketPath: string; name: string; timeoutMs?: number; warn?: (message: string) => void }) {
     this.#docker = new Docker(socketPath, timeoutMs);
@@ -100,9 +102,9 @@ export class ServerContainer {
     return service;
   }
 
-  /** Si una IP es de Docker o de esta máquina. Según cómo Docker abra los puertos, el server ve a todos con esa. */
+  /** Si una IP es de Docker o de esta máquina, o puede serlo. Según cómo Docker abra los puertos, el server ve a todos con esa. */
   isShared(address: string): boolean {
-    return this.#networks.check(address, isIPv6(address) ? "ipv6" : "ipv4");
+    return !this.#networks || this.#networks.check(address, isIPv6(address) ? "ipv6" : "ipv4");
   }
 
   async #look(): Promise<Service> {
@@ -274,7 +276,8 @@ export class ServerContainer {
 
 const OFF: Service = { state: "inactive", requested: false, restarts: 0, timedOut: false, startedAt: null, activeAt: null, endedAt: null, offAt: null, stopLimitMs: STOP_LIMIT_MS, usageOf: null };
 
-function networksOf(networks: NonNullable<NonNullable<Inspected["NetworkSettings"]>["Networks"]>): BlockList {
+/** Sus direcciones y las de esta máquina, o null si no dicen cuáles son. */
+function networksOf(networks: Networks): BlockList | null {
   const list = new BlockList();
   list.addSubnet("127.0.0.0", 8, "ipv4");
   list.addAddress("::1", "ipv6");
@@ -282,7 +285,7 @@ function networksOf(networks: NonNullable<NonNullable<Inspected["NetworkSettings
     if (Gateway) list.addSubnet(Gateway, IPPrefixLen ?? 32, "ipv4");
     if (IPv6Gateway) list.addSubnet(IPv6Gateway, GlobalIPv6PrefixLen ?? 128, "ipv6");
   }
-  return list;
+  return Object.values(networks).some(({ Gateway }) => Gateway) ? list : null;
 }
 
 function misunderstood(what: string): never {

@@ -230,6 +230,14 @@ test("la IP que comparten todos, que es la de Docker, no se banea, y se explica 
   assert.deepEqual(typed(), ["minecraft:ban MateAmargo"]);
 });
 
+test("si no se sabe cuál es la red de Docker, cualquier IP puede ser la que comparten todos", async (t) => {
+  const { docker, game, read, player } = await play(t);
+  docker.container = { ...docker.container!, NetworkSettings: { Networks: {} } };
+  game.join("MateAmargo", "203.0.113.7");
+  await read();
+  assert.equal((await player("MateAmargo"))!.ipProblem, "shared");
+});
+
 test("una IPv6 no se banea: el juego no la acepta", async (t) => {
   const { game, read, typed, refused, player } = await play(t);
   game.join("MateAmargo", "2001:db8:0:0:0:0:0:7");
