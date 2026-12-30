@@ -84,6 +84,9 @@ test("para mirar un server en Docker también dice todo lo que falta o está mal
     [{ MINECRAFT_CONTAINER: "a b" }, /MINECRAFT_CONTAINER/],
     [{ DOCKER_SOCKET: "tcp://192.0.2.1:2375" }, /DOCKER_SOCKET/],
     [{ AGENT_READ_ONLY: "no" }, /AGENT_READ_ONLY/],
+    [{ AGENT_READ_ONLY: "false" }, /Falta MINECRAFT_MEMORY/],
+    [{ AGENT_READ_ONLY: "false", MINECRAFT_MEMORY: "4G -jar otro.jar" }, /MINECRAFT_MEMORY/],
+    [{ AGENT_READ_ONLY: "false", MINECRAFT_MEMORY: "0G" }, /MINECRAFT_MEMORY/],
   ] as const) {
     assert.match(failsToStart({ ...env, ...changes }), message, JSON.stringify(changes));
   }
@@ -179,7 +182,7 @@ test("un server en Docker se puede manejar solo si se lo pide en la configuraci�
   const { env, docker } = await dockerEnv(t);
   const game = await startFakeGame(t, answerWell({ online: 0 }));
   docker.container = container("prendido", { startedAt: Date.now() - 60_000 });
-  const { greeting } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port), AGENT_READ_ONLY: "false" });
+  const { greeting } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port), AGENT_READ_ONLY: "false", MINECRAFT_MEMORY: "4G" });
   assert.doesNotMatch(greeting, /solo lectura/);
   assert.equal((await until(env.AGENT_SOCKET, "running")).readOnly, false);
   assert.equal((await ask(env.AGENT_SOCKET, "console.send", { command: "say hola" })).ok, true);

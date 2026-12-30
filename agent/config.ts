@@ -11,7 +11,7 @@ interface Watched {
 export type Config = { socketPath: string } & (
   | { mode: "simulated"; readOnly: boolean }
   | ({ mode: "real"; service: string } & Watched)
-  | ({ mode: "docker"; readOnly: boolean; container: string; dockerSocket: string } & Watched)
+  | ({ mode: "docker"; readOnly: boolean; container: string; dockerSocket: string; memory: string } & Watched)
 );
 
 /** Los nombres que acepta systemd, sin comodines ni nada que parezca una opción. */
@@ -19,6 +19,9 @@ const SERVICE_NAME = /^[A-Za-z0-9_][A-Za-z0-9:_.@-]*$/;
 
 /** Los nombres que acepta Docker. */
 const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]+$/;
+
+/** La memoria, como la escribe Java. */
+const MEMORY = /^[1-9]\d{0,5}[MG]$/;
 
 /** Junta todo lo que falta o está mal, para no tener que arreglarlo de a uno. */
 export class ConfigError extends Error {
@@ -62,6 +65,8 @@ export function readConfig(env: Record<string, string | undefined>): Config {
         ...watched,
         container: required("MINECRAFT_CONTAINER", "el nombre del contenedor donde corre", (name) => CONTAINER_NAME.test(name), "no es un nombre de contenedor válido"),
         dockerSocket: required("DOCKER_SOCKET", "el socket de Docker", isAbsolute, "tiene que ser una ruta completa, como /run/user/1000/docker.sock"),
+        // Es para crear el contenedor: si solo se mira, no hace falta.
+        memory: readOnly === "true" ? "" : required("MINECRAFT_MEMORY", "la memoria para el server, como 4G", (memory) => MEMORY.test(memory), "tiene que ser como 4G o 4096M"),
       };
     }
   }

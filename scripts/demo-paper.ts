@@ -33,6 +33,7 @@ const cancel = () => process.exit(130);
 for (const signal of SIGNALS) process.on(signal, cancel);
 
 const dir = join(root, "server");
+const memory = "2G";
 const [port, rconPort] = [await freePort(), await freePort()];
 try {
   mkdirSync(dir);
@@ -40,7 +41,7 @@ try {
   docker("pull", "-q", JAVA_IMAGE);
   await preparePaper(dir, { "server-port": port, "white-list": "false", "enable-rcon": "true", "rcon.port": rconPort, "rcon.password": randomBytes(16).toString("hex") });
   writeFileSync(join(dir, "eula.txt"), "eula=true\n");
-  await new ServerContainer({ socketPath: DOCKER_SOCKET, name }).create({ dir, port, rconPort, memory: "2G" });
+  await new ServerContainer({ socketPath: DOCKER_SOCKET, name }).create({ dir, port, rconPort, memory });
   docker("start", name);
 } catch (error) {
   console.error((error as Error).message);
@@ -55,6 +56,7 @@ runDemo({
   MINECRAFT_DIR: dir,
   MINECRAFT_PORT: String(port),
   MINECRAFT_CONTAINER: name,
+  MINECRAFT_MEMORY: memory,
   DOCKER_SOCKET,
 }, options);
 console.log(`Paper está arrancando: tarda un minuto. Para entrar con Minecraft, la dirección es localhost:${port}`);
