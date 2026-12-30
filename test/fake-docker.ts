@@ -42,6 +42,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     rootless: true,
     /** Lo que le pidieron que cree. */
     created: [] as any[],
+    /** Por qué no puede prender el contenedor. */
+    startProblem: null as string | null,
     /** Lo que recibió el server en su entrada, tal cual. */
     input: "",
     /** Lo que recibiría apenas prenda. */
@@ -64,7 +66,7 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     docker.requests.push(`${request.method} ${path}`);
     if (docker.answer) return docker.answer(request, response);
     const send = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body) + "\n");
-    const { container } = docker;
+    const { container: current } = docker;
     if (path === "/info") return send(200, { SecurityOptions: ["name=seccomp,profile=builtin", ...(docker.rootless ? ["name=rootless"] : []), "name=cgroupns"] });
     if (path === "/containers/create") {
       let body = "";
@@ -74,18 +76,25 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       });
       return;
     }
+    if (path === `/containers/${name}/start`) {
+      if (!current) return send(404, { message: `No such container: ${name}` });
+      if (docker.startProblem) return send(500, { message: docker.startProblem });
+      if ((current.State as { Running?: unknown }).Running) return response.writeHead(304).end();
+      docker.container = container("prendido", { startedAt: Date.now() });
+      return response.writeHead(204).end();
+    }
     if (path === "/events") {
       const since = Number(searchParams.get("since")) * 1000;
       const seen = docker.killedAt !== null && docker.killedAt >= since;
       return response.writeHead(200, { "content-type": "application/json" }).end(seen ? JSON.stringify({ ...KILL, time: Math.floor(docker.killedAt! / 1000), timeNano: docker.killedAt! * 1e6 }) + "\n" : "");
     }
-    if (container && path === `/containers/${container.Id}/stats`) {
+    if (current && path === `/containers/${current.Id}/stats`) {
       // Docker cuenta la memoria con los archivos en caché adentro, y el procesador en nanosegundos.
       const { memoryBytes, cachedBytes, cpuUsec } = docker.usage;
       return send(200, { ...STATS, cpu_stats: { cpu_usage: { total_usage: cpuUsec * 1000 } }, memory_stats: { usage: memoryBytes + cachedBytes, stats: { file: cachedBytes } } });
     }
-    if (!container || path !== `/containers/${name}/json`) return send(404, { message: `No such container: ${name}` });
-    send(200, container);
+    if (!current || path !== `/containers/${name}/json`) return send(404, { message: `No such container: ${name}` });
+    send(200, current);
   });
   // También las de la entrada, que dejan de ser del servidor HTTP: si queda una abierta, no termina de cerrar.
   server.on("connection", (socket) => {

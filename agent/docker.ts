@@ -65,10 +65,13 @@ export class Docker {
     return parse(text);
   }
 
-  /** Le pide un cambio. */
-  async post(path: string, body?: object): Promise<void> {
-    const { status, text } = await this.ask("POST", path, { body });
-    if (status < 200 || status > 299) throw unexpected(status, text);
+  /** Le pide un cambio. Si no se dice cuánto esperar, espera lo que haga falta. false si le falta algo para hacerlo, como el contenedor. */
+  async post(path: string, { body, signal = new AbortController().signal }: { body?: object; signal?: AbortSignal } = {}): Promise<boolean> {
+    const { status, text } = await this.ask("POST", path, { body, signal });
+    if (status === 404) return false;
+    // 304: ya estaba así.
+    if (status !== 304 && (status < 200 || status > 299)) throw unexpected(status, text);
+    return true;
   }
 
   /** Lo que ya pasó con un contenedor, de a una cosa por línea. Docker solo se acuerda de lo último. */
