@@ -1,11 +1,18 @@
 // Mira si esta máquina puede tener el server en Docker, sin cambiar nada. Si falta algo, dice qué es y cómo se arregla.
 // Lo corre "mc-panel install" con el usuario de Docker, antes de instalar.
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
-import { promisify } from "node:util";
+import { join, resolve } from "node:path";
+import { parseArgs, promisify } from "node:util";
 import { SAVE_LIMIT_SECONDS } from "../agent/container-template.ts";
 import { Docker, DockerDown } from "../agent/docker.ts";
+import { parseJavaProperties } from "../agent/server-properties.ts";
 import { parseTimeout } from "../agent/systemd.ts";
+
+const { values } = parseArgs({ options: { dir: { type: "string" }, port: { type: "string" } } });
+const [dir, port] = [resolve(values.dir!), Number(values.port)];
 
 const { username, uid } = userInfo();
 const RUNTIME_DIR = `/run/user/${uid}`;
@@ -13,9 +20,9 @@ const docker = new Docker(process.env.DOCKER_SOCKET ?? `${RUNTIME_DIR}/docker.so
 /** Un poco más de lo que Docker espera al server. */
 const SHUTDOWN_MINUTES = SAVE_LIMIT_SECONDS / 60 + 1;
 
-/** Lo que contesta un comando, o "" si falla: lo que no se puede saber cuenta como que falta. */
+/** Lo que contesta un comando, o null si falla: lo que no se puede saber cuenta como que falta. */
 const answerOf = (program: string, ...args: string[]) =>
-  promisify(execFile)(program, args, { env: { ...process.env, XDG_RUNTIME_DIR: RUNTIME_DIR }, timeout: 5000 }).then(({ stdout }) => stdout.trim(), () => "");
+  promisify(execFile)(program, args, { env: { ...process.env, XDG_RUNTIME_DIR: RUNTIME_DIR }, timeout: 60_000 }).then(({ stdout }) => stdout.trim(), () => null);
 
 /** Si hay un Docker que sirva. Sin él, lo demás no se puede mirar. */
 async function dockerProblems(): Promise<string[]> {
@@ -42,12 +49,29 @@ async function machineProblems(): Promise<string[]> {
   const problems: string[] = [];
   if (linger !== "yes") problems.push(`Docker no arranca hasta que ${username} entre a la máquina. Se arregla, como root, con: loginctl enable-linger ${username}`);
   if (enabled !== "enabled") problems.push(`Docker no se prende con la máquina. Se arregla, como ${username}, con: systemctl --user enable docker`);
-  const limit = timeout === "" ? 0 : (parseTimeout(timeout) ?? Infinity);
+  const limit = !timeout ? 0 : (parseTimeout(timeout) ?? Infinity);
   if (limit < SHUTDOWN_MINUTES * 60_000) problems.push(`Al apagar la máquina, el sistema puede cortar el server antes de que termine de guardar: a user@${uid}.service hay que darle TimeoutStopSec=${SHUTDOWN_MINUTES}min.`);
   return problems;
 }
 
-const problems = [...(await dockerProblems()), ...(await machineProblems())];
+/** Si en la carpeta hay un Paper que ande en ese puerto. Tiene que ser del usuario de Docker, que es con el que corre el server. */
+async function folderProblems(): Promise<string[]> {
+  const giveIt = `Se arregla, como root, con: chown -R ${username}: ${dir}`;
+  const text = await readFile(join(dir, "server.properties"), "utf8").catch(() => null);
+  if (text === null) return [`${username} no puede leer ${join(dir, "server.properties")}. ${giveIt}`];
+  const problems: string[] = [];
+  const properties = parseJavaProperties(text);
+  const written = properties.get("server-port") ?? "25565";
+  if (written !== String(port)) problems.push(`En server.properties el puerto del juego es ${written}, y no ${port}.`);
+  if (properties.get("server-ip")) problems.push("En server.properties, server-ip tiene que quedar vacío: adentro de un contenedor esa dirección no existe.");
+  if (!existsSync(join(dir, "paper.jar"))) problems.push(`Falta ${join(dir, "paper.jar")}: el programa del server tiene que llamarse así.`);
+  const foreign = await answerOf("find", dir, "!", "-user", username, "-print", "-quit");
+  if (foreign === null) problems.push(`No se pudo revisar de quién son los archivos de ${dir}. ${giveIt}`);
+  else if (foreign) problems.push(`${foreign} no es de ${username}, así que el server no lo va a poder cambiar. ${giveIt}`);
+  return problems;
+}
+
+const problems = [...(await dockerProblems()), ...(await machineProblems()), ...(await folderProblems())];
 if (problems.length > 0) {
   console.error(["Así no se puede tener el server en Docker:", ...problems.map((problem) => `- ${problem}`)].join("\n"));
   console.error("Cómo preparar la máquina: https://github.com/Mariano185/mc-panel/blob/main/docs/docker.md");
