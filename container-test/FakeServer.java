@@ -9,6 +9,7 @@ import java.util.Properties;
 /** Un server de mentira, para probar el contenedor de verdad: escribe el registro y contesta la consulta de estado como el verdadero. */
 public class FakeServer {
   static PrintStream log;
+  static volatile String lastAddress;
 
   public static void main(String[] args) throws Exception {
     Files.createDirectories(Path.of("logs"));
@@ -43,6 +44,11 @@ public class FakeServer {
     try (var in = new BufferedReader(new InputStreamReader(System.in, System.getProperty("stdin.encoding")))) {
       for (var line = in.readLine(); line != null; line = in.readLine()) {
         say("Comando: <" + line + ">");
+        // Entra alguien desde la IP del último que se conectó, como la ve el server.
+        if (line.equals("entra MateAmargo")) {
+          say("MateAmargo[/" + lastAddress + ":53214] logged in with entity id 1 at ([world]0.0, 64.0, 0.0)");
+          say("MateAmargo joined the game");
+        }
         if (line.equals("stop")) {
           say("[ElZorro: Stopping the server]");
           System.exit(0);
@@ -70,6 +76,7 @@ public class FakeServer {
   static void answerStatus(ServerSocket listener) {
     while (true) {
       try (var socket = listener.accept()) {
+        lastAddress = socket.getInetAddress().getHostAddress();
         socket.getInputStream().read(new byte[512]);
         var text = "{\"version\":{\"name\":\"De mentira\",\"protocol\":0},\"players\":{\"max\":20,\"online\":0}}".getBytes(StandardCharsets.UTF_8);
         // Los largos entran en un byte: el texto tiene menos de 126.

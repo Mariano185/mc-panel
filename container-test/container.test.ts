@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { ServerContainer } from "../agent/container.ts";
 import { JAVA_IMAGE } from "../agent/container-template.ts";
-import type { ActivityItem, ConsoleLine, ServerStatus } from "../agent/minecraft-server.ts";
+import type { ActivityItem, ConsoleLine, Player, ServerStatus } from "../agent/minecraft-server.ts";
 import { DOCKER_ENV, DOCKER_SOCKET, MAVEN_IMAGE } from "../scripts/docker.ts";
 import { freePort } from "../scripts/free-port.ts";
 import { ask, statusOf } from "../test/agent.ts";
@@ -67,6 +67,7 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
     status: () => statusOf(socketPath) as Promise<ServerStatus>,
     lines: () => read<ConsoleLine[]>("console.history"),
     activity: async () => (await read<ActivityItem[]>("activity.list")).map(({ kind }) => kind),
+    players: () => read<Player[]>("players.list"),
     metrics: () => read<{ memoryMb: number }[]>("metrics.recent"),
   };
 }
@@ -164,6 +165,16 @@ test("Prender lo crea, Apagar espera a que guarde aunque se reinicie el agente, 
   assert.equal((await ask("server.restart")).ok, true);
   await until("reiniciar", status, ({ state, since }) => state === "running" && since > before);
   assert.deepEqual((await activity()).filter((kind) => kind === "crashed"), []);
+});
+
+test("si Docker muestra a todos con su IP, el agente se da cuenta y no deja banearla", async (t) => {
+  const { status, ask, send, players, log } = await startAgent(t, { readOnly: false });
+  await ask("server.start");
+  await until("prendido", status, (now) => now.state === "running");
+  await send("entra MateAmargo");
+  const [player] = await until("que entre", players, (all) => all.length > 0);
+  assert.equal(player!.ipProblem, "shared", log());
+  assert.match((await send("ban-ip MateAmargo")).error.message, /la IP de Docker/);
 });
 
 test("si no logra arrancar deja de intentar", async (t) => {
