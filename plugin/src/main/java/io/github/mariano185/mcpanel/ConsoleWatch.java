@@ -16,12 +16,14 @@ final class ConsoleWatch implements Listener {
   private final CommandAccess access;
   private final CommandWatch commands;
   private final OpWatch ops;
+  private final ModeWatch modes;
   private final Supplier<String> newOrder;
 
-  ConsoleWatch(CommandAccess access, CommandWatch commands, OpWatch ops, Supplier<String> newOrder) {
+  ConsoleWatch(CommandAccess access, CommandWatch commands, OpWatch ops, ModeWatch modes, Supplier<String> newOrder) {
     this.access = access;
     this.commands = commands;
     this.ops = ops;
+    this.modes = modes;
     this.newOrder = newOrder;
   }
 
@@ -42,6 +44,7 @@ final class ConsoleWatch implements Listener {
     var used = new ConsoleCommand(typed, withoutSlash(text), order);
     commands.onConsole(used);
     ops.onConsole(used);
+    modes.onConsole(used);
   }
 
   private static String withoutSlash(String text) {

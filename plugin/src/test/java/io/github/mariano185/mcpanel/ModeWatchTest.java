@@ -21,6 +21,39 @@ class ModeWatchTest {
   }
 
   @Test
+  void siFuePorLaConsolaSeAnotaElComando() {
+    game.addCommands("gamemode", "execute");
+    var zorro = game.join("ElZorro", GameMode.SURVIVAL);
+    game.typeInConsole("gamemode creative ElZorro");
+    zorro.changeMode(GameMode.CREATIVE);
+    zorro.play(12);
+    game.after(1);
+    game.sendByRcon("execute as ElZorro run gamemode survival");
+    zorro.changeMode(GameMode.SURVIVAL);
+    game.expectChat("ElZorro quedó en creativo desde la consola", "ElZorro volvió a supervivencia desde la consola");
+    game.expectNotes(
+        "mode ElZorro {\"mode\":\"creative\",\"console\":true,\"typed\":\"gamemode creative ElZorro\",\"order\":\"" + FakeGame.order(1) + "\"}",
+        "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\",\"seconds\":12,\"console\":true,\"typed\":\"execute as ElZorro run gamemode survival\"}");
+  }
+
+  @Test
+  void loQueNoHizoLaConsolaNoSeLeCarga() {
+    game.addCommands("gamemode", "list");
+    var zorro = game.join("ElZorro", GameMode.SURVIVAL);
+    game.typeInConsole("gamemode creative Lunita22");
+    zorro.type("/gamemode creative");
+    zorro.changeMode(GameMode.CREATIVE);
+    game.typeInConsole("gamemode creative Lunita22");
+    game.after(1);
+    zorro.changeMode(GameMode.SPECTATOR);
+    game.typeInConsole("list");
+    zorro.changeMode(GameMode.CREATIVE);
+    game.runInCommandBlock("gamemode survival @a");
+    zorro.changeMode(GameMode.SURVIVAL);
+    game.expectChat("ElZorro se pasó a creativo", "ElZorro se pasó a espectador", "ElZorro se pasó a creativo", "ElZorro volvió a supervivencia");
+  }
+
+  @Test
   void espectadorTambienCuentaYPasarDeUnoAOtroSeAnota() {
     var zorro = game.join("ElZorro", GameMode.SURVIVAL);
     zorro.changeMode(GameMode.SPECTATOR);

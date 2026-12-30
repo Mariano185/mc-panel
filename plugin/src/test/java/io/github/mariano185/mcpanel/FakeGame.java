@@ -73,6 +73,7 @@ final class FakeGame {
   private OpWatch ops;
   private ConsoleWatch console;
   private int consoleOrders;
+  private int tick;
   /** Los que tienen op ahora. */
   private final List<OfflinePlayer> operators = new ArrayList<>();
   private final Path opsFile = temporaryFolder().resolve("ops.json");
@@ -115,11 +116,11 @@ final class FakeGame {
     var access = new CommandAccess(known::get);
     commands = new CommandWatch(log, access);
     ops = new OpWatch(log, access, () -> operators, opsFile, Logger.getAnonymousLogger());
-    console = new ConsoleWatch(access, commands, ops, () -> order(++consoleOrders));
     modes = new ModeWatch(log, player -> {
       takes.finish(player);
       builds.finish(player);
-    });
+    }, () -> tick);
+    console = new ConsoleWatch(access, commands, ops, modes, () -> order(++consoleOrders));
   }
 
   /** Suma los comandos del juego, que se pueden escribir también con {@code minecraft:} adelante. */
@@ -185,6 +186,7 @@ final class FakeGame {
     for (var i = 0; i < seconds; i++) {
       takes.everySecond();
       ops.everySecond();
+      tick += TICKS_PER_SECOND;
     }
   }
 
@@ -257,6 +259,7 @@ final class FakeGame {
       var event = new PlayerCommandPreprocessEvent(player, command, Set.of());
       commands.onCommand(event);
       ops.onCommand(event);
+      modes.onCommand(event);
     }
 
     void joinAgain() {
