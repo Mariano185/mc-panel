@@ -19,7 +19,7 @@
     "plugin:paper": "npm run plugin && node scripts/try-plugin.ts",
     "demo:paper": "npm run build && npm run plugin && node scripts/demo-paper.ts",
     "package": "npm run build && npm run plugin && node scripts/package.ts",
-    "test": "npm run build && node --test \"{agent,test}/**/*.test.ts\"",
+    "test": "npm run build && node --test --test-timeout=180000 \"{agent,test}/**/*.test.ts\"",
     "e2e": "npm run build && playwright test",
     "test:container": "node --test container-test/container.test.ts",
     "test:install": "node --test install-test/install.test.ts",
