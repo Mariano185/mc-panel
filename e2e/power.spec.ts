@@ -1,4 +1,8 @@
+import assert from "node:assert/strict";
 import type { Page } from "@playwright/test";
+import { ManagedServer } from "../agent/managed-server.ts";
+import { parseService } from "../agent/systemd.ts";
+import { systemctlShow } from "../test/systemctl.ts";
 import { kickEveryone, wait } from "../test/panel.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -210,4 +214,27 @@ test("con problemas ofrece volver a probar", async ({ page, server }) => {
   wait(server, 3);
   await expect(title(page)).toHaveText("Con problemas");
   await expect(controls(page).getByRole("button")).toHaveText(["Apagar"]);
+});
+
+test("si no se pudo avisar en el chat, la pantalla lo dice y se apaga igual", async ({ page, panel }) => {
+  let stopped = false;
+  const service = async () => parseService(systemctlShow(stopped ? "apagado" : "prendido"));
+  const container = {
+    start: async () => {},
+    restart: async () => {},
+    stop: async () => void (stopped = true),
+    type: async () => Promise.reject(new Error("Docker no contesta.")),
+  };
+  const askGame = async () => (stopped ? null : { version: "Paper 26.4", playersOnline: 1, maxPlayers: 20, names: ["ElZorro"] });
+  const server = new ManagedServer({ service, askGame }, container, { options: async () => assert.fail("no hay nada que crear"), noticeMs: 3000 });
+  await server.look();
+  await panel.stopAgent();
+  await panel.startAgent(server);
+  await page.reload();
+  await expect(button(page, "Apagar")).toBeEnabled();
+  await button(page, "Apagar").click();
+  await dialog(page).getByRole("button", { name: "Apagar" }).click();
+  await expect(landscape(page)).toContainText(/Se apaga en \d+ s\. No se pudo avisar en el chat\./);
+  await expect(title(page)).not.toHaveText("Prendido", { timeout: 6000 });
+  server.close();
 });

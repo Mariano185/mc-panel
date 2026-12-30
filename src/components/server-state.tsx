@@ -35,6 +35,7 @@ export function ServerState({ status, managesPower, now }: { status: ServerStatu
   const crash = crashNotice(status);
   const { shutdown } = status;
   const verb = shutdown?.restart ? "reinicia" : "apaga";
+  const notice = shutdown?.announced ? "Ya se avisó en el chat." : "No se pudo avisar en el chat.";
   return (
     <div>
       <h1 aria-live="polite" className="font-display text-4xl leading-none font-semibold lg:text-5xl">
@@ -44,10 +45,10 @@ export function ServerState({ status, managesPower, now }: { status: ServerStatu
         Hace {formatDuration(now - status.since)}. {NOTES[status.state](status, managesPower)}
       </p>
       {/* Los segundos están a la vista; leído en voz alta, alcanza con decirlo una vez. */}
-      <p role="status" className="sr-only">{shutdown && `El server se ${verb} en unos segundos. Ya se avisó en el chat.`}</p>
+      <p role="status" className="sr-only">{shutdown && `El server se ${verb} en unos segundos. ${notice}`}</p>
       {shutdown && (
         <p role="timer" className="font-medium lg:text-lg">
-          Se {verb} en {secondsLeft(shutdown.at, now)} s. Ya se avisó en el chat.
+          Se {verb} en {secondsLeft(shutdown.at, now)} s. {notice}
         </p>
       )}
       {crash && <p className="font-medium lg:text-lg">{crash}</p>}
