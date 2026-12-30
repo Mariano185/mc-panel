@@ -4,6 +4,7 @@ import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import { inTurn } from "./in-turn.ts";
 import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS, type Whitelist } from "./minecraft-server.ts";
+import { sameName } from "./params.ts";
 import { banCommands, kickCommand, listedAs, unbanCommands, whitelistAddCommand, whitelistRemoveCommand, whitelistSwitchCommand } from "./player-commands.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
 import type { Service } from "./service.ts";
@@ -257,8 +258,11 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   setWhitelistEnabled = (enabled: boolean) =>
     this.#changeWhitelist((list) => [whitelistSwitchCommand(list, enabled), (now) => now.enabled === enabled, `la lista blanca haya quedado ${enabled ? "prendida" : "apagada"}`]);
 
-  addToWhitelist = (name: string) =>
-    this.#changeWhitelist((list) => [whitelistAddCommand(list, name), (now) => listedAs(now, name) !== undefined, `${name} haya quedado en la lista blanca`]);
+  /** Sin cuentas de Mojang, el juego distingue a los jugadores también por las mayúsculas: si ya jugó, va como él lo escribe. */
+  addToWhitelist = async (name: string) => {
+    const known = (await this.players()).find((player) => sameName(player.name, name))?.name ?? name;
+    await this.#changeWhitelist((list) => [whitelistAddCommand(list, known), (now) => listedAs(now, name) !== undefined, `${name} haya quedado en la lista blanca`]);
+  };
 
   removeFromWhitelist = (name: string) =>
     this.#changeWhitelist((list) => [whitelistRemoveCommand(list, name), (now) => listedAs(now, name) === undefined, `${name} haya salido de la lista blanca`]);

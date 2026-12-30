@@ -257,6 +257,13 @@ test("la lista blanca se apaga, se prende y se edita, y queda anotado", async (t
   assert.deepEqual((await activity()).map(({ kind }: { kind: string }) => kind), ["whitelist_off", "whitelist_add", "whitelist_remove", "whitelist_on"]);
 });
 
+test("a alguien que ya jugó se lo agrega a la lista blanca como lo escribe el juego: con otras mayúsculas no podría entrar", async (t) => {
+  const { typed, done, whitelist } = await play(t);
+  await done("whitelist.add", { name: "cactus_7" });
+  assert.deepEqual(typed(), ["minecraft:whitelist add Cactus_7"]);
+  assert.ok((await whitelist()).names.includes("Cactus_7"));
+});
+
 test("si la lista blanca no cambia, dice que no lo pudo confirmar", async (t) => {
   const { game, refused, activity } = await play(t);
   game.obeys = false;
