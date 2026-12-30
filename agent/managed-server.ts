@@ -4,7 +4,7 @@ import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import { inTurn } from "./in-turn.ts";
 import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS } from "./minecraft-server.ts";
-import { kickCommand } from "./player-commands.ts";
+import { banCommands, kickCommand, unbanCommands } from "./player-commands.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
 import type { Service } from "./service.ts";
 import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
@@ -232,6 +232,19 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       await tell(kickCommand(before, reason), left, `${name} haya salido`);
     });
 
+  ban = (name: string, { reason }: { withIp: boolean; reason?: string }) =>
+    this.#withGame(async (tell) => {
+      const { byName } = banCommands(this.target(name), { withIp: false, reason });
+      await tell(byName, () => this.target(name).banned, `${name} haya quedado baneado`);
+      return { withIp: false };
+    });
+
+  unban = (name: string) =>
+    this.#withGame(async (tell) => {
+      const { byName } = unbanCommands(this.target(name));
+      if (byName) await tell(byName, () => !this.target(name).banned, `a ${name} se le haya sacado el ban`);
+    });
+
   /** Hace algo con los comandos del juego, y no con sus archivos, que el server puede pisar. */
   #withGame<T>(work: (tell: Tell) => Promise<T>): Promise<T> {
     const limit = Date.now() + this.#confirmMs;
@@ -251,8 +264,6 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   }
 
   // Lo que sigue todavía no se puede hacer bien.
-  ban = () => notYet("banear");
-  unban = () => notYet("sacar un ban");
   setWhitelistEnabled = () => notYet("cambiar la lista blanca");
   addToWhitelist = () => notYet("cambiar la lista blanca");
   removeFromWhitelist = () => notYet("cambiar la lista blanca");
