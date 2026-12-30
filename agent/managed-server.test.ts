@@ -19,11 +19,14 @@ const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 
 async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
   const docker = await startFakeDocker(t);
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
-  const world = { game: GAME as GameStatus | null, late: 0 };
+  const world = { game: GAME as GameStatus | null, late: 0, answerMs: 0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs });
   const order = join(await mkdtemp(join(tmpdir(), "mc-panel-")), "shutdown.json");
   t.after(() => rm(dirname(order), { recursive: true, force: true }));
-  const managed = () => new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, { options: async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }), noticeMs: NOTICE, orderFile: new ShutdownOrderFile(order) });
+  const managed = () => new ManagedServer({ service: () => own.look(), askGame: async () => {
+    if (world.answerMs) await new Promise((resolve) => setTimeout(resolve, world.answerMs));
+    return world.game;
+  }, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, { options: async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }), noticeMs: NOTICE, orderFile: new ShutdownOrderFile(order) });
   const server = managed();
   await server.look();
   const { socketPath } = await serve(t, server);
@@ -391,4 +394,19 @@ test("un server que se cae de vez en cuando sigue volviendo solo", async (t) => 
     await until("running");
   }
   assert.deepEqual(changes(), []);
+});
+
+test("con el juego colgado, apagarlo contesta enseguida igual", async (t) => {
+  const { docker, world, server, ask, changes } = await manage(t);
+  Object.assign(world, { game: null, late: 60 * S });
+  await server.look();
+  assert.equal((await server.status()).problem, "not_responding");
+  world.answerMs = 1000;
+  void server.look();
+  docker.stopsAtOnce = false;
+  const started = Date.now();
+  assert.equal((await ask("server.stop")).ok, true);
+  assert.ok(Date.now() - started < 900, `tardó ${Date.now() - started} ms`);
+  assert.deepEqual(changes(), ["stop"]);
+  assert.match((await ask("server.stop")).error.message, /guardando el mundo/);
 });
