@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { OpenFile } from "./open-file.ts";
+import { readText } from "./watched-file.ts";
 
 /** Cómo hablarle al server por RCON. La clave no sale del agente: no se registra ni viaja al panel. */
 export interface RconSettings {
@@ -12,8 +13,8 @@ export interface RconSettings {
  * Lee `server.properties` cada vez, para enterarse si cambió. null si RCON está apagado, le falta la clave o el puerto,
  * o el archivo no está. Minecraft escribe siempre las dos.
  */
-export async function readRconSettings(dir: string): Promise<RconSettings | null> {
-  const text = await readFile(join(dir, "server.properties"), "utf8").catch(() => null);
+export async function readRconSettings(dir: string, openFile?: OpenFile): Promise<RconSettings | null> {
+  const text = await readText(join(dir, "server.properties"), openFile).catch(() => null);
   if (text === null) return null;
   const properties = parseJavaProperties(text);
   const port = Number(properties.get("rcon.port") ?? "");

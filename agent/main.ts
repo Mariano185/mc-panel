@@ -11,6 +11,7 @@ import { History, WITHOUT_HISTORY } from "./history.ts";
 import { LogFile } from "./log-file.ts";
 import { ManagedServer } from "./managed-server.ts";
 import type { AnyServer } from "./minecraft-server.ts";
+import { openAny, openInside } from "./open-file.ts";
 import { PlayerFiles } from "./player-files.ts";
 import { RealServer, type Sources } from "./real-server.ts";
 import { readRconSettings } from "./server-properties.ts";
@@ -18,6 +19,7 @@ import { ShutdownOrderFile } from "./shutdown-order.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 import { showService } from "./systemd.ts";
 import { readUsage } from "./usage.ts";
+import { readText } from "./watched-file.ts";
 
 const LOOK_EVERY_MS = 2000;
 const READ_LOG_EVERY_MS = 250;
@@ -50,17 +52,20 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
       name: `el servicio ${config.service}`,
       service: () => showService(config.service),
       usage: (group: string) => readUsage(join(CGROUPS, group)),
+      openFile: openAny,
       manage: undefined,
     };
   }
   const container = new ServerContainer({ socketPath: config.dockerSocket, name: config.container });
   const { dir, port, memory } = config;
-  const options = async () => ({ dir, port, memory, rconPort: (await readRconSettings(dir))?.port ?? null });
+  const openFile = openInside(dir);
+  const options = async () => ({ dir, port, memory, rconPort: (await readRconSettings(dir, openFile))?.port ?? null });
   const orderFile = new ShutdownOrderFile(join(dirname(config.historyPath), "shutdown.json"));
   return {
     name: `el contenedor ${config.container}`,
     service: () => container.look(),
     usage: (id: string) => container.usage(id),
+    openFile,
     silentAs: "docker_silent" as const,
     isShared: (address: string) => container.isShared(address),
     // En solo lectura el server ni se entera de que hay algo para cambiarlo.
@@ -70,7 +75,7 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
 
 async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Followed> {
   const { dir, port, historyPath } = config;
-  const { name, manage, ...host } = hostOf(config);
+  const { name, manage, openFile, ...host } = hostOf(config);
   const log = join(dir, "logs", "latest.log");
   const history = await openHistory(historyPath);
   const sources: Sources = {
@@ -78,10 +83,10 @@ async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Fo
     warn: console.error,
     ...host,
     askGame: () => askGame(port),
-    log: new LogFile(log),
-    playerFiles: new PlayerFiles(dir, { warn: console.error }),
-    cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error }),
-    rconSettings: () => readRconSettings(dir),
+    log: new LogFile(log, { openFile }),
+    playerFiles: new PlayerFiles(dir, { warn: console.error, readText: (path) => readText(path, openFile) }),
+    cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error, openFile }),
+    rconSettings: () => readRconSettings(dir, openFile),
     cpus: cpus().length,
   };
   const server = manage ? manage(sources) : new RealServer(sources);

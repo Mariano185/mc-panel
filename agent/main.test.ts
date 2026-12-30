@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -187,6 +187,37 @@ test("un server en Docker se puede manejar solo si se lo pide en la configuraci�
   assert.equal((await until(env.AGENT_SOCKET, "running")).readOnly, false);
   assert.equal((await ask(env.AGENT_SOCKET, "console.send", { command: "say hola" })).ok, true);
   assert.equal(docker.input, "say hola\n");
+});
+
+test("de un server en Docker no lee nada de afuera de su carpeta, aunque haya un enlace", async (t) => {
+  const { env, dir } = await dockerEnv(t);
+  const server = join(dir, "server");
+  mkdirSync(join(server, "logs"), { recursive: true });
+  mkdirSync(join(server, "plugins", "McPanel"), { recursive: true });
+  const outside = (name: string, text: string) => (writeFileSync(join(dir, name), text), join(dir, name));
+  symlinkSync(outside("ajeno.log", "[10:00:00] [Server thread/INFO]: lo de afuera\n"), join(server, "logs", "latest.log"));
+  symlinkSync(outside("ajeno.json", '[{"name":"DeAfuera","uuid":"00000000-0000-0000-0000-000000000001"}]'), join(server, "whitelist.json"));
+  symlinkSync(join(process.cwd(), "plugin/example/cheats-2027-01.jsonl"), join(server, "plugins", "McPanel", "cheats-2027-01.jsonl"));
+  writeFileSync(join(server, "server.properties"), "white-list=true\n");
+  const { stderr } = await startMain(t, { ...env, MINECRAFT_DIR: server });
+  const read = async (action: string) => (await ask(env.AGENT_SOCKET, action)).data;
+  assert.deepEqual([await read("console.history"), await read("cheats.list"), await read("whitelist.get")], [[], [], null]);
+  assert.match(stderr(), /No se puede leer el registro.*está afuera de la carpeta del server/);
+
+  // Uno que lleva a otro lugar de la misma carpeta, sí.
+  rmSync(join(server, "logs", "latest.log"));
+  writeFileSync(join(server, "registro.txt"), "[10:00:00] [Server thread/INFO]: lo de adentro\n");
+  symlinkSync("../registro.txt", join(server, "logs", "latest.log"));
+  for (let i = 0; i < 30 && (await read("console.history")).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual((await read("console.history")).map(({ text }: { text: string }) => text), ["lo de adentro"]);
+});
+
+test("si el registro de un server en Docker es una tubería, el agente no se queda esperando", async (t) => {
+  const { env, dir } = await dockerEnv(t);
+  mkdirSync(join(dir, "logs"));
+  spawnSync("mkfifo", [join(dir, "logs", "latest.log")]);
+  const { stderr } = await startMain(t, env);
+  assert.match(stderr(), /No se puede leer el registro.*no es un archivo común/);
 });
 
 test("si el contenedor no existe, Prender lo crea con lo que dice la configuración", async (t) => {
