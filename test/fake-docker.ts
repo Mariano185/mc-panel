@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Socket } from "node:net";
+import { createServer as listenTcp, type AddressInfo, type Server, type Socket } from "node:net";
 import type { TestContext } from "node:test";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../agent/samples/${name}`, import.meta.url), "utf8"));
@@ -32,6 +32,8 @@ export type FakeContainer = ReturnType<typeof container>;
 export async function startFakeDocker(t: TestContext, name = "server-de-prueba") {
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
   const connections = new Set<Socket>();
+  /** Los contenedores que no son el del server, por su nombre: contestan con qué IP ven a quien entra. */
+  const others = new Map<string, Server>();
   const docker = {
     socketPath: join(dir, "docker.sock"),
     container: null as FakeContainer,
@@ -43,8 +45,12 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     answer: null as ((request: IncomingMessage, response: ServerResponse) => void) | null,
     /** Si corre sin root. */
     rootless: true,
+    /** Con qué IP ve un contenedor a los que entran. null si ve la verdadera, y "" si no deja entrar a nadie. */
+    seenAs: null as string | null,
     /** Lo que le pidieron que cree. */
     created: [] as any[],
+    /** Los contenedores de prueba que siguen prendidos. */
+    others,
     /** Si guarda y cierra apenas se lo piden. Si no, cuando se llame a `finishStop`. */
     stopsAtOnce: true,
     finishStop: () => {},
@@ -90,6 +96,10 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
         const asked = { name: searchParams.get("name"), ...JSON.parse(body) };
         if (!docker.images) return send(404, { message: `No such image: ${asked.Image}` });
         docker.created.push(asked);
+        if (asked.name !== name) {
+          others.set(asked.name, listenTcp((socket) => void socket.end(docker.seenAs ?? socket.remoteAddress!)));
+          return send(201, { Id: asked.name, Warnings: [] });
+        }
         docker.container = container("creado");
         send(201, { Id: samples["creado"]!.Id, Warnings: [] });
       });
@@ -101,6 +111,18 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
         send(200, docker.pullProblem ? { errorDetail: { message: docker.pullProblem }, error: docker.pullProblem } : { status: "Status: Downloaded newer image" });
       }, docker.pullDelayMs);
       return;
+    }
+    const [, , otherName, action] = path.split("/");
+    const other = others.get(otherName!);
+    if (other && action === "start") return void other.listen(0, "0.0.0.0", () => response.writeHead(204).end());
+    if (other && action === "json") {
+      const [asked] = Object.keys(docker.created.at(-1).ExposedPorts);
+      return send(200, { NetworkSettings: { Ports: { [asked!]: [{ HostIp: "0.0.0.0", HostPort: String((other.address() as AddressInfo).port) }] } } });
+    }
+    if (other && action === "kill") {
+      others.delete(otherName!);
+      other.close();
+      return response.writeHead(204).end();
     }
     if (path === `/containers/${name}/start`) {
       if (!current) return send(404, { message: `No such container: ${name}` });
@@ -168,6 +190,7 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
   await docker.open();
   t.after(async () => {
     await docker.close();
+    for (const other of others.values()) other.close();
     await rm(dir, { recursive: true, force: true });
   });
   return docker;
