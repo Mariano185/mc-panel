@@ -160,6 +160,13 @@ export interface ConsoleLine {
   player?: string;
 }
 
+/** Por qué hay IPs que no se banean. */
+export const IP_PROBLEMS = {
+  shared: "El server ve a todos con la misma IP, la de Docker, y banearla los dejaría afuera",
+  ipv6: "Su IP es IPv6, y Minecraft no deja banearla",
+};
+export type IpProblem = keyof typeof IP_PROBLEMS;
+
 export interface Player {
   name: string;
   status: "online" | "offline" | "banned";
@@ -167,6 +174,8 @@ export interface Player {
   since: number;
   /** Si el agente sabe desde qué IP entró la última vez: sin ella, se lo puede banear solo por el nombre. La IP no sale del agente. */
   ipKnown: boolean;
+  /** Por qué no se puede banear su IP, si hay un problema. */
+  ipProblem?: IpProblem;
   /**
    * Si no puede entrar porque su IP está baneada: la que el agente sabe que usa, o una con su nombre en el motivo.
    * "own" si ese ban es suyo, con su nombre en el motivo, y se libera al sacarle el ban. "other" si es de otro ban,

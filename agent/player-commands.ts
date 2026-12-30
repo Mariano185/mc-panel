@@ -1,6 +1,6 @@
 import { ActionError } from "./action-error.ts";
 import { ipBanOf, ipBanReason, ipBansOf } from "./ip-bans.ts";
-import type { Whitelist } from "./minecraft-server.ts";
+import { IP_PROBLEMS, type IpProblem, type Whitelist } from "./minecraft-server.ts";
 import type { BannedIp } from "./player-files.ts";
 import { sameName } from "./params.ts";
 
@@ -17,6 +17,8 @@ export interface Target {
   banned: boolean;
   /** La IP desde la que entró por última vez, si se sabe. */
   address: string | undefined;
+  /** Por qué no se puede banear esa IP, si hay un problema. */
+  ipProblem?: IpProblem;
   /** Todas las IPs baneadas. */
   bannedIps: BannedIp[];
 }
@@ -34,8 +36,9 @@ export function kickCommand({ name, online }: Target, reason?: string): string {
 
 /** Cómo banear el nombre y, si se pidió y se puede, la IP. */
 export function banCommands(target: Target, { withIp, reason }: { withIp: boolean; reason?: string }) {
-  const { name, banned, address, bannedIps } = target;
+  const { name, banned, address, ipProblem, bannedIps } = target;
   if (banned) refuse(alreadyBanned(target, withIp));
+  if (withIp && ipProblem) refuse(`${IP_PROBLEMS[ipProblem]}. No se cambió nada: se puede banear solo el nombre.`);
   // Si su IP ya está baneada, con otro motivo, queda como está: no hay nada que sumar.
   const addIp = withIp && address !== undefined && !bannedIps.some((ban) => ban.address === address);
   return { byName: withReason(`ban ${name}`, reason), byIp: addIp ? { address, command: `ban-ip ${address} ${ipBanReason(name, reason)}` } : null };

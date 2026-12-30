@@ -12,6 +12,9 @@ const samples: Record<string, { Id: string; State: Record<string, unknown>; Rest
 const KILL = read("docker-kill.json");
 const STATS = read("docker-stats.json");
 
+/** La red que arma Docker: el contenedor ve a los que entran con la IP de la puerta de enlace. */
+const NETWORKS = { bridge: { Gateway: "172.17.0.1", IPAddress: "172.17.0.2", IPPrefixLen: 16, IPv6Gateway: "", GlobalIPv6Address: "", GlobalIPv6PrefixLen: 0 } };
+
 const iso = (at: number) => new Date(at).toISOString();
 
 /** Una situación de ejemplo, con las horas (en milisegundos) y los datos que necesite el test. */
@@ -20,7 +23,7 @@ export function container(sample: string, { startedAt, finishedAt, ...state }: {
   if (found === undefined) throw new Error(`No hay un ejemplo "${sample}"`);
   if (!found) return null;
   const times = { ...(startedAt !== undefined && { StartedAt: iso(startedAt) }), ...(finishedAt !== undefined && { FinishedAt: iso(finishedAt) }) };
-  return { ...found, Config: { OpenStdin: true, StdinOnce: false }, RestartCount: restarts ?? found.RestartCount, State: { ...found.State, ...times, ...state } };
+  return { ...found, Config: { OpenStdin: true, StdinOnce: false }, NetworkSettings: { Networks: NETWORKS }, RestartCount: restarts ?? found.RestartCount, State: { ...found.State, ...times, ...state } };
 }
 
 export type FakeContainer = ReturnType<typeof container>;
