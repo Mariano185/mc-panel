@@ -42,6 +42,10 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     rootless: true,
     /** Lo que le pidieron que cree. */
     created: [] as any[],
+    /** Si ya tiene la imagen de Java. */
+    images: true,
+    /** Por qué no la puede bajar. */
+    pullProblem: null as string | null,
     /** Por qué no puede prender el contenedor. */
     startProblem: null as string | null,
     /** Lo que recibió el server en su entrada, tal cual. */
@@ -71,10 +75,17 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     if (path === "/containers/create") {
       let body = "";
       request.on("data", (chunk) => (body += chunk)).on("end", () => {
-        docker.created.push({ name: searchParams.get("name"), ...JSON.parse(body) });
+        const asked = { name: searchParams.get("name"), ...JSON.parse(body) };
+        if (!docker.images) return send(404, { message: `No such image: ${asked.Image}` });
+        docker.created.push(asked);
+        docker.container = container("creado");
         send(201, { Id: samples["creado"]!.Id, Warnings: [] });
       });
       return;
+    }
+    if (path === "/images/create") {
+      docker.images = !docker.pullProblem;
+      return send(200, docker.pullProblem ? { errorDetail: { message: docker.pullProblem }, error: docker.pullProblem } : { status: "Status: Downloaded newer image" });
     }
     if (path === `/containers/${name}/start`) {
       if (!current) return send(404, { message: `No such container: ${name}` });

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { type ContainerOptions, containerTemplate } from "./container-template.ts";
+import { type ContainerOptions, containerTemplate, JAVA_IMAGE } from "./container-template.ts";
 import { Docker, TIMEOUT_MS } from "./docker.ts";
 import type { Service } from "./service.ts";
 import type { Usage } from "./usage.ts";
@@ -125,15 +125,22 @@ export class ServerContainer {
   async create(options: ContainerOptions): Promise<void> {
     const info = (await this.#docker.get("/info")) as { SecurityOptions?: string[] } | null;
     if (!info?.SecurityOptions?.includes("name=rootless")) throw new Error("Docker tiene que correr sin root.");
-    await this.#docker.post(`/containers/create?name=${encodeURIComponent(this.#name)}`, { body: containerTemplate(options) });
+    const create = () => this.#docker.post(`/containers/create?name=${encodeURIComponent(this.#name)}`, { body: containerTemplate(options) });
+    if (await create()) return;
+    // Lo que le puede faltar es la imagen de Java: hay que bajarla, y tarda.
+    await this.#docker.pull(JAVA_IMAGE);
+    if (!(await create())) throw new Error("Falta la imagen de Java.");
   }
 
-  /** Lo prende. Termina cuando arrancó el proceso, no el juego: mientras tanto figura prendiendo, y si sale mal, que no pudo. */
-  async start(): Promise<void> {
+  /** Lo prende, y si no existe antes lo crea. Termina cuando arrancó el proceso, no el juego: mientras tanto figura prendiendo, y si sale mal, que no pudo. */
+  async start(options: () => Promise<ContainerOptions>): Promise<void> {
     this.#startingSince = Date.now();
     this.#failedAt = null;
     try {
-      if (!(await this.#docker.post(`${this.#path}/start`))) throw new Error(`El contenedor ${this.#name} no existe.`);
+      const start = () => this.#docker.post(`${this.#path}/start`);
+      if (await start()) return;
+      await this.create(await options());
+      if (!(await start())) throw new Error(`El contenedor ${this.#name} no existe.`);
     } catch (error) {
       this.#failedAt = Date.now();
       throw error;

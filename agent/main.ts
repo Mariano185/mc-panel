@@ -49,23 +49,25 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
       name: `el servicio ${config.service}`,
       service: () => showService(config.service),
       usage: (group: string) => readUsage(join(CGROUPS, group)),
-      container: undefined,
+      manage: undefined,
     };
   }
   const container = new ServerContainer({ socketPath: config.dockerSocket, name: config.container });
+  const { dir, port, memory } = config;
+  const options = async () => ({ dir, port, memory, rconPort: (await readRconSettings(dir))?.port ?? null });
   return {
     name: `el contenedor ${config.container}`,
     service: () => container.look(),
     usage: (id: string) => container.usage(id),
     silentAs: "docker_silent" as const,
     // En solo lectura el server ni se entera de que hay algo para cambiarlo.
-    container: config.readOnly ? undefined : container,
+    manage: config.readOnly ? undefined : (sources: Sources) => new ManagedServer(sources, container, options),
   };
 }
 
 async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Followed> {
   const { dir, port, historyPath } = config;
-  const { name, container, ...host } = hostOf(config);
+  const { name, manage, ...host } = hostOf(config);
   const log = join(dir, "logs", "latest.log");
   const history = await openHistory(historyPath);
   const sources: Sources = {
@@ -79,7 +81,7 @@ async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Fo
     rconSettings: () => readRconSettings(dir),
     cpus: cpus().length,
   };
-  const server = container ? new ManagedServer(sources, container) : new RealServer(sources);
+  const server = manage ? manage(sources) : new RealServer(sources);
   const cannotLook = `No se puede mirar ${name}.`;
   await server.look().catch((error: Error) => {
     // Al prender la máquina, el agente puede llegar antes que Docker: el panel lo dice hasta que conteste.

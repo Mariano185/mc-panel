@@ -189,6 +189,21 @@ test("un server en Docker se puede manejar solo si se lo pide en la configuraci�
   assert.equal(docker.input, "say hola\n");
 });
 
+test("si el contenedor no existe, Prender lo crea con lo que dice la configuración", async (t) => {
+  const { env, docker } = await dockerEnv(t);
+  writeFileSync(join(env.MINECRAFT_DIR, "server.properties"), "enable-rcon=true\nrcon.password=una-clave\nrcon.port=25999\nwhite-list=false\n");
+  docker.images = false;
+  await startMain(t, { ...env, AGENT_READ_ONLY: "false", MINECRAFT_MEMORY: "3G" });
+  assert.equal((await ask(env.AGENT_SOCKET, "server.start")).ok, true);
+  await until(env.AGENT_SOCKET, "starting");
+  for (let i = 0; i < 50 && docker.container === null; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  const [{ name, Cmd, HostConfig }] = docker.created;
+  assert.deepEqual([name, Cmd[0], HostConfig.Mounts[0].Source], ["server-de-prueba", "-Xmx3G", env.MINECRAFT_DIR]);
+  assert.deepEqual(Object.keys(HostConfig.PortBindings), [`${env.MINECRAFT_PORT}/tcp`, "25999/tcp"]);
+  assert.equal(docker.images, true, "no bajó la imagen de Java");
+  assert.equal((await ask(env.AGENT_SOCKET, "server.status")).data.state, "starting");
+});
+
 test("lo que escriben en el chat llega al agente en menos de un segundo", async (t) => {
   const { env, says, dir } = fakeSystemctl(t);
   const game = await startFakeGame(t, answerWell({ online: 1 }));

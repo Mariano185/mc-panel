@@ -15,7 +15,7 @@ async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
   const world = { game: GAME as GameStatus | null, late: 0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs });
-  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own);
+  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }));
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
@@ -172,4 +172,22 @@ test("si Docker no lo puede prender queda con problemas, y se puede probar de nu
   docker.startProblem = null;
   assert.equal((await ask("server.start")).ok, true);
   await until("starting");
+});
+
+test("si no existe lo crea antes de prenderlo, y si no puede queda con problemas", async (t) => {
+  const { docker, world, ask, until, changes } = await manage(t);
+  docker.container = null;
+  docker.images = false;
+  docker.pullProblem = "no such host";
+  world.game = null;
+  t.mock.method(console, "error", () => {});
+  assert.equal((await ask("server.start")).ok, true);
+  assert.equal((await until("problem")).problem, "start_failed");
+  assert.deepEqual(docker.created, []);
+  docker.pullProblem = null;
+  assert.equal((await ask("server.start")).ok, true);
+  world.game = GAME;
+  await until("running");
+  assert.equal(docker.created.length, 1);
+  assert.deepEqual(changes().slice(-2), ["create", "start"]);
 });
