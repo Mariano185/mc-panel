@@ -273,7 +273,7 @@ test("lo que solo se parece a stop o restart va a la consola como cualquier coma
 
 test("stop o restart dentro de execute o return se rechazan, porque no avisarían a los que juegan", async (t) => {
   const { socketPath } = await agentWith(t);
-  const hidden = ["execute run stop", "execute as @a run minecraft:stop", "EXECUTE if entity @a run /restart", "return run stop", "execute as @a run return run paper:restart",
+  const hidden = ["execute run stop", "execute as @a run minecraft:stop", "EXECUTE if entity @a run /restart", "return run stop", "sudo ElZorro stop", "essentials:esudo ElZorro /minecraft:stop", "execute as @a run return run paper:restart",
     // Un objetivo o un jugador que se llama run: el que vale es el segundo.
     "execute unless score run x matches 1 run stop", "execute as run run stop"];
   for (const command of hidden) {
