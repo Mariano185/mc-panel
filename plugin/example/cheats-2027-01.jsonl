@@ -1,7 +1,9 @@
 {"id":"00000000-0000-4000-8000-000000000001","at":1799442133408,"type":"started","detail":{}}
 {"id":"00000000-0000-4000-8000-000000000002","at":1799442193408,"type":"command","detail":{"command":"give","args":"Lunita22 diamond 3","console":true,"typed":"give Lunita22 diamond 3","order":"00000000-0000-4000-9000-000000000001"}}
 {"id":"00000000-0000-4000-8000-000000000003","at":1799442253408,"type":"command","detail":{"command":"effect","args":"give @s speed 60 2","execute":true,"console":true,"typed":"execute as Lunita22 run effect give @s speed 60 2","order":"00000000-0000-4000-9000-000000000002"}}
-{"id":"00000000-0000-4000-8000-000000000004","at":1799442313408,"type":"mode","player":"ElZorro","detail":{"mode":"creative","console":true,"typed":"gamemode creative ElZorro","order":"00000000-0000-4000-9000-000000000003"}}
-{"id":"00000000-0000-4000-8000-000000000005","at":1799442373408,"type":"op","player":"Cactus_7","detail":{"given":true,"console":true,"typed":"op Cactus_7","order":"00000000-0000-4000-9000-000000000004"}}
-{"id":"00000000-0000-4000-8000-000000000006","at":1799442433408,"type":"command","detail":{"command":"give","args":"Lunita22 diamond 3","console":true,"typed":"give Lunita22 diamond 3"}}
-{"id":"00000000-0000-4000-8000-000000000007","at":1799442433408,"type":"mode","player":"ElZorro","detail":{"mode":"survival","from":"creative","seconds":240,"console":true,"typed":"gamemode survival ElZorro"}}
+{"id":"00000000-0000-4000-8000-000000000004","at":1799442313408,"type":"console","detail":{"console":true,"typed":"gamemode creative ElZorro","order":"00000000-0000-4000-9000-000000000003"}}
+{"id":"00000000-0000-4000-8000-000000000005","at":1799442313408,"type":"mode","player":"ElZorro","detail":{"mode":"creative","console":true,"typed":"gamemode creative ElZorro","order":"00000000-0000-4000-9000-000000000003"}}
+{"id":"00000000-0000-4000-8000-000000000006","at":1799442373408,"type":"console","detail":{"console":true,"typed":"op Cactus_7","order":"00000000-0000-4000-9000-000000000004"}}
+{"id":"00000000-0000-4000-8000-000000000007","at":1799442373408,"type":"op","player":"Cactus_7","detail":{"given":true,"console":true,"typed":"op Cactus_7","order":"00000000-0000-4000-9000-000000000004"}}
+{"id":"00000000-0000-4000-8000-000000000008","at":1799442433408,"type":"command","detail":{"command":"give","args":"Lunita22 diamond 3","console":true,"typed":"give Lunita22 diamond 3"}}
+{"id":"00000000-0000-4000-8000-000000000009","at":1799442433408,"type":"mode","player":"ElZorro","detail":{"mode":"survival","from":"creative","seconds":240,"console":true,"typed":"gamemode survival ElZorro"}}

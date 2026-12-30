@@ -120,7 +120,7 @@ final class FakeGame {
       takes.finish(player);
       builds.finish(player);
     }, () -> tick);
-    console = new ConsoleWatch(access, commands, ops, modes, () -> order(++consoleOrders));
+    console = new ConsoleWatch(log, access, commands, ops, modes, () -> order(++consoleOrders));
   }
 
   /** Suma los comandos del juego, que se pueden escribir también con {@code minecraft:} adelante. */
@@ -167,6 +167,11 @@ final class FakeGame {
 
   void runInCommandBlock(String command) {
     console.onConsole(commandFrom(ServerCommandEvent.class, mock(BlockCommandSender.class), command));
+  }
+
+  /** Lo que se anota apenas llega uno que puede no cambiar nada. */
+  static String arrival(int number, String typed) {
+    return "console null {\"console\":true,\"typed\":\"" + typed + "\",\"order\":\"" + order(number) + "\"}";
   }
 
   /** El número que lleva cada comando de la consola, por orden. */

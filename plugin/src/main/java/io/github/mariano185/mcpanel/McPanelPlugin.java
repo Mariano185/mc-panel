@@ -33,7 +33,7 @@ public final class McPanelPlugin extends JavaPlugin {
     events.registerEvents(commands, this);
     var modes = new ModeWatch(log, this::finish, getServer()::getCurrentTick);
     events.registerEvents(modes, this);
-    events.registerEvents(new ConsoleWatch(access, commands, ops, modes, McPanelPlugin::newId), this);
+    events.registerEvents(new ConsoleWatch(log, access, commands, ops, modes, McPanelPlugin::newId), this);
     getServer().getScheduler().runTaskTimer(this, this::everySecond, TICKS_PER_SECOND, TICKS_PER_SECOND);
   }
 

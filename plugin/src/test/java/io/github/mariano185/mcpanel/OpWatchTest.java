@@ -48,9 +48,19 @@ class OpWatchTest {
     game.deop("Lunita22");
     game.after(1);
     game.expectNotes(
+        FakeGame.arrival(1, "op Lunita22"),
         "op Lunita22 {\"given\":true,\"console\":true,\"typed\":\"op Lunita22\",\"order\":\"" + FakeGame.order(1) + "\"}",
         "op Lunita22 {\"given\":false,\"console\":true,\"typed\":\"deop Lunita22\"}");
     game.expectChat("Lunita22 recibió op desde la consola", "Lunita22 perdió el op desde la consola");
+  }
+
+  @Test
+  void siNoCambiaNadaSeAnotaSoloQueLlego() {
+    game.typeInConsole("op MateAmargo");
+    game.sendByRcon("op MateAmargo");
+    game.after(1);
+    game.expectNotes(FakeGame.arrival(1, "op MateAmargo"));
+    game.expectChat();
   }
 
   @Test
