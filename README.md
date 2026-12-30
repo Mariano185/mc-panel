@@ -46,6 +46,7 @@ El agente puede seguir un server que corra en la misma máquina, como servicio d
 | `MINECRAFT_CONTAINER` | Con `docker`, el nombre de su contenedor |
 | `DOCKER_SOCKET` | Con `docker`, el socket de un Docker [sin root](https://docs.docker.com/engine/security/rootless/), como `/run/user/1000/docker.sock` |
 | `AGENT_READ_ONLY` | `false` para poder manejarlo. Solo con `docker`. Si falta, queda en `true` |
+| `MINECRAFT_MEMORY` | Con `AGENT_READ_ONLY=false`, la memoria para el server, como `4G`. Se usa al crear el contenedor |
 | `AGENT_HISTORY` | Dónde guarda el historial de uso, la bitácora y las trampas. Si falta, en `data/history.sqlite` |
 
 Si falta algo o está mal, el agente no arranca y dice qué es. Hace falta systemd 251 o más nuevo, o Docker 25 o más nuevo, y `enable-status=true` en la configuración de Minecraft, que es como viene. Las estadísticas se buscan donde Minecraft las guarda desde la versión 26.1: con uno anterior, solo se ven los jugadores que nombran el registro y los bans. Si el puerto no es el del juego, el panel va a decir que el server está prendido pero no contesta.

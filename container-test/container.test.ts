@@ -44,7 +44,7 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
   const socketPath = join(root, "agent.sock");
   const start = async () => {
     const child = spawn(process.execPath, ["agent/main.ts"], {
-      env: { ...process.env, AGENT_MODE: "docker", AGENT_READ_ONLY: String(readOnly), AGENT_SOCKET: socketPath, AGENT_HISTORY: join(root, "history.sqlite"), MINECRAFT_DIR: dir, MINECRAFT_PORT: String(port), MINECRAFT_CONTAINER: name, DOCKER_SOCKET },
+      env: { ...process.env, AGENT_MODE: "docker", AGENT_READ_ONLY: String(readOnly), AGENT_SOCKET: socketPath, AGENT_HISTORY: join(root, "history.sqlite"), MINECRAFT_DIR: dir, MINECRAFT_PORT: String(port), MINECRAFT_CONTAINER: name, MINECRAFT_MEMORY: "128M", DOCKER_SOCKET },
       stdio: ["ignore", "pipe", "inherit"],
     });
     const exited = new Promise((resolve) => child.once("exit", resolve));
