@@ -108,11 +108,18 @@ export function powerCommand(command: string): PowerCommand | null {
 
 /**
  * `execute … run stop` y `return run stop` apagan igual, pero pueden depender de una condición: no se pueden pasar por Apagar.
- * Se mira después de cada `run`, porque un objetivo o un jugador también se puede llamar así. De paso se rechaza
- * `execute … run say run stop`, que no apaga nada: es preferible a dejar pasar uno que sí.
+ * De paso se rechaza `execute … run say run stop`, que no apaga nada: es preferible a dejar pasar uno que sí.
  */
-function powerInside(command: string): boolean {
+const powerInside = (command: string): boolean => commandsInside(command).some((inner) => powerCommand(inner) !== null);
+
+/** Los que manda un `execute` o un `return`: lo que sigue a cada `run`, porque un objetivo o un jugador también se puede llamar como un comando. */
+function commandsInside(command: string): string[] {
   const { name, rest } = parseCommand(command);
-  if (name !== "execute" && name !== "return") return false;
-  return [...rest.matchAll(/(?<=^|\s)run\s+(?=(\S.*))/gis)].some(([, inner]) => powerCommand(inner!) !== null);
+  if (name !== "execute" && name !== "return") return [];
+  return [...rest.matchAll(/(?<=^|\s)run\s+(?=(\S.*))/gis)].map(([, inner]) => inner!);
+}
+
+/** A quién banea por IP un comando, escrito como sea: una IP o un nombre. También con los comandos parecidos de otros plugins. */
+export function ipBanTargets(command: string): string[] {
+  return [command, ...commandsInside(command)].map(parseCommand).flatMap(({ name, rest }) => (/^(?!un)(?=.*ban)(?=.*ip)/.test(name.split(":").at(-1)!) ? (rest.match(/^\S+/) ?? []) : []));
 }

@@ -281,3 +281,22 @@ test("si no se sabe cómo está la lista blanca, no se la toca: prenderla podrí
   }
   assert.deepEqual(typed(), []);
 });
+
+test("tampoco se puede banear la IP que comparten todos escribiéndolo en la consola", async (t) => {
+  const { game, read, typed, refused, done } = await play(t);
+  game.join("MateAmargo", "172.17.0.1");
+  game.join("Lunita22", "203.0.113.7");
+  await read();
+  for (const command of [
+    "ban-ip 172.17.0.1", "/ban-ip 172.17.0.1 chau", "Minecraft:BAN-IP 172.17.0.1", "ban-ip MateAmargo", "ban-ip mateamargo chau", "banip MateAmargo", "essentials:banip 172.17.0.1",
+    "execute as Lunita22 run ban-ip MateAmargo", "return run ban-ip 172.17.0.1", "execute run execute run ban-ip 127.0.0.1",
+  ]) {
+    assert.equal(await refused("console.send", { command }), "Esa es la IP de Docker, con la que el server ve a todos: banearla los dejaría afuera.", command);
+  }
+  // Puede ser la que comparten todos: no se sabe.
+  assert.equal(await refused("console.send", { command: "ban-ip Cactus_7" }), "No se sabe con qué IP entró Cactus_7, y puede ser la que comparten todos. Baneá solo el nombre.");
+  assert.deepEqual(typed(), []);
+  const allowed = ["ban-ip 203.0.113.7", "ban-ip Lunita22", "pardon-ip 172.17.0.1", "unbanip MateAmargo", "say ban-ip 172.17.0.1", "ban MateAmargo"];
+  for (const command of allowed) await done("console.send", { command });
+  assert.deepEqual(typed(), allowed);
+});

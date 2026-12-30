@@ -359,6 +359,14 @@ export abstract class WatchedServer implements ReadableServer {
     return { name, online: status === "online", since, banned: bans.some((ban) => sameName(ban.name, name)), address: this.#log.addressOf(name), ipProblem, bannedIps };
   }
 
+  protected addressOf(name: string) {
+    return this.#log.addressOf(name);
+  }
+
+  protected isShared(address: string) {
+    return this.#sources.isShared?.(address) ?? false;
+  }
+
   protected get bannedIps() {
     return this.#records.bannedIps;
   }
@@ -483,7 +491,7 @@ export abstract class WatchedServer implements ReadableServer {
   }
 
   #ipProblem(address: string): IpProblem | undefined {
-    if (this.#sources.isShared?.(address)) return "shared";
+    if (this.isShared(address)) return "shared";
     return isIPv6(address) ? "ipv6" : undefined;
   }
 
