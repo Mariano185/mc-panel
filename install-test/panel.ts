@@ -10,8 +10,13 @@ export async function openPanel(output: string) {
   const url = new URL(link).origin;
   const { cookie } = await submit(link, { name: "Ada_1", password: PASSWORD });
   await turnOnCode(url, cookie!, PASSWORD);
+  return panelAt(url, cookie!);
+}
+
+/** Un panel donde ya se entró. */
+export function panelAt(url: string, cookie: string) {
   const ask = async (action: string, params = {}) => {
-    const response = await fetch(`${url}/api/servers/1/action`, { method: "POST", headers: { origin: url, cookie: cookie!, "content-type": "application/json" }, body: JSON.stringify({ action, params }) });
+    const response = await fetch(`${url}/api/servers/1/action`, { method: "POST", headers: { origin: url, cookie, "content-type": "application/json" }, body: JSON.stringify({ action, params }) });
     const { data, error } = (await response.json()) as { data?: any; error?: string };
     if (error !== undefined) throw new Error(`${action}: ${error}`);
     return data;
@@ -25,5 +30,5 @@ export async function openPanel(output: string) {
     }
     throw new Error(`No pasó a tiempo. Lo último de ${action}: ${last instanceof Error ? last.message : JSON.stringify(last)}`);
   };
-  return { url, ask, until, reaches: (state: string) => until("server.status", (status) => status.state === state) };
+  return { cookie, ask, until, reaches: (state: string) => until("server.status", (status) => status.state === state) };
 }
