@@ -1,4 +1,5 @@
 import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
+import type { CheatNote } from "./cheat-notes.ts";
 import { ipBanTargets } from "./console-command.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
 import type { ContainerOptions } from "./container-template.ts";
@@ -9,6 +10,7 @@ import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS, type Whit
 import { sameName } from "./params.ts";
 import { banCommands, kickCommand, listedAs, unbanCommands, whitelistAddCommand, whitelistRemoveCommand, whitelistSwitchCommand } from "./player-commands.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
+import { SentCommands } from "./sent-commands.ts";
 import type { Service } from "./service.ts";
 import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
 
@@ -70,6 +72,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   readonly #confirmMs: number;
   /** Lo que se hace con los jugadores va de a uno: cada cosa se decide con lo que dejó la anterior. */
   readonly #tellingGame = inTurn();
+  readonly #sent = new SentCommands();
 
   constructor(sources: Sources, container: OwnContainer, { options, orderFile, noticeMs = SHUTDOWN_NOTICE_SECONDS * 1000, confirmMs = CONFIRM_LIMIT_MS }: Settings) {
     super(sources);
@@ -82,16 +85,22 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     this.#container = container;
   }
 
-  async sendCommand(command: string) {
+  async sendCommand(command: string, by?: string) {
     const { state, problem } = await this.status();
     if (problem === "docker_silent") throw explain(new DockerDown());
     requireRunning(state);
     ipBanTargets(command).forEach((target) => this.#checkIpBan(target));
+    const forget = by && this.#sent.add(command, by, this.#now());
     try {
       await this.#container.type(command);
     } catch (error) {
+      if (forget) forget();
       throw explain(error);
     }
+  }
+
+  protected accountOf(note: CheatNote) {
+    return this.#sent.accountOf(note);
   }
 
   /** La IP que comparten todos no se banea, tampoco desde la consola. `target` es una IP o un nombre. */

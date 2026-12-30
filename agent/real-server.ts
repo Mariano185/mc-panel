@@ -2,6 +2,7 @@ import { isIPv6 } from "node:net";
 import { ActionError } from "./action-error.ts";
 import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import type { CheatFiles } from "./cheat-files.ts";
+import type { CheatNote } from "./cheat-notes.ts";
 import { cheatPage } from "./cheat-page.ts";
 import type { GameStatus } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
@@ -9,7 +10,7 @@ import { inTurn } from "./in-turn.ts";
 import { ipBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpProblem, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpProblem, MetricsSample, NotedCheat, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
   ServerState, ServerStatus, Shutdown, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -205,7 +206,7 @@ export abstract class WatchedServer implements ReadableServer {
   async readCheats() {
     try {
       await this.#sources.cheatFiles?.read((notes) => {
-        const added = this.#cheats.addCheats(notes);
+        const added = this.#cheats.addCheats(notes.map((note) => this.#withAccount(note)));
         this.#updatePlayers(() => added.forEach((cheat) => this.#followMode(cheat)));
         for (const cheat of added) {
           this.#latestCheats = addLatest(this.#latestCheats, cheat);
@@ -219,6 +220,16 @@ export abstract class WatchedServer implements ReadableServer {
     } finally {
       this.#checkPlugin();
     }
+  }
+
+  #withAccount(note: CheatNote): CheatNote {
+    const by = this.accountOf(note);
+    return by && note.cheat ? { ...note, cheat: { ...note.cheat, by } as NotedCheat } : note;
+  }
+
+  /** La cuenta del panel que hizo lo que anotó el plugin, si fue una. */
+  protected accountOf(_: CheatNote): string | undefined {
+    return undefined;
   }
 
   /** Mira si el plugin está anotando, y avisa si cambió. */

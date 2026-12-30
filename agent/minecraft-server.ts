@@ -65,7 +65,8 @@ export interface MinecraftServer extends ReadableServer {
   /** Igual que apagar, y después vuelve a prender. */
   restart(from?: TypedCommand): Promise<void>;
 
-  sendCommand(command: string): Promise<void>;
+  /** `by` es la cuenta que lo pidió: si es una trampa, queda a su nombre. */
+  sendCommand(command: string, by?: string): Promise<void>;
 
   /** Lo saca del server, con el motivo que ve en su pantalla. Puede volver a entrar. */
   kick(name: string, options?: { reason?: string }): Promise<void>;
@@ -268,6 +269,8 @@ export interface FromConsole {
   console: true;
   /** El comando entero. La primera versión del plugin no lo anotaba. */
   typed?: string;
+  /** La cuenta que lo mandó, si fue desde el panel. */
+  by?: string;
 }
 
 /** Qué hizo un jugador, o qué le hicieron desde la consola. */
@@ -288,7 +291,7 @@ export type CheatDetail =
   | ({ kind: "command" } & UsedCommand);
 
 /** Un comando de trampa que no usó un jugador: salió de la consola. */
-export type ConsoleCheat = { kind: "command"; player?: undefined } & UsedCommand & Required<FromConsole>;
+export type ConsoleCheat = { kind: "command"; player?: undefined } & UsedCommand & FromConsole & { typed: string };
 
 /** Algo que da una ayuda que los demás no tienen, según el plugin. */
 export type NotedCheat = ({ player: string } & CheatDetail) | ConsoleCheat;
