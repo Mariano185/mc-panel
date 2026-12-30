@@ -15,7 +15,9 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   }
 
   async sendCommand(command: string) {
-    requireRunning((await this.status()).state);
+    const { state, problem } = await this.status();
+    if (problem === "docker_silent") throw explain(new DockerDown());
+    requireRunning(state);
     try {
       await this.#container.type(command);
     } catch (error) {

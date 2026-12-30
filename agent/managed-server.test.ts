@@ -13,9 +13,9 @@ const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 
 async function manage(t: TestContext) {
   const docker = await startFakeDocker(t);
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
-  const world = { game: GAME as GameStatus | null };
+  const world = { game: GAME as GameStatus | null, late: 0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 300 });
-  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent" }, own);
+  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own);
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
@@ -82,7 +82,7 @@ test("con el server apagado el comando se rechaza, y no queda esperando a que pr
 });
 
 test("si Docker no contesta el error lo dice enseguida, también para los que esperaban su turno", async (t) => {
-  const { docker, send } = await manage(t);
+  const { docker, world, send } = await manage(t);
   docker.inputDelayMs = 5000;
   const started = Date.now();
   const replies = await Promise.all(["say uno", "say dos", "say tres"].map((command) => send(command)));
@@ -94,6 +94,10 @@ test("si Docker no contesta el error lo dice enseguida, también para los que es
 
   await docker.close();
   assert.match((await send("say hola")).error.message, /Docker no contesta.*no se mandó/);
+  // También cuando ya hace rato que no contesta.
+  world.late = 60 * S;
+  assert.match((await send("say hola")).error.message, /Docker no contesta.*no se mandó/);
+  world.late = 0;
   await docker.open();
   docker.inputDelayMs = 0;
   assert.equal((await send("say volvió")).ok, true);
