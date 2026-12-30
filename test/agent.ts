@@ -7,10 +7,10 @@ import { startAgent } from "../agent/agent.ts";
 import type { AnyServer } from "../agent/minecraft-server.ts";
 
 /** Un agente para un test. Se le habla por su socket, igual que el panel. */
-export async function serve<S extends AnyServer>(t: TestContext, server: S) {
+export async function serve<S extends AnyServer>(t: TestContext, server: S, now?: () => number) {
   const dir = await mkdtemp(join(tmpdir(), "mc-panel-"));
   const socketPath = join(dir, "agent.sock");
-  const agent = await startAgent({ server, socketPath });
+  const agent = await startAgent({ server, socketPath, now });
   t.after(async () => {
     await agent.close();
     await rm(dir, { recursive: true, force: true });

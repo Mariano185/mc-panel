@@ -3,6 +3,8 @@ import { connect, createServer, type Socket } from "node:net";
 import { ActionError } from "./action-error.ts";
 import { actions, type ActionName } from "./actions.ts";
 import type { AnyServer } from "./minecraft-server.ts";
+import { Pace } from "./pace.ts";
+import { accountName } from "./params.ts";
 
 const MAX_REQUEST_LENGTH = 16 * 1024;
 /** Los avisos que esperan a que los lean. La respuesta más grande, la de la consola llena, entra varias veces. */
@@ -20,14 +22,15 @@ export interface Agent {
  * hace falta solo para cambiar algo.
  * Con la acción `events.subscribe`, además van llegando líneas `{ event }`.
  */
-export async function startAgent(options: { server: AnyServer; socketPath: string }): Promise<Agent> {
+export async function startAgent(options: { server: AnyServer; socketPath: string; now?: () => number }): Promise<Agent> {
   await removeStaleSocket(options.socketPath);
   const sockets = new Set<Socket>();
+  const pace = new Pace(options.now);
   const listener = createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => socket.destroy());
-    serve(socket, options.server);
+    serve(socket, options.server, pace);
   });
   await new Promise<void>((resolve, reject) => {
     listener.once("error", reject);
@@ -44,7 +47,7 @@ export async function startAgent(options: { server: AnyServer; socketPath: strin
   };
 }
 
-function serve(socket: Socket, server: AnyServer) {
+function serve(socket: Socket, server: AnyServer, pace: Pace) {
   let buffer = "";
   let unsubscribe: (() => void) | undefined;
   const send = (message: object) => {
@@ -67,7 +70,7 @@ function serve(socket: Socket, server: AnyServer) {
     while ((end = buffer.indexOf("\n")) !== -1) {
       const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 1);
-      void answer(line, server, subscribe).then(send);
+      void answer(line, server, pace, subscribe).then(send);
     }
     if (buffer.length > MAX_REQUEST_LENGTH) {
       buffer = "";
@@ -77,7 +80,7 @@ function serve(socket: Socket, server: AnyServer) {
   });
 }
 
-async function answer(line: string, server: AnyServer, subscribe: () => void) {
+async function answer(line: string, server: AnyServer, pace: Pace, subscribe: () => void) {
   let id: number | null = null;
   try {
     if (line.length > MAX_REQUEST_LENGTH) {
@@ -92,7 +95,8 @@ async function answer(line: string, server: AnyServer, subscribe: () => void) {
     if (!Object.hasOwn(actions, request.action)) {
       throw new ActionError("unknown_action", "Esa acción no existe.");
     }
-    const { handle } = actions[request.action as ActionName];
+    const { changes, handle } = actions[request.action as ActionName];
+    if (changes && !server.readOnly) pace.spend(accountName(request.account));
     return { id, ok: true, data: (await handle(server, request.params, request.account)) ?? null };
   } catch (error) {
     return failure(id, error);
