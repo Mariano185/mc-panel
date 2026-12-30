@@ -18,6 +18,10 @@ final class CommandAccess {
     return TypedCommand.parse(typed, label -> commands.apply(label) != null);
   }
 
+  boolean exists(TypedCommand typed) {
+    return typed.labels().stream().allMatch(label -> commands.apply(label) != null);
+  }
+
   boolean canUse(Player player, TypedCommand typed) {
     return typed.labels().stream().allMatch(label -> canUse(player, label));
   }

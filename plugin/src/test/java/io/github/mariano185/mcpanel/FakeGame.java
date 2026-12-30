@@ -71,6 +71,8 @@ final class FakeGame {
   private ModeWatch modes;
   private CommandWatch commands;
   private OpWatch ops;
+  private ConsoleWatch console;
+  private int consoleOrders;
   /** Los que tienen op ahora. */
   private final List<OfflinePlayer> operators = new ArrayList<>();
   private final Path opsFile = temporaryFolder().resolve("ops.json");
@@ -112,6 +114,7 @@ final class FakeGame {
     builds = new BuildWatch(log);
     var access = new CommandAccess(known::get);
     commands = new CommandWatch(log, access);
+    console = new ConsoleWatch(access, commands, () -> order(++consoleOrders));
     ops = new OpWatch(log, access, () -> operators, opsFile, Logger.getAnonymousLogger());
     modes = new ModeWatch(log, player -> {
       takes.finish(player);
@@ -154,15 +157,26 @@ final class FakeGame {
   }
 
   void typeInConsole(String command) {
-    ops.onConsole(commandFrom(ServerCommandEvent.class, mock(ConsoleCommandSender.class), command));
+    var event = commandFrom(ServerCommandEvent.class, mock(ConsoleCommandSender.class), command);
+    console.onConsole(event);
+    ops.onConsole(event);
   }
 
   void sendByRcon(String command) {
-    ops.onRemote(commandFrom(RemoteServerCommandEvent.class, mock(RemoteConsoleCommandSender.class), command));
+    var event = commandFrom(RemoteServerCommandEvent.class, mock(RemoteConsoleCommandSender.class), command);
+    console.onRemote(event);
+    ops.onRemote(event);
   }
 
   void runInCommandBlock(String command) {
-    ops.onConsole(commandFrom(ServerCommandEvent.class, mock(BlockCommandSender.class), command));
+    var event = commandFrom(ServerCommandEvent.class, mock(BlockCommandSender.class), command);
+    console.onConsole(event);
+    ops.onConsole(event);
+  }
+
+  /** El número que lleva cada comando de la consola, por orden. */
+  static String order(int number) {
+    return new UUID(0x4000L, 0x9000000000000000L + number).toString();
   }
 
   /** De mentira porque los verdaderos solo se pueden crear con un server prendido. */

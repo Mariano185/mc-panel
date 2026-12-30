@@ -8,8 +8,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 
 /**
- * Los comandos que dan cosas, dan efectos o dejan volar. La lista es cerrada: ningún otro se anota, así que una contraseña escrita
- * en un comando nunca llega al archivo. No va al chat.
+ * Los comandos que dan cosas, dan efectos o dejan volar. La lista es cerrada, así que una contraseña escrita en otro
+ * comando nunca llega al archivo. No van al chat.
  */
 final class CommandWatch implements Listener {
   private static final Set<String> CHEATS = Set.of("give", "item", "xp", "experience", "enchant", "effect", "fly", "god");
@@ -27,12 +27,25 @@ final class CommandWatch implements Listener {
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   void onCommand(PlayerCommandPreprocessEvent event) {
     var typed = access.read(event.getMessage());
-    if (!CHEATS.contains(typed.name()) || !access.canUse(event.getPlayer(), typed)) return;
+    if (CHEATS.contains(typed.name()) && access.canUse(event.getPlayer(), typed)) log.note("command", event.getPlayer().getName(), describe(typed));
+  }
+
+  void onConsole(ConsoleCommand used) {
+    if (!CHEATS.contains(used.command().name())) return;
+    var detail = describe(used.command());
+    used.explain(detail);
+    log.note("command", null, detail);
+  }
+
+  private static JsonObject describe(TypedCommand typed) {
     var detail = new JsonObject();
     detail.addProperty("command", typed.name());
-    var args = typed.args();
-    detail.addProperty("args", args.length() > MAX_ARGS ? args.substring(0, MAX_ARGS) + "…" : args);
+    detail.addProperty("args", shorten(typed.args(), MAX_ARGS));
     if (typed.labels().size() > 1) detail.addProperty("execute", true);
-    log.note("command", event.getPlayer().getName(), detail);
+    return detail;
+  }
+
+  static String shorten(String text, int max) {
+    return text.length() > max ? text.substring(0, max) + "…" : text;
   }
 }

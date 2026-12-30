@@ -17,7 +17,7 @@ public final class McPanelPlugin extends JavaPlugin {
 
   @Override
   public void onEnable() {
-    file = new CheatFile(getDataPath(), Instant::now, () -> UUID.randomUUID().toString(), getLogger());
+    file = new CheatFile(getDataPath(), Instant::now, McPanelPlugin::newId, getLogger());
     // Así el panel se da cuenta si el server arrancó sin el plugin.
     file.add("started", null, new JsonObject());
     var log = new CheatLog(file::add, getServer()::broadcast);
@@ -29,9 +29,15 @@ public final class McPanelPlugin extends JavaPlugin {
     var access = new CommandAccess(getServer().getCommandMap()::getCommand);
     ops = new OpWatch(log, access, getServer()::getOperators, getDataPath().resolve("ops.json"), getLogger());
     events.registerEvents(ops, this);
-    events.registerEvents(new CommandWatch(log, access), this);
+    var commands = new CommandWatch(log, access);
+    events.registerEvents(commands, this);
+    events.registerEvents(new ConsoleWatch(access, commands, McPanelPlugin::newId), this);
     events.registerEvents(new ModeWatch(log, this::finish), this);
     getServer().getScheduler().runTaskTimer(this, this::everySecond, TICKS_PER_SECOND, TICKS_PER_SECOND);
+  }
+
+  private static String newId() {
+    return UUID.randomUUID().toString();
   }
 
   private void everySecond() {
