@@ -474,8 +474,11 @@ async function uninstall(yes: boolean) {
     const answer = await ask("Se borra el panel, con su configuración, sus cuentas y su historial. El server de Minecraft no se toca. ¿Seguir? (si/no) ");
     if (!YES.test(answer)) return console.log("No se tocó nada.");
   }
+  // El agente corre con el usuario de Docker.
+  const user = works("grep", "-qx", "AGENT_MODE=docker", join(CONFIG, "agent.env")) ? systemctl("show", "--property=User", "--value", AGENT).trim() : null;
   removeEverything();
   console.log("Listo, el panel ya no está. Lo que dijeron sus servicios sigue en el registro del sistema, hasta que se borre solo.");
+  if (user) console.log(`El server sigue como estaba, en el contenedor ${CONTAINER} del usuario ${user}. Para apagarlo, con ese usuario: docker stop ${CONTAINER}`);
 }
 
 /** Sirve también para una instalación cortada por la mitad: lo que falta se saltea. */

@@ -133,3 +133,16 @@ test("al reiniciar la máquina vuelve todo, y el server solo si estaba prendido"
   await panel.reaches("stopped");
   assert.match(await container(), /^false /);
 });
+
+test("desinstalar el panel no apaga ni borra el server, y se puede volver a instalar para solo mirarlo", async () => {
+  await panel.ask("server.start");
+  await panel.reaches("running");
+  const since = await container();
+  assert.match(await machine.run("mc-panel uninstall --yes"), /El server sigue como estaba.*mc-panel-server.*minecraft/);
+  assert.equal(await container(), since);
+
+  panel = await openPanel(await machine.run(DOCKER));
+  await panel.reaches("running");
+  await assert.rejects(panel.ask("server.stop"), /solo lectura/);
+  assert.equal(await container(), since);
+});
