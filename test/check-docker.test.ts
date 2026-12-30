@@ -29,7 +29,7 @@ async function machine(t: TestContext) {
     answers, dir, port, properties,
     check: (folder = dir) =>
       new Promise<{ code: number; output: string }>((resolve) => {
-        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", folder, "--port", String(port), "--container", "server-de-prueba"], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
+        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", folder, "--port", String(port), "--container", "server-de-prueba", "--memory", "4G"], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
           resolve({ code: child.exitCode!, output: stdout + stderr }));
       }),
   };
@@ -83,11 +83,11 @@ test("si el puerto está ocupado, o el contenedor es de otro server, lo dice", a
   const other = createServer().listen(port);
   assert.match((await check()).output, /puerto \d+ ya lo usa otro programa/);
   // El de una instalación anterior puede estar prendido.
-  const own = { ...container("prendido")!, Mounts: [{ Source: dir }], HostConfig: { PortBindings: { [`${port}/tcp`]: [] } } };
+  const own = { ...container("prendido")!, Config: { OpenStdin: true, StdinOnce: false, Cmd: ["-Xmx4G", "-jar", "paper.jar"] }, Mounts: [{ Source: dir }], HostConfig: { PortBindings: { [`${port}/tcp`]: [] } } };
   docker.container = own;
   assert.equal((await check()).code, 0);
   other.close();
-  for (const change of [{ Mounts: [{ Source: "/srv/otro" }] }, { HostConfig: { PortBindings: {} } }]) {
+  for (const change of [{ Mounts: [{ Source: "/srv/otro" }] }, { HostConfig: { PortBindings: {} } }, { Config: { ...own.Config, Cmd: ["-Xmx2G"] } }]) {
     docker.container = { ...own, ...change };
     assert.match((await check()).output, /Ya hay un contenedor server-de-prueba[^]*docker rm server-de-prueba/);
   }

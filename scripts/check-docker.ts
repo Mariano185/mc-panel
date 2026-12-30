@@ -16,7 +16,7 @@ import { Docker, DockerDown } from "../agent/docker.ts";
 import { parseJavaProperties } from "../agent/server-properties.ts";
 import { parseTimeout } from "../agent/systemd.ts";
 
-const { values } = parseArgs({ options: { dir: { type: "string" }, port: { type: "string" }, container: { type: "string" } } });
+const { values } = parseArgs({ options: { dir: { type: "string" }, port: { type: "string" }, container: { type: "string" }, memory: { type: "string" } } });
 const [dir, port, container] = [resolve(values.dir!), Number(values.port), values.container!];
 
 const { username, uid } = userInfo();
@@ -80,6 +80,7 @@ async function folderProblems(): Promise<string[]> {
 
 /** Lo que se usa de lo que dice Docker de un contenedor. */
 interface Found {
+  Config?: { Cmd?: string[] };
   Mounts?: { Source: string }[];
   HostConfig?: { PortBindings?: Record<string, unknown> };
   NetworkSettings?: { Ports?: Record<string, { HostPort: string }[] | null> };
@@ -89,8 +90,8 @@ interface Found {
 async function placeProblems(): Promise<string[]> {
   const found = (await docker.get(`/containers/${container}/json`)) as Found | null;
   if (found) {
-    const isOurs = found.Mounts?.some(({ Source }) => Source === dir) && found.HostConfig?.PortBindings?.[`${port}/tcp`];
-    return isOurs ? [] : [`Ya hay un contenedor ${container}, con otra carpeta u otro puerto. Si no se usa más, apagalo y borralo, como ${username}, con: docker rm ${container}`];
+    const isOurs = found.Mounts?.some(({ Source }) => Source === dir) && found.HostConfig?.PortBindings?.[`${port}/tcp`] && found.Config?.Cmd?.includes(`-Xmx${values.memory}`);
+    return isOurs ? [] : [`Ya hay un contenedor ${container}, con otra carpeta, otro puerto u otra memoria. Apagalo y borralo, como ${username}, con: docker rm ${container}. Lo del server está en su carpeta, y no se borra.`];
   }
   const isFree = await new Promise<boolean>((done) => {
     const probe = createServer().once("error", () => done(false));

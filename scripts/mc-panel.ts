@@ -351,14 +351,14 @@ async function install(asked: string | undefined, given: Partial<Answers>) {
 }
 
 /** Si Docker o la máquina no están listos para el server, dice qué falta y corta. Lo mira con el usuario de Docker. */
-function checkDocker(version: string, files: string, { dir, "docker-user": user, "game-port": port }: Answers) {
+function checkDocker(version: string, files: string, { dir, "docker-user": user, memory, "game-port": port }: Answers) {
   const script = join(files, "scripts/check-docker.ts");
   if (!existsSync(script)) fail(`La ${version} no se puede instalar con un server en Docker. Elegí otra.`);
   console.log("Revisando si el server va a andar bien en Docker");
   // La carpeta temporal la puede leer solo root.
   chmodSync(files, 0o755);
   // Desde /, porque ese usuario puede no tener permiso para entrar donde está parado root.
-  const { status } = spawnSync("runuser", ["-u", user, "--", nodePath(), script, "--dir", dir, "--port", port, "--container", CONTAINER], { cwd: "/", stdio: ["ignore", "inherit", "inherit"] });
+  const { status } = spawnSync("runuser", ["-u", user, "--", nodePath(), script, "--dir", dir, "--port", port, "--container", CONTAINER, "--memory", memory], { cwd: "/", stdio: ["ignore", "inherit", "inherit"] });
   if (status !== 0) fail("No se instaló nada.");
 }
 
