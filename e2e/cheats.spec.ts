@@ -113,5 +113,5 @@ test("una trampa nueva aparece sola", async ({ page, server }) => {
   await page.goto("/servers/1/tramposos");
   await expect(rows(page).first()).toContainText("ElZorro sacó 10 bloques de diamante del creativo");
   await server.sendCommand("gamemode creative Lunita22");
-  await expect(rows(page).first()).toContainText("Lunita22 se pasó a creativo");
+  await expect(rows(page).first()).toContainText("Lunita22 quedó en creativo desde la consola");
 });

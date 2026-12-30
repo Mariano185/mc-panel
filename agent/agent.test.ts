@@ -402,10 +402,10 @@ test("el server simulado contesta como Minecraft a los comandos comunes", async 
     "time set day": ["Set the time to 1000"],
     "minecraft:time set 18000": ["Set the time to 18000"],
     "weather thunder": ["Set the weather to rain & thunder"],
-    "gamemode creative mateamargo": ["Set MateAmargo's game mode to Creative Mode", "MateAmargo se pasó a creativo"],
+    "gamemode creative mateamargo": ["Set MateAmargo's game mode to Creative Mode", "MateAmargo quedó en creativo desde la consola"],
     "gamemode survival @a": [
-      "Set MateAmargo's game mode to Survival Mode", "MateAmargo volvió a supervivencia", "Set Lunita22's game mode to Survival Mode",
-      "Set ElZorro's game mode to Survival Mode", "ElZorro volvió a supervivencia",
+      "Set MateAmargo's game mode to Survival Mode", "MateAmargo volvió a supervivencia desde la consola", "Set Lunita22's game mode to Survival Mode",
+      "Set ElZorro's game mode to Survival Mode", "ElZorro volvió a supervivencia desde la consola",
     ],
     "give ElZorro minecraft:diamond_sword": ["Gave 1 [Diamond Sword] to ElZorro"],
     "give ElZorro oak_log 32": ["Gave 32 [Oak Log] to ElZorro"],
@@ -1206,7 +1206,8 @@ test("en el server simulado, cambiar de modo es una trampa, y se acuerda si sale
   const news = async () => (await ask(socketPath, "cheats.list")).data.filter(({ id, kind }: any) => id > before && kind === "mode").map(({ id, at, ...cheat }: any) => cheat);
   await ask(socketPath, "console.send", { command: "gamemode creative MateAmargo" });
   await ask(socketPath, "console.send", { command: "gamemode creative MateAmargo" });
-  assert.deepEqual(await news(), [{ player: "MateAmargo", kind: "mode", mode: "creative" }]);
+  const from = { console: true, typed: "gamemode creative MateAmargo", by: "MateAmargo" };
+  assert.deepEqual(await news(), [{ player: "MateAmargo", kind: "mode", mode: "creative", ...from }]);
   wait(server, 5);
   await server.kick("MateAmargo");
   server.join("MateAmargo");
@@ -1223,10 +1224,10 @@ test("en el server simulado, dar o sacar op queda anotado con quién fue", async
   const { server, socketPath } = await agentWith(t);
   const ops = async () => (await ask(socketPath, "cheats.page", { kind: "commands" })).data.items.filter(({ kind }: any) => kind === "op").map(({ id, at, kind, ...cheat }: any) => cheat);
   assert.deepEqual(await ops(), [{ player: "MateAmargo", given: true, console: true }, { player: "MateAmargo", given: true, to: "Lunita22" }]);
-  await ask(socketPath, "console.send", { command: "deop Lunita22" });
+  await ask(socketPath, "console.send", { command: "deop Lunita22" }, "TintaRoja");
   server.setOp("ElZorro", true, "MateAmargo");
   server.setOp("ElZorro", true, "MateAmargo");
-  assert.deepEqual((await ops()).slice(2), [{ player: "Lunita22", given: false, console: true }, { player: "MateAmargo", given: true, to: "ElZorro" }]);
+  assert.deepEqual((await ops()).slice(2), [{ player: "Lunita22", given: false, console: true, typed: "deop Lunita22", by: "TintaRoja" }, { player: "MateAmargo", given: true, to: "ElZorro" }]);
   server.losePlugin("not_loaded");
   server.setOp("ElZorro", false, "MateAmargo");
   assert.equal((await ops()).length, 4);
@@ -1243,6 +1244,18 @@ test("en el server simulado, solo los que tienen op usan comandos de trampa", as
   server.useCommand("Cactus_7", { command: "fly", args: "" });
   const [{ id, at, ...cheat }, ...others] = (await commands()).slice(before.length);
   assert.deepEqual([cheat, others], [{ player: "MateAmargo", kind: "command", command: "give", args: "@s golden_apple 3" }, []]);
+});
+
+test("en el server simulado, lo que se da desde la consola queda anotado con la cuenta, y una sola vez", async (t) => {
+  const { server, socketPath } = await agentWith(t);
+  const last = async () => (await ask(socketPath, "cheats.list")).data.at(-1).id;
+  const before = await last();
+  await ask(socketPath, "console.send", { command: "/give ElZorro oak_log 32" }, "TintaRoja");
+  const news = (await ask(socketPath, "cheats.list")).data.filter(({ id }: any) => id > before).map(({ id, at, ...cheat }: any) => cheat);
+  assert.deepEqual(news, [{ kind: "command", command: "give", args: "ElZorro oak_log 32", console: true, typed: "give ElZorro oak_log 32", by: "TintaRoja" }]);
+  server.losePlugin("not_loaded");
+  await ask(socketPath, "console.send", { command: "give ElZorro oak_log 32" });
+  assert.equal(await last(), before + 1, "sin el plugin no se anota");
 });
 
 test("lleva la bitácora, sin el chat", async (t) => {

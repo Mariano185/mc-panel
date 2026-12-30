@@ -2,8 +2,8 @@ import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type MetricsSample,
-  type MinecraftServer, type Player, type PanelAction, type PluginState, type NotedProblem, type ServerEvent, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type FromConsole, type GameMode, type HistoryRange, type MetricsSample,
+  type MinecraftServer, type NotedCheat, type Player, type PanelAction, type PluginState, type NotedProblem, type ServerEvent, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { isCheatMode, MODE_NAMES } from "./game-modes.ts";
@@ -199,8 +199,8 @@ export class SimulatedServer implements MinecraftServer {
     this.#print("chat", message, name);
   }
 
-  /** Le cambia el modo de juego a uno conectado, y lo anota como el plugin si es trampa. */
-  setMode(name: string, mode: GameMode) {
+  /** Le cambia el modo de juego a uno conectado, y lo anota como el plugin si es trampa. Sin `console`, se lo cambió él. */
+  setMode(name: string, mode: GameMode, console?: FromConsole) {
     const player = this.#find(name);
     if (player.status !== "online") throw new ActionError("invalid_state", `${player.name} no está conectado.`);
     if (this.#plugin !== "recording") return;
@@ -210,8 +210,8 @@ export class SimulatedServer implements MinecraftServer {
     this.#noteWork(player.name);
     if (isCheatMode(mode)) this.#cheating.set(player.name, { mode, playedMs: 0, since: this.#now });
     else this.#cheating.delete(player.name);
-    this.#noteCheat(player.name, { kind: "mode", mode, ...back });
-    this.#print("info", `${player.name} ${isCheatMode(mode) ? "se pasó" : "volvió"} a ${MODE_NAMES[mode]}`);
+    this.#noteCheat(player.name, { kind: "mode", mode, ...back, ...console });
+    this.#print("info", `${player.name} ${!isCheatMode(mode) ? "volvió a" : console ? "quedó en" : "se pasó a"} ${MODE_NAMES[mode]}${console ? " desde la consola" : ""}`);
     this.#emitPlayers();
   }
 
@@ -232,20 +232,26 @@ export class SimulatedServer implements MinecraftServer {
     return this.#ops;
   }
 
-  /** Le da o le saca op a alguien. Si no lo hizo otro jugador, es desde la consola. */
-  setOp(name: string, given: boolean, by?: string) {
+  /** Le da o le saca op a alguien, otro jugador o la consola. */
+  setOp(name: string, given: boolean, by: string | FromConsole = { console: true }) {
     if (this.#ops.has(name) === given) return;
     if (given) this.#ops.add(name);
     else this.#ops.delete(name);
     if (this.#plugin !== "recording") return;
-    const [player, op] = by ? [by, { kind: "op", given, to: name } as const] : [name, { kind: "op", given, console: true } as const];
-    this.#noteCheat(player, op);
-    this.#print("info", `${player} ${describeOp(player, op)}`);
+    const [player, how] = typeof by === "string" ? [by, { to: name }] : [name, by];
+    this.#noteCheat(player, { kind: "op", given, ...how });
+    // El plugin no sabe de cuentas: en el chat, es la consola.
+    this.#print("info", `${player} ${describeOp(player, { kind: "op", given, ...how, by: undefined })}`);
   }
 
   /** Alguien que tiene op usa un comando de trampa. */
   useCommand(name: string, used: UsedCommand) {
     if (this.#plugin === "recording" && this.#ops.has(name) && this.#find(name).status === "online") this.#noteCheat(name, { kind: "command", ...used });
+  }
+
+  /** Un comando de trampa escrito en la consola. Como el plugin, no se fija si sirvió. */
+  noteConsoleCheat(used: UsedCommand, from: FromConsole & { typed: string }) {
+    if (this.#plugin === "recording") this.#addCheat({ kind: "command", ...used, ...from });
   }
 
   #noteWork(name: string) {
@@ -265,7 +271,11 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   #noteCheat(player: string, detail: CheatDetail) {
-    const latest: Cheat = { id: this.#cheats.at(-1)!.id + 1, at: this.#now, player, ...detail };
+    this.#addCheat({ player, ...detail });
+  }
+
+  #addCheat(cheat: NotedCheat) {
+    const latest: Cheat = { id: this.#cheats.at(-1)!.id + 1, at: this.#now, ...cheat };
     this.#cheats.push(latest);
     this.#emit({ type: "cheat", item: latest });
   }
@@ -298,10 +308,10 @@ export class SimulatedServer implements MinecraftServer {
     return [...this.#console];
   }
 
-  async sendCommand(command: string) {
+  async sendCommand(command: string, by?: string) {
     this.#requireRunning();
     this.#print("command", command);
-    await answerCommand(command, { server: this, reply: (text) => this.#print("info", text), game: this.#game });
+    await answerCommand(command, { from: { console: true, typed: command.replace(/^\//, ""), ...(by && { by }) }, server: this, reply: (text) => this.#print("info", text), game: this.#game });
   }
 
   async players() {
