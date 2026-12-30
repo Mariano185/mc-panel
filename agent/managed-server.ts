@@ -43,6 +43,19 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       await this.look();
     });
 
+  stop = () => this.#shutDown(false);
+  restart = () => this.#shutDown(true);
+
+  #shutDown(restart: boolean) {
+    return this.#alone(async () => {
+      const { state, problem } = await this.#lookNow();
+      // Si el juego no contesta o el apagado no termina, pedirlo es la forma de salir.
+      if (problem !== "not_responding" && problem !== "stop_stuck") requireRunning(state);
+      this.#followUp(restart ? this.#container.restart() : this.#container.stop(), `No se pudo ${restart ? "reiniciar" : "apagar"} el server.`);
+      await this.look();
+    });
+  }
+
   /** De a un cambio por vez: dos pedidos a la vez hacen una sola cosa. */
   async #alone(change: () => Promise<void>) {
     if (this.#changing) throw new ActionError("invalid_state", "Justo se le está pidiendo otra cosa al server. Probá de nuevo en un momento.");
@@ -68,9 +81,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     void work.catch((error: Error) => console.error(`${problem} ${error.message}`)).then(() => this.look()).catch(() => {});
   }
 
-  // Lo que sigue todavía no se puede hacer bien. Escrito en la consola, un `stop` apagaría sin avisar y Docker lo volvería a prender.
-  stop = () => notYet("apagar");
-  restart = () => notYet("reiniciar");
+  // Lo que sigue todavía no se puede hacer bien.
   kick = () => notYet("echar");
   ban = () => notYet("banear");
   unban = () => notYet("sacar un ban");

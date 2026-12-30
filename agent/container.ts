@@ -56,6 +56,8 @@ export class ServerContainer {
   readonly #warn: (message: string) => void;
   /** Desde cuándo se lo está prendiendo, si se lo pidió el agente. */
   #startingSince: number | null = null;
+  /** Lo que se le está pidiendo a Docker para apagarlo, y desde cuándo. */
+  #closing: { restart: boolean; since: number } | null = null;
   /** Cuándo no se lo pudo prender. */
   #failedAt: number | null = null;
   /** Si ya avisó que no existe. */
@@ -77,6 +79,7 @@ export class ServerContainer {
     const service = await this.#look();
     if (service.state !== "inactive" && service.state !== "failed") return service;
     // Docker todavía no lo prendió, o no pudo.
+    if (this.#closing?.restart) return { ...service, state: "activating", startedAt: service.offAt };
     if (this.#startingSince !== null) return { ...service, state: "activating", startedAt: this.#startingSince };
     if (this.#failedAt !== null) return { ...service, state: "failed", timedOut: false, offAt: this.#failedAt };
     return service;
@@ -96,7 +99,7 @@ export class ServerContainer {
     switch (State.Status) {
       case "running":
       case "paused": {
-        const askedAt = startedAt === null ? null : await this.#stopAsked(id, startedAt);
+        const askedAt = startedAt === null ? null : ((await this.#stopAsked(id, startedAt)) ?? this.#closingSince(startedAt));
         const running: Service = { ...service, state: "active", usageOf: id };
         return askedAt === null ? running : { ...running, state: "deactivating", requested: true, endedAt: askedAt };
       }
@@ -147,6 +150,29 @@ export class ServerContainer {
     } finally {
       this.#startingSince = null;
     }
+  }
+
+  /**
+   * Le pide que cierre, y termina cuando cerró. Espera lo que tarde en guardar, sin límite: nunca se lo corta a la fuerza.
+   * Una vez que lo recibió, Docker lo termina solo, aunque se corte el agente. Queda apagado también si se reinicia la máquina.
+   */
+  stop = () => this.#close(false);
+
+  /** Igual que apagarlo, y Docker lo vuelve a prender. */
+  restart = () => this.#close(true);
+
+  async #close(restart: boolean): Promise<void> {
+    this.#closing = { restart, since: Date.now() };
+    try {
+      if (!(await this.#docker.post(`${this.#path}/${restart ? "restart" : "stop"}?t=-1`))) throw new Error(`El contenedor ${this.#name} no existe.`);
+    } finally {
+      this.#closing = null;
+    }
+  }
+
+  /** Recién pedido, Docker puede no haberlo anotado todavía. Si el server prendió después, ya es otra vez. */
+  #closingSince(startedAt: number): number | null {
+    return this.#closing && this.#closing.since >= startedAt ? this.#closing.since : null;
   }
 
   /** Escribe una línea en la entrada del server, como si alguien la tipeara. De a una: así dos a la vez no se mezclan. */
