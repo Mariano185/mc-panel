@@ -320,3 +320,11 @@ test("un pedido que tuvo que esperar a otro no se manda si ya no queda tiempo pa
   assert.equal(second.error.message, "El server está tardando demasiado: no se le pidió nada. Probá de nuevo en un momento.");
   assert.deepEqual(typed(), ["minecraft:ban MateAmargo"]);
 });
+
+test("si lo banearon con otras mayúsculas, sacar el ban saca ese", async (t) => {
+  const ban = { created: "2026-01-29 18:30:00 +0000", source: "Server", expires: "forever", reason: "x" };
+  const { typed, done, player } = await play(t, { "banned-players.json": JSON.stringify([{ ...ban, uuid: "otro id", name: "mateamargo" }]) });
+  const { name } = (await player("MateAmargo")) ?? (await player("mateamargo"))!;
+  await done("players.unban", { name });
+  assert.deepEqual(typed(), ["minecraft:pardon mateamargo"]);
+});
