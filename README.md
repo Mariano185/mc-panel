@@ -180,6 +180,25 @@ Si alguien se olvidó la contraseña o perdió el celular, el admin le crea un e
 
 De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesiones también. La clave del código se guarda tal cual, porque hace falta para calcularlo: cuidá la base del panel y sus copias. La sesión dura 30 días. 5 intentos fallidos, de contraseña o de código, bloquean esa IP durante 15 minutos, y 20 bloquean la cuenta, vengan de donde vengan. Los navegadores donde ya entraste tienen su propio límite: así, nadie te deja afuera probando contraseñas con tu nombre. Si se entra por un proxy, hay que [decírselo al panel](#atrás-de-un-proxy-con-https): si no, todos los visitantes comparten el límite.
 
+## Hasta dónde llega cada uno
+
+Hay que confiar en quien recibe **Mandar comandos**: en el juego puede todo lo que puede un operador.
+
+- **Puede** darse cosas, dar op, banear, cambiar el mundo y usar los comandos de todos los plugins. Aunque no tenga marcado **Manejar jugadores**, con un comando puede hacer lo mismo.
+- **Puede hacer trampa sin que quede como tal.** En el historial de tramposos van [los comandos de esa lista](#el-plugin), y hay otras formas de conseguir algo, como `loot` o `setblock`. Lo que mandó queda igual en la bitácora por 30 días, con su cuenta, para quien ve la consola. Si parece llevar una contraseña, queda solo qué comando fue.
+- **No puede** apagar ni reiniciar desde el panel sin ese permiso, tampoco adentro de un `execute`. Pero si se da op y entra al juego, ahí un `/stop` lo apaga sin aviso, y vuelve solo. También puede dejar el server inutilizable, por ejemplo llenándolo de monstruos.
+- **No puede** salir de Minecraft: lo que escribe nunca pasa por una shell. Pero si un plugin deja cargar otros plugins, con eso corre programas adentro del contenedor del server.
+
+Si alguien llega a controlar una parte, con el server en Docker:
+
+| Si controla | Puede | No puede |
+|---|---|---|
+| El server, por ejemplo con un plugin malicioso | Leer y cambiar todo lo de su carpeta, inventar lo que dice el registro y lo que anota el plugin, y salir a la red como cualquier programa de esa máquina. No hay topes de procesador, memoria ni disco, así que puede dejarla sin lugar | Hablarle a Docker, ver otros archivos de la máquina ni las cuentas del panel, entrar a lo que la máquina abre solo para ella, o borrar lo que ya quedó en los historiales |
+| El panel | Todo lo que se puede pedir desde el panel, a nombre de cualquier cuenta, y leer las cuentas | Hablarle a Docker ni leer la carpeta del server |
+| El agente | Todo lo que puede el usuario de Docker: manejar sus contenedores, y cambiar la carpeta del server y los historiales. Por eso ese usuario no tiene que tener nada más | Ser root, ni leer las cuentas del panel |
+
+Cada cuenta puede pedir hasta 60 cambios de corrido, y después uno por segundo.
+
 ## Comandos
 
 | Comando | Qué hace |
