@@ -114,8 +114,8 @@ final class FakeGame {
     builds = new BuildWatch(log);
     var access = new CommandAccess(known::get);
     commands = new CommandWatch(log, access);
-    console = new ConsoleWatch(access, commands, () -> order(++consoleOrders));
     ops = new OpWatch(log, access, () -> operators, opsFile, Logger.getAnonymousLogger());
+    console = new ConsoleWatch(access, commands, ops, () -> order(++consoleOrders));
     modes = new ModeWatch(log, player -> {
       takes.finish(player);
       builds.finish(player);
@@ -157,21 +157,15 @@ final class FakeGame {
   }
 
   void typeInConsole(String command) {
-    var event = commandFrom(ServerCommandEvent.class, mock(ConsoleCommandSender.class), command);
-    console.onConsole(event);
-    ops.onConsole(event);
+    console.onConsole(commandFrom(ServerCommandEvent.class, mock(ConsoleCommandSender.class), command));
   }
 
   void sendByRcon(String command) {
-    var event = commandFrom(RemoteServerCommandEvent.class, mock(RemoteConsoleCommandSender.class), command);
-    console.onRemote(event);
-    ops.onRemote(event);
+    console.onRemote(commandFrom(RemoteServerCommandEvent.class, mock(RemoteConsoleCommandSender.class), command));
   }
 
   void runInCommandBlock(String command) {
-    var event = commandFrom(ServerCommandEvent.class, mock(BlockCommandSender.class), command);
-    console.onConsole(event);
-    ops.onConsole(event);
+    console.onConsole(commandFrom(ServerCommandEvent.class, mock(BlockCommandSender.class), command));
   }
 
   /** El número que lleva cada comando de la consola, por orden. */
