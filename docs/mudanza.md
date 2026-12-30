@@ -9,7 +9,7 @@ En los ejemplos, en la vieja el server está en `/srv/server` y su servicio es `
 - Dejá lista la máquina nueva: [Docker, la IP de los jugadores y el apagado](docker.md), partes 1 a 3, y Node 26. Con la carpeta del server se sigue acá.
 - Fijate que haya lugar: en la vieja para una copia comprimida, y en la nueva para eso y el server.
 - Lo que hoy habla con el server desde afuera, como un bot por RCON, no va a llegar más: en Docker, RCON queda solo para la misma máquina.
-- **Se puede ensayar.** Hacé los pasos 1 a 6, pero apenas termine la copia volvé a prender el viejo, y probá la nueva sin hacer el paso 7. Para la mudanza definitiva, apagá la copia desde el panel nuevo, borrá en la nueva `/home/minecraft/server`, `mudanza` y `mudanza.tar.gz`, y hacé todo de nuevo menos el paso 4.
+- **Se puede ensayar.** Hacé los pasos 1 a 6, pero apenas termine la copia volvé a prender el viejo, como dice en [Volver atrás](#volver-atrás), y probá la nueva sin hacer el paso 7. Para la mudanza definitiva, apagá la copia desde el panel nuevo, borrá en la nueva `/home/minecraft/server`, `mudanza` y `mudanza.tar.gz`, y hacé todo de nuevo menos el paso 4.
 
 ## 1. Apagar el viejo
 
@@ -93,3 +93,45 @@ systemctl restart mc-panel
 **No prendas el viejo mientras se juega en el nuevo**: serían dos mundos distintos, y después no se pueden juntar.
 
 Cuando esté todo bien, borrá la copia de las dos máquinas: tiene contraseñas. En la nueva también sobra la carpeta `mudanza`.
+
+## Volver atrás
+
+En la máquina nueva. Espera a que el server guarde, y no vuelve a prenderse solo:
+
+```bash
+runuser -l minecraft -c 'DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker stop mc-panel-server'
+systemctl disable --now mc-panel mc-panel-agent
+```
+
+Si querés conservar lo que se jugó en la nueva, seguí con la parte que viene. Si no, en la vieja alcanza con prender todo de nuevo, y queda como el día de la mudanza:
+
+```bash
+systemctl enable --now minecraft.service mc-panel-agent mc-panel
+```
+
+Después, volvé a apuntar a la vieja el router y la dirección de afuera.
+
+## Volver atrás con lo jugado
+
+En la máquina nueva, con todo apagado:
+
+```bash
+umask 077
+tar -czf vuelta.tar.gz -C /home/minecraft server -C /var/lib mc-panel mc-panel-accounts
+```
+
+En la máquina vieja, con `vuelta.tar.gz` ya copiado y todo apagado. Lo que había queda al lado, con `-antes` en el nombre:
+
+```bash
+umask 077
+mkdir vuelta
+tar -xzf vuelta.tar.gz -C vuelta
+for old in /srv/server /var/lib/mc-panel /var/lib/mc-panel-accounts; do
+  mv "$old" "$old-antes"
+  mv "vuelta/$(basename "$old")" "$old"
+  chown -R --reference="$old-antes" "$old"
+done
+systemctl enable --now minecraft.service mc-panel-agent mc-panel
+```
+
+Cuando esté todo bien, borrá lo que quedó con `-antes`, la carpeta `vuelta` y su copia: también tienen contraseñas.
