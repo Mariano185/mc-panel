@@ -94,7 +94,8 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     try {
       await this.#container.type(command);
     } catch (error) {
-      if (forget) forget();
+      // Si no se sabe si llegó, puede que el plugin lo anote.
+      if (forget && !(error instanceof NotConfirmed)) forget();
       throw explain(error);
     }
   }
