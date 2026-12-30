@@ -3,6 +3,8 @@ package io.github.mariano185.mcpanel;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import org.bukkit.GameMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,16 @@ class CommandWatchTest {
         "command null {\"command\":\"give\",\"args\":\"MateAmargo diamond 3\",\"console\":true,\"typed\":\"give MateAmargo diamond 3\",\"order\":\"" + FakeGame.order(1) + "\"}",
         "command null {\"command\":\"effect\",\"args\":\"give @a speed\",\"console\":true,\"typed\":\"minecraft:effect give @a speed\",\"order\":\"" + FakeGame.order(2) + "\"}",
         "command null {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true,\"console\":true,\"typed\":\"execute as MateAmargo run give @s diamond\",\"order\":\"" + FakeGame.order(3) + "\"}");
+  }
+
+  @Test
+  void desdeLaConsolaCuentaTodaLaLista() {
+    var expected = new ArrayList<String>();
+    for (var command : List.of("give", "item", "xp", "experience", "enchant", "effect", "fly", "god")) {
+      game.sendByRcon(command + " MateAmargo");
+      expected.add("command null {\"command\":\"" + command + "\",\"args\":\"MateAmargo\",\"console\":true,\"typed\":\"" + command + " MateAmargo\"}");
+    }
+    game.expectNotes(expected.toArray(String[]::new));
   }
 
   @Test
