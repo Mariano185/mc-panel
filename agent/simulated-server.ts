@@ -124,7 +124,7 @@ export class SimulatedServer implements MinecraftServer {
     for (const player of this.#players) if (player.status === "online" || (player.status === "offline" && player.since > this.#since)) this.#learnAddress(player);
     this.#activity = inventedActivity(this.#since, this.#players, this.#seed);
     this.#cheats = inventedCheats(this.#now, this.#activity, this.#seed);
-    const last = this.#cheats.findLast(({ kind }) => kind === "mode")!;
+    const last = this.#cheats.filter((cheat) => cheat.kind === "mode").at(-1)!;
     this.#cheating.set(last.player, { mode: "creative", playedMs: 0, since: last.at });
     this.#samples = inventedLastHour(this.#now, this.#seed, this.#players);
     for (const sample of this.#samples) this.#addToMinutes(sample);

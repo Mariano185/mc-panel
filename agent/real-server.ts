@@ -228,10 +228,10 @@ export abstract class WatchedServer implements ReadableServer {
     if (this.#plugin !== before && this.#situation) this.#emit({ type: "status", status: this.#status() });
   }
 
-  #followMode({ player, ...cheat }: Cheat) {
+  #followMode(cheat: Cheat) {
     if (cheat.kind !== "mode") return;
-    if (cheat.mode === "creative") this.#creative.add(nameKey(player));
-    else this.#creative.delete(nameKey(player));
+    if (cheat.mode === "creative") this.#creative.add(nameKey(cheat.player));
+    else this.#creative.delete(nameKey(cheat.player));
   }
 
   #judgePlugin(): PluginState {

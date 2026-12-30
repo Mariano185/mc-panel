@@ -15,7 +15,8 @@ import { parseService } from "./systemd.ts";
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 26, 18);
-const EXAMPLE = new URL("../plugin/example/cheats-2026-12.jsonl", import.meta.url);
+/** Lo que escribe el plugin de verdad: la primera versión, que no anotaba lo de la consola, y la de ahora. */
+const example = (month: string) => new URL(`../plugin/example/cheats-${month}.jsonl`, import.meta.url);
 
 /** Una carpeta donde escribe el plugin, y la base del agente. Sobreviven a los reinicios del agente dentro de un test. */
 function files(t: TestContext) {
@@ -81,9 +82,9 @@ async function startAgent(t: TestContext, { plugin, database }: { plugin: string
 
 const who = (cheats: Cheat[]) => cheats.map(({ player }) => player);
 
-test("copia lo que anota el plugin", async (t) => {
+test("copia lo que anotó la primera versión del plugin", async (t) => {
   const { plugin, database, path } = files(t);
-  copyFileSync(EXAMPLE, path("2026-12"));
+  copyFileSync(example("2026-12"), path("2026-12"));
   const { all, warnings } = await startAgent(t, { plugin, database });
   assert.deepEqual(await all(), [
     { id: 1, at: 1797994257408, player: "Cactus_7", kind: "mode", mode: "creative" },
@@ -97,6 +98,43 @@ test("copia lo que anota el plugin", async (t) => {
     { id: 9, at: 1798305029408, player: "MateAmargo", kind: "op", given: true, to: "Lunita22" },
   ]);
   assert.deepEqual(warnings, []);
+});
+
+test("copia lo que se hizo desde la consola, con el comando entero", async (t) => {
+  const { plugin, database, path } = files(t);
+  copyFileSync(example("2027-01"), path("2027-01"));
+  const { all, page, players, warnings } = await startAgent(t, { plugin, database });
+  const at = (minute: number) => Date.UTC(2027, 0, 8, 21, 2 + minute, 13, 408);
+  assert.deepEqual(await all(), [
+    { id: 1, at: at(1), kind: "command", command: "give", args: "Lunita22 diamond 3", console: true, typed: "give Lunita22 diamond 3" },
+    { id: 2, at: at(2), kind: "command", command: "effect", args: "give @s speed 60 2", execute: true, console: true, typed: "execute as Lunita22 run effect give @s speed 60 2" },
+    { id: 3, at: at(3), player: "ElZorro", kind: "mode", mode: "creative", console: true, typed: "gamemode creative ElZorro" },
+    { id: 4, at: at(4), player: "Cactus_7", kind: "op", given: true, console: true, typed: "op Cactus_7" },
+    { id: 5, at: at(5), kind: "command", command: "give", args: "Lunita22 diamond 3", console: true, typed: "give Lunita22 diamond 3" },
+    { id: 6, at: at(5), player: "ElZorro", kind: "mode", mode: "survival", from: "creative", seconds: 240, console: true, typed: "gamemode survival ElZorro" },
+  ]);
+  assert.deepEqual((await page({ kind: "commands" })).items.map(({ id }) => id), [1, 2, 4, 5]);
+  assert.deepEqual(await players(), ["Cactus_7", "ElZorro"]);
+  assert.deepEqual(warnings, []);
+});
+
+test("un comando sin jugador vale solo si vino de la consola, y entero", async (t) => {
+  const { write, ...where } = files(t);
+  const give = { command: "give", args: "@a diamond" };
+  write({ type: "command", player: undefined, detail: { ...give, console: true, typed: "give\u202e @a diamond" } });
+  const bad = [
+    { type: "command", player: undefined, detail: give },
+    { type: "command", player: undefined, detail: { ...give, console: true } },
+    { type: "command", player: undefined, detail: { ...give, console: "si", typed: "give @a diamond" } },
+    { type: "command", player: undefined, detail: { ...give, console: true, typed: "x".repeat(302) } },
+    { type: "command", player: undefined, detail: { ...give, console: true, typed: "give @a diamond", order: "corto" } },
+    { type: "command", detail: { ...give, console: true, typed: "give @a diamond" } },
+    { type: "mode", player: undefined, detail: { mode: "creative", console: true, typed: "gamemode creative @a" } },
+  ];
+  for (const line of bad) write(line);
+  const { all, warnings } = await startAgent(t, where);
+  assert.deepEqual(await all(), [{ id: 1, at: T0 + 1, kind: "command", ...give, console: true, typed: "give @a diamond" }]);
+  assert.deepEqual(warnings, [`En cheats-2026-12.jsonl hay ${bad.length} líneas que no se entienden: se saltean.`]);
 });
 
 test("si el agente estuvo apagado, al volver se pone al día sin repetir ni perder nada", async (t) => {

@@ -263,12 +263,19 @@ export interface UsedCommand {
   execute?: true;
 }
 
-/** Qué hizo. */
+/** Si fue desde la consola del server, que es también la del panel, o por RCON. */
+export interface FromConsole {
+  console: true;
+  /** El comando entero. La primera versión del plugin no lo anotaba. */
+  typed?: string;
+}
+
+/** Qué hizo un jugador, o qué le hicieron desde la consola. */
 export type CheatDetail =
   /** Se pasó a creativo o espectador, o entró al server estando ya así. */
-  | { kind: "mode"; mode: GameMode; joined?: true }
+  | ({ kind: "mode"; mode: GameMode; joined?: true } & Partial<FromConsole>)
   /** Dejó de estarlo, después de unos segundos. */
-  | { kind: "mode"; mode: GameMode; from: GameMode; seconds: number }
+  | ({ kind: "mode"; mode: GameMode; from: GameMode; seconds: number } & Partial<FromConsole>)
   /** Sacó algo del menú del creativo. */
   | { kind: "take"; items: Amounts }
   /** Los bloques que puso y rompió en un rato en creativo, sin decir dónde. */
@@ -276,12 +283,16 @@ export type CheatDetail =
   /** Le dio op a otro, o se lo sacó. */
   | { kind: "op"; given: boolean; to: string }
   /** Recibió o perdió op. Si no fue desde la consola, no se sabe quién lo hizo. */
-  | { kind: "op"; given: boolean; console?: true }
+  | ({ kind: "op"; given: boolean } & Partial<FromConsole>)
   /** Usó un comando de trampa. */
   | ({ kind: "command" } & UsedCommand);
 
-/** Algo que hizo un jugador con ayuda que los demás no tienen, según el plugin. */
-export type Cheat = { id: number; at: number; player: string } & CheatDetail;
+/** Un comando de trampa que no usó un jugador: salió de la consola. */
+export type ConsoleCheat = { kind: "command"; player?: undefined } & UsedCommand & Required<FromConsole>;
+
+/** Algo que da una ayuda que los demás no tienen, según el plugin. */
+export type NotedCheat = ({ player: string } & CheatDetail) | ConsoleCheat;
+export type Cheat = { id: number; at: number } & NotedCheat;
 
 /** Lo que se puede elegir ver. El op y los comandos van juntos. */
 export const CHEAT_FILTERS = ["mode", "take", "blocks", "commands"] as const;
