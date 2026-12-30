@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { ask, serve } from "../test/agent.ts";
@@ -36,8 +36,24 @@ async function play(t: TestContext) {
       if (online.delete(name)) log(`${name} lost connection: ${why}`, `${name} left the game`);
     },
   };
+  /** Una de las listas del server, que escribe entera cada vez que cambia. */
+  const list = (file: string) => {
+    let entries: Record<string, string>[] = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    const same = (key: string, value: string) => (entry: Record<string, string>) => entry[key]!.toLowerCase() === value.toLowerCase();
+    return {
+      has: (key: string, value: string) => entries.some(same(key, value)),
+      add: (entry: Record<string, string>) => write(file, (entries = [...entries, { created: "2026-01-31 18:30:00 +0000", source: "Server", expires: "forever", ...entry }])),
+      remove: (key: string, value: string) => write(file, (entries = entries.filter((entry) => !same(key, value)(entry)))),
+    };
+  };
+  const names = list("banned-players.json");
   const commands: Record<string, (name: string, rest: string) => void> = {
     "minecraft:kick": (name, reason) => game.leave(name, reason || "Kicked by an operator"),
+    "minecraft:ban": (name, reason) => {
+      names.add({ uuid: `id de ${name}`, name, reason: reason || "Banned by an operator" });
+      game.leave(name, "You are banned from this server");
+    },
+    "minecraft:pardon": (name) => names.remove("name", name),
   };
   docker.onLine = (line) => {
     const [, command, name = "", rest = ""] = /^(\S+) ?(\S*) ?(.*)$/.exec(line)!;
@@ -112,4 +128,36 @@ test("a quien no está o nunca jugó no se lo echa, y al server no le llega nada
   assert.equal(await refused("players.kick", { name: "Lunita22" }), "Lunita22 no está conectado.");
   assert.equal(await refused("players.kick", { name: "Nadie" }), "Nadie nunca jugó en este server.");
   assert.deepEqual(typed(), []);
+});
+
+test("banear el nombre lo saca, y sacar el ban lo libera", async (t) => {
+  const { game, read, typed, done, refused, player, activity } = await play(t);
+  game.join("MateAmargo");
+  await read();
+  await done("players.ban", { name: "MateAmargo", reason: "Rompió la granja" });
+  assert.deepEqual(typed(), ["minecraft:ban MateAmargo Rompió la granja"]);
+  await read();
+  assert.equal((await player("MateAmargo"))!.status, "banned");
+  assert.equal(await refused("players.ban", { name: "MateAmargo" }), "MateAmargo ya estaba baneado, solo por el nombre. No se cambió nada.");
+
+  await done("players.unban", { name: "MateAmargo" });
+  assert.deepEqual(typed(), ["minecraft:pardon MateAmargo"]);
+  assert.equal((await player("MateAmargo"))!.status, "offline");
+  assert.equal(await refused("players.unban", { name: "MateAmargo" }), "MateAmargo no está baneado.");
+  assert.deepEqual(await activity(), [{ kind: "ban", player: "MateAmargo", by: "MateAmargo" }, { kind: "unban", player: "MateAmargo", by: "MateAmargo" }]);
+});
+
+test("si el ban no aparece en la lista del server, o no se va, dice que no lo pudo confirmar", async (t) => {
+  const { game, refused, activity } = await play(t);
+  game.obeys = false;
+  assert.equal(await refused("players.ban", { name: "MateAmargo" }), "No se pudo confirmar que MateAmargo haya quedado baneado. Fijate en la consola qué contestó el server.");
+  assert.equal(await refused("players.unban", { name: "RompeTodo99" }), "No se pudo confirmar que a RompeTodo99 se le haya sacado el ban. Fijate en la consola qué contestó el server.");
+  assert.deepEqual(await activity(), []);
+});
+
+test("dos cuentas que banean a la misma persona a la vez la banean una sola vez", async (t) => {
+  const { typed, ask } = await play(t);
+  const replies = await Promise.all([1, 2].map(() => ask("players.ban", { name: "MateAmargo" })));
+  assert.deepEqual(replies.map(({ ok }) => ok).sort(), [false, true]);
+  assert.deepEqual(typed(), ["minecraft:ban MateAmargo"]);
 });
