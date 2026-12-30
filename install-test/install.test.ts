@@ -2,10 +2,8 @@
 // máquina descartable con systemd, después de "npm run package". Con "npm test" no corre.
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
-import { createServer as createHttpServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -13,6 +11,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { turnOnCode } from "../test/panel.ts";
+import { REAL_VERSION, startReleases } from "./releases.ts";
 
 const SERVER = "mc-panel-test-server.service";
 /** Privada y en la casa de root, como la de un server que corre con ese usuario. */
@@ -22,7 +21,6 @@ const NAME = "Ada_1";
 const PASSWORD = "una clave de prueba";
 const HISTORY = "/var/lib/mc-panel/history.sqlite";
 const ACCOUNTS = "/var/lib/mc-panel-accounts/accounts.sqlite";
-const REAL_VERSION = `v${(JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version}`;
 /** La última publicada antes de las cuentas. Se prueba la verdadera, bajada de GitHub. */
 const BEFORE_ACCOUNTS = "v0.1.0";
 /** Versiones inventadas a partir de la verdadera. */
@@ -31,7 +29,8 @@ const BROKEN = "v99.0.1";
 const TAMPERED = "v99.0.2";
 
 const work = mkdtempSync(join(tmpdir(), "mc-panel-install-"));
-let releases = "";
+let releases: Awaited<ReturnType<typeof startReleases>>;
+let oldInstaller = "";
 let panelPort = 0;
 let gamePort = "";
 let untouched: string[] = [];
@@ -44,7 +43,7 @@ const as = (user: string, ...command: string[]) => spawnSync("runuser", ["-u", u
 
 /** Corre el comando como lo haría una persona. No se queda esperando: las versiones se las da este mismo proceso. */
 async function command(program: string, ...args: string[]) {
-  const child = promisify(execFile)(program, args, { env: { ...process.env, MC_PANEL_RELEASES: releases } });
+  const child = promisify(execFile)(program, args, { env: { ...process.env, MC_PANEL_RELEASES: releases.url } });
   child.child.stdin!.end(`${PASSWORD}\n`);
   return child.then(({ stdout, stderr }) => ({ code: 0, output: stdout + stderr }), ({ code, stdout, stderr }) => ({ code: code as number, output: `${stdout}${stderr}` }));
 }
@@ -69,20 +68,6 @@ function machine(): string[] {
 function assertUntouched(when: string) {
   const now = machine();
   assert.deepEqual({ quedó: now.filter((line) => !untouched.includes(line)), falta: untouched.filter((line) => !now.includes(line)) }, { quedó: [], falta: [] }, when);
-}
-
-function publish(version: string, change: (dir: string) => void = () => {}, spoil = false) {
-  const dir = join(work, `contenido-${version}`);
-  mkdirSync(dir);
-  output("tar", "-xzf", `release/mc-panel-${REAL_VERSION}.tar.gz`, "-C", dir);
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "package.json"), "utf8")), version: version.slice(1) }));
-  change(dir);
-  const [folder, name] = [join(work, "download", version), `mc-panel-${version}.tar.gz`];
-  mkdirSync(folder, { recursive: true });
-  output("tar", "-czf", join(folder, name), "-C", dir, ".");
-  const sum = createHash("sha256").update(readFileSync(join(folder, name))).digest("hex");
-  writeFileSync(join(folder, "SHA256SUMS"), `${sum}  ${name}\n`);
-  if (spoil) output("tar", "-czf", join(folder, name), "-C", dir, "package.json");
 }
 
 /** Manda un formulario del panel con el nombre y la contraseña. La versión de antes de las cuentas no le hace caso al nombre. */
@@ -169,26 +154,12 @@ before(async () => {
   await waitFor("el server de mentira arranca", () => existsSync(portFile) && readFileSync(portFile, "utf8") !== "");
   gamePort = readFileSync(portFile, "utf8");
 
-  cpSync("release", join(work, "download", REAL_VERSION), { recursive: true });
-  const old = join(work, "download", BEFORE_ACCOUNTS);
-  mkdirSync(old);
-  for (const name of ["mc-panel.ts", `mc-panel-${BEFORE_ACCOUNTS}.tar.gz`, "SHA256SUMS"]) {
-    const response = await fetch(`https://github.com/Mariano185/mc-panel/releases/download/${BEFORE_ACCOUNTS}/${name}`);
-    assert.ok(response.ok, `${name}: ${response.status}`);
-    writeFileSync(join(old, name), Buffer.from(await response.arrayBuffer()), { mode: 0o755 });
-  }
-  publish(NEXT);
-  publish(BROKEN, (dir) => writeFileSync(join(dir, "agent/main.ts"), 'throw new Error("esta versión no anda");'));
-  publish(TAMPERED, undefined, true);
-  const site = createHttpServer((request, response) => {
-    if (request.url === "/latest") return void response.writeHead(302, { location: `${releases}/tag/${REAL_VERSION}` }).end();
-    const path = join(work, request.url!);
-    if (!existsSync(path)) return void response.writeHead(404).end();
-    response.end(readFileSync(path));
-  });
-  await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
-  releases = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
-  cleanups.push(() => site.close());
+  releases = await startReleases();
+  cleanups.push(() => releases.close());
+  oldInstaller = await releases.fetch(BEFORE_ACCOUNTS);
+  releases.publish(NEXT);
+  releases.publish(BROKEN, { change: (dir) => writeFileSync(join(dir, "agent/main.ts"), 'throw new Error("esta versión no anda");') });
+  releases.publish(TAMPERED, { spoil: true });
 
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
@@ -296,7 +267,7 @@ test("si se cae el agente, el panel lo dice y vuelve solo; si se cae el panel, e
 
 test("desde la versión anterior a las cuentas se actualiza sin perder el historial, y se puede volver", async () => {
   await mcPanel("uninstall", "--yes");
-  const installed = await installWith(join(work, "download", BEFORE_ACCOUNTS, "mc-panel.ts"), {}, BEFORE_ACCOUNTS);
+  const installed = await installWith(oldInstaller, {}, BEFORE_ACCOUNTS);
   assert.equal(installed.code, 0, installed.output);
   const at = saveMinute();
 
