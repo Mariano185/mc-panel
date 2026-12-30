@@ -23,6 +23,7 @@
     "e2e": "npm run build && playwright test",
     "test:container": "node --test container-test/container.test.ts",
     "test:install": "node --test install-test/install.test.ts",
+    "test:machines": "node --test --test-timeout=900000 install-test/docker.test.ts",
     "check": "astro check && tsc --noEmit"
   },
   "dependencies": {

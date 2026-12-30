@@ -1,0 +1,61 @@
+// Instala el panel en una máquina recién hecha, con el server en un Docker sin root, y la reinicia. Las máquinas son
+// contenedores con todos los permisos: solo para la máquina de CI, después de "npm run package".
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { buildFakeServer } from "../container-test/fake-server.ts";
+import { docker, followGuide, type Machine, OUTSIDE, prepareMachines, startMachine } from "./machine.ts";
+import { openPanel } from "./panel.ts";
+import { startReleases } from "./releases.ts";
+
+const PORT = 25565;
+const DIR = "/home/minecraft/server";
+const NEXT = "v99.0.0";
+const IP = "10.77.0.10";
+
+const cleanups: (() => unknown)[] = [];
+let machine: Machine;
+let panel: Awaited<ReturnType<typeof openPanel>>;
+
+before(async () => {
+  assert.ok(process.env.CI, "solo en la máquina de CI");
+  cleanups.push(await prepareMachines());
+  const releases = await startReleases(OUTSIDE);
+  cleanups.push(releases.close);
+  releases.publish(NEXT);
+  machine = await startMachine("mc-panel-nueva", IP, { MC_PANEL_RELEASES: releases.url });
+  cleanups.push(machine.remove);
+  await machine.put("release/mc-panel.ts", "/srv/mc-panel.ts");
+});
+
+after(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+});
+
+const INSTALL = `node mc-panel.ts install --dir ${DIR} --game-port ${PORT} --host ${IP} --port 4321`;
+const DOCKER = `${INSTALL} --docker-user minecraft --memory 128M`;
+
+/** Deja el server de mentira en su carpeta. */
+async function putServer() {
+  const server = mkdtempSync(join(tmpdir(), "mc-panel-server-"));
+  await buildFakeServer(server, docker);
+  writeFileSync(join(server, "server.properties"), `server-port=${PORT}\n`);
+  await machine.put(server, DIR);
+  rmSync(server, { recursive: true, force: true });
+}
+
+test("con la máquina preparada como dice la guía, instala y maneja el server", async () => {
+  await followGuide(machine, "1. ");
+  await putServer();
+  for (const part of ["2. ", "3. ", "4. "]) await followGuide(machine, part);
+  panel = await openPanel(await machine.run(`${DOCKER} --manage`));
+  await panel.reaches("stopped");
+  await panel.ask("server.start");
+  await panel.reaches("running");
+  await panel.ask("console.send", { command: "say hola" });
+  await panel.until("console.history", (lines) => lines.some(({ text }: { text: string }) => text === "Comando: <say hola>"));
+  await panel.ask("server.stop");
+  await panel.reaches("stopped");
+});
