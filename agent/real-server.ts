@@ -356,7 +356,7 @@ export abstract class WatchedServer implements ReadableServer {
     if (!player) throw neverPlayed(name);
     const { status, since, ipProblem } = player;
     const { bans, bannedIps } = this.#records;
-    return { name, online: status === "online", since, banned: bans.some((ban) => sameName(ban.name, name)), address: this.#log.addressOf(name), ipProblem, bannedIps };
+    return { name, online: status === "online", since, bannedAs: bans.some((ban) => sameName(ban.name, name)) ? [name] : [], address: this.#log.addressOf(name), ipProblem, bannedIps };
   }
 
   protected addressOf(name: string) {

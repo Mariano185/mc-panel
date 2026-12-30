@@ -17,10 +17,12 @@ export function isIpBanOf(reason: string, name: string): boolean {
 /** Los bans de IP que son de ese jugador. */
 export const ipBansOf = (name: string, bannedIps: BannedIp[]) => bannedIps.filter(({ reason }) => isIpBanOf(reason, name));
 
+export const isAddressBanned = (address: string | undefined, bannedIps: BannedIp[]) => bannedIps.some((ban) => ban.address === address);
+
 /** Si la IP de un jugador está baneada: con su nombre en el motivo, o la que se le conoce. Así se sabe qué se libera al sacarle el ban. */
 export function ipBanOf(name: string, address: string | undefined, bannedIps: BannedIp[]): IpBan {
   if (ipBansOf(name, bannedIps).length > 0) return "own";
-  return bannedIps.some((ban) => ban.address === address) ? "other" : null;
+  return isAddressBanned(address, bannedIps) ? "other" : null;
 }
 
 /** Una IP escrita siempre igual, para comparar: una IPv6 se puede escribir de varias formas. null si no es una IP. */

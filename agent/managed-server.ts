@@ -4,7 +4,7 @@ import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./contai
 import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import { inTurn } from "./in-turn.ts";
-import { canonicalAddress } from "./ip-bans.ts";
+import { canonicalAddress, isAddressBanned } from "./ip-bans.ts";
 import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS, type Whitelist } from "./minecraft-server.ts";
 import { sameName } from "./params.ts";
 import { banCommands, kickCommand, listedAs, unbanCommands, whitelistAddCommand, whitelistRemoveCommand, whitelistSwitchCommand } from "./player-commands.ts";
@@ -40,8 +40,12 @@ interface Settings {
   confirmMs?: number;
 }
 
-/** Escribe un comando del juego y espera a ver que haya tenido efecto. `what` es lo que tenía que pasar. */
-type Tell = (command: string, done: () => boolean | Promise<boolean>, what: string) => Promise<void>;
+/** Un comando del juego, cómo se ve que tuvo efecto y qué tenía que pasar. */
+interface Step<Now = void> {
+  command: string;
+  done: (now: Now) => boolean | Promise<boolean>;
+  what: string;
+}
 
 /** Un server de verdad que además se puede manejar: el que corre en un contenedor. */
 export class ManagedServer extends WatchedServer implements MinecraftServer {
@@ -236,74 +240,90 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     void work.catch((error: Error) => console.error(`${problem} ${error.message}`)).then(() => this.look()).catch(() => {});
   }
 
-  kick = (name: string, { reason }: { reason?: string } = {}) =>
-    this.#withGame(async (tell) => {
+  kick = async (name: string, { reason }: { reason?: string } = {}) => {
+    await this.#tellGame(() => {
       const before = this.target(name);
       const left = () => !this.target(name).online || this.target(name).since !== before.since;
-      await tell(kickCommand(before, reason), left, `${name} haya salido`);
+      return [{ command: kickCommand(before, reason), done: left, what: `${name} haya salido` }];
     });
+  };
 
-  ban = (name: string, options: { withIp: boolean; reason?: string }) =>
-    this.#withGame(async (tell) => {
+  ban = async (name: string, options: { withIp: boolean; reason?: string }) => {
+    const { confirmed, problem } = await this.#tellGame(() => {
       const { byName, byIp } = banCommands(this.target(name), options);
-      await tell(byName, () => this.target(name).banned, `${name} haya quedado baneado`);
-      if (!byIp) return { withIp: false };
-      const problem = await problemOf(tell(byIp.command, () => this.#isBanned(byIp.address), "haya quedado baneada"));
-      return problem ? { withIp: false, problem: `El nombre quedó baneado. Con su IP hubo un problema: ${problem}` } : { withIp: true };
+      const steps: Step[] = [{ command: byName, done: () => this.target(name).bannedAs.length > 0, what: `${name} haya quedado baneado` }];
+      if (byIp) steps.push({ command: byIp.command, done: () => isAddressBanned(byIp.address, this.bannedIps), what: "su IP haya quedado baneada" });
+      return steps;
     });
+    return { withIp: confirmed[1] ?? false, problem };
+  };
 
-  unban = (name: string) =>
-    this.#withGame(async (tell) => {
-      const { byName, byIp } = unbanCommands(this.target(name));
-      if (byName) await tell(byName, () => !this.target(name).banned, `a ${name} se le haya sacado el ban`);
-      for (const { address, command } of byIp) {
-        const freed = tell(command, () => !this.#isBanned(address), "se le haya sacado el ban");
-        const problem = byName ? await problemOf(freed) : await freed;
-        if (problem) return { problem: `El nombre ya no está baneado. Con su IP hubo un problema: ${problem}` };
-      }
-      return {};
+  unban = async (name: string) => {
+    const { problem } = await this.#tellGame(() => {
+      const { names, addresses } = unbanCommands(this.target(name));
+      return [
+        ...names.map(({ command, listed }) => ({ command, done: () => !this.target(name).bannedAs.includes(listed), what: `a ${listed} se le haya sacado el ban` })),
+        ...addresses.map(({ command, address }) => ({ command, done: () => !isAddressBanned(address, this.bannedIps), what: "su IP haya quedado libre" })),
+      ];
     });
+    return { problem };
+  };
 
   /** A los que están jugando no los echa. */
   setWhitelistEnabled = (enabled: boolean) =>
-    this.#changeWhitelist((list) => [whitelistSwitchCommand(list, enabled), (now) => now.enabled === enabled, `la lista blanca haya quedado ${enabled ? "prendida" : "apagada"}`]);
+    this.#changeWhitelist((list) => ({
+      command: whitelistSwitchCommand(list, enabled),
+      done: (now) => now.enabled === enabled,
+      what: `la lista blanca haya quedado ${enabled ? "prendida" : "apagada"}`,
+    }));
 
   /** Sin cuentas de Mojang, el juego distingue a los jugadores también por las mayúsculas: si ya jugó, va como él lo escribe. */
   addToWhitelist = async (name: string) => {
     const known = (await this.players()).find((player) => sameName(player.name, name))?.name ?? name;
-    await this.#changeWhitelist((list) => [whitelistAddCommand(list, known), (now) => listedAs(now, name) !== undefined, `${name} haya quedado en la lista blanca`]);
+    await this.#changeWhitelist((list) => ({ command: whitelistAddCommand(list, known), done: (now) => listedAs(now, name) !== undefined, what: `${name} haya quedado en la lista blanca` }));
   };
 
   removeFromWhitelist = (name: string) =>
-    this.#changeWhitelist((list) => [whitelistRemoveCommand(list, name), (now) => listedAs(now, name) === undefined, `${name} haya salido de la lista blanca`]);
+    this.#changeWhitelist((list) => ({ command: whitelistRemoveCommand(list, name), done: (now) => !now.names.includes(listedAs(list, name)!), what: `${name} haya salido de la lista blanca` }));
 
-  /** `change` dice qué comando va, cómo se ve que tuvo efecto y qué tenía que pasar. */
-  #changeWhitelist(change: (list: Whitelist) => [string, (now: Whitelist) => boolean, string]) {
-    return this.#withGame(async (tell) => {
+  async #changeWhitelist(change: (list: Whitelist) => Step<Whitelist>) {
+    await this.#tellGame(async () => {
       const list = await this.whitelist();
       if (!list) throw new ActionError("invalid_state", "El agente no puede leer la lista blanca, así que no la cambia. En su registro dice por qué.");
-      const [command, done, what] = change(list);
-      await tell(command, async () => done((await this.whitelist())!), what);
+      const { done, ...step } = change(list);
+      return [{ ...step, done: async () => done((await this.whitelist())!) }];
     });
   }
 
-  #isBanned = (address: string) => this.bannedIps.some((ban) => ban.address === address);
-
-  /** Hace algo con los comandos del juego, y no con sus archivos, que el server puede pisar. */
-  #withGame<T>(work: (tell: Tell) => Promise<T>): Promise<T> {
+  /**
+   * Hace algo con los comandos del juego, y no con sus archivos, que el server puede pisar. Los manda y espera a ver que cada uno
+   * haya tenido efecto. Falla si no lo tuvo ninguno; si fue solo alguno, dice cuáles y el problema.
+   */
+  #tellGame(plan: () => Step[] | Promise<Step[]>): Promise<{ confirmed: boolean[]; problem?: string }> {
     const limit = Date.now() + this.#confirmMs;
+    const left = () => limit - Date.now();
     const read = () => Promise.all([this.readLog(), this.readPlayers()]).catch(() => {});
     return this.#tellingGame(async () => {
       await read();
-      return work(async (command, done, what) => {
-        if (Date.now() > limit) throw new ActionError("invalid_state", "El server está tardando demasiado: no se hizo nada. Probá de nuevo en un momento.");
-        // Con su nombre completo: así, si un plugin tiene uno que se llama igual, lo hace el juego.
-        await this.sendCommand(`minecraft:${command}`);
-        for (await read(); !(await done()); await read()) {
-          if (Date.now() > limit) throw new ActionError("invalid_state", `No se pudo confirmar que ${what}. Fijate en la consola qué contestó el server.`);
-          await wait(CONFIRM_EVERY_MS);
+      const steps = await plan();
+      // Sin tiempo para ver qué pasó, porque hubo que esperar a otro pedido, es mejor no mandarlo.
+      if (left() < this.#confirmMs / 2) throw new ActionError("invalid_state", "El server está tardando demasiado: no se le pidió nada. Probá de nuevo en un momento.");
+      // Con su nombre completo: así, si un plugin tiene uno que se llama igual, lo hace el juego.
+      const sent = await Promise.race([Promise.allSettled(steps.map(({ command }) => this.sendCommand(`minecraft:${command}`))), wait(left())]);
+      const unsent = steps.map((_, i) => (sent?.[i]?.status === "rejected" ? (sent[i].reason as Error) : null));
+      if (unsent.every(Boolean)) throw unsent[0];
+      for (;;) {
+        await read();
+        const confirmed = await Promise.all(steps.map(({ done }) => done()));
+        if (confirmed.every(Boolean)) return { confirmed };
+        if (left() <= 0 || confirmed.every((done, i) => done || unsent[i])) {
+          const failed = confirmed.indexOf(false);
+          const problem = unsent[failed] ?? new ActionError("invalid_state", `No se pudo confirmar que ${steps[failed]!.what}. Fijate en la consola qué contestó el server.`);
+          if (!confirmed.includes(true)) throw problem;
+          return { confirmed, problem: `Se hizo solo una parte. ${problem.message}` };
         }
-      });
+        await wait(CONFIRM_EVERY_MS);
+      }
     });
   }
 }
@@ -321,10 +341,3 @@ function explain(error: unknown): unknown {
   if (error instanceof NotConfirmed) return new ActionError("invalid_state", "No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
   return error;
 }
-
-/** Por qué no se pudo hacer algo, o null si se pudo. */
-const problemOf = (work: Promise<void>) =>
-  work.then(() => null, (error: unknown) => {
-    if (error instanceof ActionError) return error.message;
-    throw error;
-  });
