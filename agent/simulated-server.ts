@@ -2,14 +2,14 @@ import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import { cheatPage } from "./cheat-page.ts";
 import {
-  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type IpBan, type MetricsSample,
+  type ActivityItem, type ActivityKind, type ActivityQuery, type Amounts, type BlockWork, type Cheat, type CheatDetail, type CheatPage, type CheatQuery, type ConsoleLine, type ConsoleLineKind, type GameMode, type HistoryRange, type MetricsSample,
   type MinecraftServer, type Player, type PanelAction, type PluginState, type NotedProblem, type ServerEvent, type ServerState, type ServerStatus, SHUTDOWN_NOTICE_SECONDS, type TypedCommand, type UsageHistory, type UsedCommand,
   type Whitelist,
 } from "./minecraft-server.ts";
 import { isCheatMode, MODE_NAMES } from "./game-modes.ts";
-import { ipBanReason, isIpBanOf } from "./ip-bans.ts";
+import { ipBanOf } from "./ip-bans.ts";
 import { playersIn } from "./pages.ts";
-import { sameName } from "./params.ts";
+import { banCommands, kickCommand, listedAs, neverPlayed, type Target, unbanCommands, whitelistAddCommand, whitelistRemoveCommand, whitelistSwitchCommand } from "./player-commands.ts";
 import { RANGE_LENGTH } from "./ranges.ts";
 import { addConsoleLine, addSample, LATEST_ITEMS, nextId } from "./recent.ts";
 import { hideAddresses } from "./server-log.ts";
@@ -313,56 +313,41 @@ export class SimulatedServer implements MinecraftServer {
     return this.#players.map((player) => ({
       ...player,
       ipKnown: this.#addresses.has(player.name),
-      ipBan: this.#ipBan(player),
+      ipBan: ipBanOf(player.name, this.#addresses.get(player.name), this.#bans()),
       ...(player.status === "online" && this.#cheating.get(player.name)?.mode === "creative" && { creative: true }),
     }));
   }
 
-  /** Si su IP está baneada, y si ese ban es suyo: así se sabe qué se libera al sacarle el ban. */
-  #ipBan(player: Player): IpBan {
-    if (this.#ipBansOf(player.name).length > 0) return "own";
-    return this.#ipBanned(player) ? "other" : null;
+  #bans() {
+    return [...this.#bannedIps].map(([address, reason]) => ({ address, reason }));
   }
 
-  /** Las IPs baneadas con su nombre en el motivo. */
-  #ipBansOf(name: string): string[] {
-    return [...this.#bannedIps].filter(([, reason]) => isIpBanOf(reason, name)).map(([address]) => address);
+  /** Lo que se sabe de alguien que ya jugó. */
+  #target(name: string): Target {
+    const player = this.#find(name);
+    return { name: player.name, online: player.status === "online", banned: player.status === "banned", address: this.#addresses.get(player.name), bannedIps: this.#bans() };
   }
 
   #learnAddress(player: Player) {
     this.#addresses.set(player.name, inventedAddress(this.#players.indexOf(player)));
   }
 
-  /** Como lo haría el agente con el server verdadero: escribe el comando en la consola. */
+  /** Lo que sigue se hace como con un server de verdad: escribiendo en la consola. */
   async kick(name: string, { reason }: { reason?: string } = {}) {
-    const player = this.#find(name);
-    if (player.status !== "online") throw new ActionError("invalid_state", `${player.name} no está conectado.`);
-    await this.sendCommand(withReason(`kick ${player.name}`, reason));
+    await this.sendCommand(kickCommand(this.#target(name), reason));
   }
 
-  async ban(name: string, { withIp, reason }: { withIp: boolean; reason?: string }) {
-    const player = this.#find(name);
-    const address = this.#addresses.get(player.name);
-    const ipBan = this.#ipBan(player);
-    if (player.status === "banned") {
-      throw new ActionError("invalid_state", alreadyBanned(player.name, { ipBan, couldAddIp: withIp && address !== undefined && ipBan === null }));
-    }
-    await this.sendCommand(withReason(`ban ${player.name}`, reason));
-    // Si su IP ya está baneada, con otro motivo, queda como está: no hay nada que sumar.
-    if (!withIp || !address || this.#bannedIps.has(address)) return { withIp: false };
-    await this.sendCommand(`ban-ip ${address} ${ipBanReason(player.name, reason)}`);
-    return { withIp: true };
+  async ban(name: string, options: { withIp: boolean; reason?: string }) {
+    const { byName, byIp } = banCommands(this.#target(name), options);
+    await this.sendCommand(byName);
+    if (byIp) await this.sendCommand(byIp.command);
+    return { withIp: byIp !== null };
   }
 
   async unban(name: string) {
-    const player = this.#find(name);
-    const addresses = this.#ipBansOf(player.name);
-    if (player.status !== "banned" && addresses.length === 0) {
-      const other = this.#ipBanned(player) ? " Su IP sí, por otro ban, que desde acá no se saca." : "";
-      throw new ActionError("invalid_state", `${name} no está baneado.${other}`);
-    }
-    if (player.status === "banned") await this.sendCommand(`pardon ${player.name}`);
-    for (const address of addresses) await this.sendCommand(`pardon-ip ${address}`);
+    const { byName, byIp } = unbanCommands(this.#target(name));
+    if (byName) await this.sendCommand(byName);
+    for (const { command } of byIp) await this.sendCommand(command);
   }
 
   async whitelist() {
@@ -373,27 +358,17 @@ export class SimulatedServer implements MinecraftServer {
     return { enabled: this.#whitelist.enabled, names: [...this.#whitelist.names] };
   }
 
-  /** Cómo figura en la lista, sin que cuenten las mayúsculas. */
-  #whitelisted(name: string): string | undefined {
-    return this.#whitelist.names.find((other) => sameName(other, name));
-  }
-
-  /** Como lo haría el agente con el server verdadero: escribe el comando en la consola. A los que están jugando no los echa. */
+  /** A los que están jugando no los echa. */
   async setWhitelistEnabled(enabled: boolean) {
-    if (this.#whitelist.enabled === enabled) throw new ActionError("invalid_state", `La lista blanca ya está ${enabled ? "prendida" : "apagada"}.`);
-    await this.sendCommand(`whitelist ${enabled ? "on" : "off"}`);
+    await this.sendCommand(whitelistSwitchCommand(this.#whitelist, enabled));
   }
 
-  /** Cualquier nombre sirve, aunque nunca haya entrado. */
   async addToWhitelist(name: string) {
-    const listed = this.#whitelisted(name);
-    if (listed) throw new ActionError("invalid_state", `${listed} ya está en la lista blanca.`);
-    await this.sendCommand(`whitelist add ${name}`);
+    await this.sendCommand(whitelistAddCommand(this.#whitelist, name));
   }
 
   async removeFromWhitelist(name: string) {
-    if (!this.#whitelisted(name)) throw new ActionError("invalid_state", `${name} no está en la lista blanca.`);
-    await this.sendCommand(`whitelist remove ${name}`);
+    await this.sendCommand(whitelistRemoveCommand(this.#whitelist, name));
   }
 
   recordAction({ kind, ...action }: PanelAction) {
@@ -524,7 +499,7 @@ export class SimulatedServer implements MinecraftServer {
 
   /** Si alguien desconectado puede entrar: su IP no está baneada y, si la lista blanca está prendida, figura en ella. */
   #mayEnter(player: Player) {
-    return !this.#ipBanned(player) && (!this.#whitelist.enabled || this.#whitelisted(player.name) !== undefined);
+    return !this.#ipBanned(player) && (!this.#whitelist.enabled || listedAs(this.#whitelist, player.name) !== undefined);
   }
 
   /** Si entraría desde una IP baneada, con el motivo que sea. Es la IP que se conoce. */
@@ -618,22 +593,11 @@ export class SimulatedServer implements MinecraftServer {
 
   #find(name: string) {
     const player = this.#players.find((other) => other.name === name);
-    if (!player) throw new ActionError("not_found", `${name} nunca jugó en este server.`);
+    if (!player) throw neverPlayed(name);
     return player;
   }
 
   #pick<T>(items: T[]): T | undefined {
     return items[Math.floor(this.#random() * items.length)];
   }
-}
-
-/** Un comando para echar o banear, con el motivo al final si hay. */
-const withReason = (command: string, reason: string | undefined) => (reason ? `${command} ${reason}` : command);
-
-/** Qué pasó si se pide banear a alguien que ya está baneado. `couldAddIp`: se pidió también la IP, se conoce y no está baneada. */
-function alreadyBanned(name: string, { ipBan, couldAddIp }: { ipBan: IpBan; couldAddIp: boolean }) {
-  if (ipBan === "own") return `${name} ya estaba baneado, también por IP. No se cambió nada.`;
-  if (ipBan === "other") return `${name} ya estaba baneado, y su IP también, por otro ban. No se cambió nada.`;
-  const unchanged = `${name} ya estaba baneado, solo por el nombre. No se cambió nada`;
-  return couldAddIp ? `${unchanged}: para banear también su IP, sacale el ban y volvé a banearlo.` : `${unchanged}.`;
 }

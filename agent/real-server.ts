@@ -4,10 +4,10 @@ import type { CheatFiles } from "./cheat-files.ts";
 import { cheatPage } from "./cheat-page.ts";
 import type { GameStatus } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
-import { isIpBanOf } from "./ip-bans.ts";
+import { ipBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
   ServerState, ServerStatus, Shutdown, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -446,17 +446,9 @@ export abstract class WatchedServer implements ReadableServer {
     return [...players.values()].map((player) => ({
       ...player,
       ipKnown: this.#log.addressOf(player.name) !== undefined,
-      ipBan: this.#ipBan(player.name),
+      ipBan: ipBanOf(player.name, this.#log.addressOf(player.name), this.#records.bannedIps),
       ...(inCreative(player) && { creative: true }),
     }));
-  }
-
-  /** Si su IP está baneada: con su nombre en el motivo, o la que se le conoce del registro. */
-  #ipBan(name: string): IpBan {
-    const { bannedIps } = this.#records;
-    if (bannedIps.some(({ reason }) => isIpBanOf(reason, name))) return "own";
-    const known = this.#log.addressOf(name);
-    return bannedIps.some(({ address }) => address === known) ? "other" : null;
   }
 
   #status(): ServerStatus {

@@ -948,7 +948,7 @@ test("agregar a alguien que ya está, sacar a quien no está o repetir prender y
 
   // Sacar con otras mayúsculas saca el que está.
   assert.deepEqual(await consoleDuring(socketPath, () => done(socketPath, "whitelist.remove", { name: "mateamargo" })), [
-    "command: whitelist remove mateamargo",
+    "command: whitelist remove MateAmargo",
     "info: Removed MateAmargo from the whitelist",
   ]);
   // Ya prendida y vacía, sigue diciendo que ya está prendida.
