@@ -99,15 +99,15 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
 
   #requestShutdown(restart: boolean) {
     return this.#alone(async () => {
-      if (this.shutdown) throw new ActionError("invalid_state", `El server ya está por ${this.shutdown.restart ? "reiniciarse" : "apagarse"}.`);
-      const service = await this.#askDocker();
-      // Por si alguien entró recién.
+      // Por si alguien entró recién, o quedó un apagado sin hacer y se retoma ahora.
       await this.#lookSoon();
+      const service = await this.#askDocker();
+      if (this.shutdown) throw new ActionError("invalid_state", `El server ya está por ${this.shutdown.restart ? "reiniciarse" : "apagarse"}.`);
       const { state, problem, playersOnline } = await this.status();
       if (isOff(service.state)) throw new ServerOff();
       const closing = service.state === "deactivating";
-      // Si el juego no contesta o el apagado no termina, pedirlo es la forma de salir.
-      if (problem !== (closing ? "stop_stuck" : "not_responding")) requireRunning(closing ? "stopping" : state);
+      // Si el juego no contesta o el apagado no termina, pedirlo es la forma de salir. También si el que no termina es un `stop` escrito en el juego.
+      if (problem !== "stop_stuck" && (closing || problem !== "not_responding")) requireRunning(closing ? "stopping" : state);
       this.#setOrder({ restart, run: service.startedAt! });
       await this.#carryOut(restart, playersOnline);
     });
