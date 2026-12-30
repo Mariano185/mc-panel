@@ -56,6 +56,39 @@ class CommandWatchTest {
   }
 
   @Test
+  void desdeLaConsolaSeAnotaEnteroYConSuNumero() {
+    game.typeInConsole("give MateAmargo diamond 3");
+    game.typeInConsole(" /minecraft:effect give @a speed ");
+    game.typeInConsole("execute as MateAmargo run give @s diamond");
+    game.expectNotes(
+        "command null {\"command\":\"give\",\"args\":\"MateAmargo diamond 3\",\"console\":true,\"typed\":\"give MateAmargo diamond 3\",\"order\":\"" + FakeGame.order(1) + "\"}",
+        "command null {\"command\":\"effect\",\"args\":\"give @a speed\",\"console\":true,\"typed\":\"minecraft:effect give @a speed\",\"order\":\"" + FakeGame.order(2) + "\"}",
+        "command null {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true,\"console\":true,\"typed\":\"execute as MateAmargo run give @s diamond\",\"order\":\"" + FakeGame.order(3) + "\"}");
+  }
+
+  @Test
+  void porRconSeAnotaSinNumero() {
+    game.sendByRcon("give MateAmargo diamond 3");
+    game.expectNotes("command null {\"command\":\"give\",\"args\":\"MateAmargo diamond 3\",\"console\":true,\"typed\":\"give MateAmargo diamond 3\"}");
+  }
+
+  @Test
+  void unBloqueDeComandosNoSeAnota() {
+    game.runInCommandBlock("give @a diamond");
+    game.runInCommandBlock("execute as @a run effect give @s speed");
+    game.expectNotes();
+  }
+
+  @Test
+  void deLaConsolaTampocoLleganOtrosNiLosQueNoExisten() {
+    for (var command : new String[] {"login secreto", "authme:login secreto", "say give @a diamond", "execute run say run give secreto", "otro:give @a diamond", "list", ""}) {
+      game.typeInConsole(command);
+      game.sendByRcon(command);
+    }
+    game.expectNotes();
+  }
+
+  @Test
   void otroRunAdentroDeExecuteNoLoEsconde() {
     var note = "command MateAmargo {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true}";
     amargo.type("/execute if entity @s[name=!\"x run say y\"] run give @s diamond");
