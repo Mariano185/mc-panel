@@ -32,7 +32,7 @@ export class LogFile {
   /**
    * Las líneas completas que se escribieron desde la última vez. Si el archivo todavía no existe, ninguna.
    * Cuando el server arranca, guarda el registro con otro nombre y empieza uno nuevo: se termina de leer
-   * el viejo, que sigue abierto, y se sigue con el nuevo desde el principio.
+   * el viejo, que sigue abierto, y la próxima vez se sigue con el nuevo, desde el principio. Si no se lo puede abrir, se prueba en la otra.
    */
   async read(): Promise<LogRead> {
     if (!this.#file) {
@@ -45,18 +45,17 @@ export class LogFile {
         this.#skipFirst = true;
       }
     }
-    const lines = await this.#readNew(this.#file);
-    if (await this.#replaced(this.#file)) {
-      lines.push(...(await this.#readNew(this.#file)));
+    const file = this.#file;
+    const lines = await this.#readNew(file);
+    const replaced = await this.#replaced(file);
+    if (replaced) {
+      lines.push(...(await this.#readNew(file)));
       // Lo que quedó sin salto de línea ya no se va a completar.
       if (this.#partial.length > 0) lines.push(this.#partial.toString("utf8"));
-      await this.#file.close();
-      this.#file = await this.#open();
-      this.#position = 0;
-      this.#partial = Buffer.alloc(0);
-      if (this.#file) lines.push(...(await this.#readNew(this.#file)));
+      [this.#file, this.#position, this.#partial] = [null, 0, Buffer.alloc(0)];
     }
-    const { mtimeMs } = this.#file ? await this.#file.stat() : { mtimeMs: Date.now() };
+    const { mtimeMs } = await file.stat();
+    if (replaced) await file.close();
     return { lines, writtenAt: mtimeMs };
   }
 
