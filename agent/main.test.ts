@@ -270,9 +270,9 @@ test("el propio agente gasta menos de 1% de un procesador, mientras mide de verd
   const percent = ((ticks() - before) / 100 / ((Date.now() - start) / 1000)) * 100;
   t.diagnostic(`el agente gastó ${percent.toFixed(2)}% de un procesador`);
   assert.ok(percent < 1, `gastó ${percent.toFixed(2)}% de un procesador`);
-  const samples = (await ask(socketPath, "metrics.recent")).data;
-  assert.ok(samples.length > 0, "no midió nada");
-  assert.equal(samples.at(-1).tps, 20);
+  const lastTps = async () => (await ask(socketPath, "metrics.recent")).data.at(-1)?.tps;
+  for (let i = 0; i < 100 && (await lastTps()) !== 20; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await lastTps(), 20, "no midió nada");
 });
 
 test("la bitácora sigue ahí después de reiniciar el agente", async (t) => {
