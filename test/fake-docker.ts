@@ -42,6 +42,9 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     rootless: true,
     /** Lo que le pidieron que cree. */
     created: [] as any[],
+    /** Si guarda y cierra apenas se lo piden. Si no, cuando se llame a `finishStop`. */
+    stopsAtOnce: true,
+    finishStop: () => {},
     /** Si ya tiene la imagen de Java. */
     images: true,
     /** Por qué no la puede bajar. */
@@ -93,6 +96,18 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       if ((current.State as { Running?: unknown }).Running) return response.writeHead(304).end();
       docker.container = container("prendido", { startedAt: Date.now() });
       return response.writeHead(204).end();
+    }
+    if (path === `/containers/${name}/stop` || path === `/containers/${name}/restart`) {
+      // Sin límite: con uno, Docker lo corta a la fuerza cuando se vence.
+      if (searchParams.get("t") !== "-1") return send(500, { message: "falta t=-1" });
+      const startedAt = Date.parse((current!.State as { StartedAt: string }).StartedAt);
+      docker.killedAt = Date.now();
+      docker.finishStop = () => {
+        docker.container = path.endsWith("restart") ? container("prendido", { startedAt: Date.now() }) : container("apagado pedido", { startedAt, finishedAt: Date.now() });
+        response.writeHead(204).end();
+      };
+      if (docker.stopsAtOnce) docker.finishStop();
+      return;
     }
     if (path === "/events") {
       const since = Number(searchParams.get("since")) * 1000;

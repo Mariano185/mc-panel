@@ -58,15 +58,10 @@ test("dos comandos mandados a la vez llegan enteros, uno después del otro", asy
 });
 
 test("lo que todavía no se puede hacer bien se rechaza con una explicación, sin mandarle nada al server", async (t) => {
-  const { docker, send, ask, activity } = await manage(t);
-  for (const command of ["stop", "/STOP", "minecraft:restart"]) {
-    const { ok, error } = await send(command);
-    assert.deepEqual([ok, error.code], [false, "invalid_state"], command);
-    assert.match(error.message, /todavía no se puede (apagar|reiniciar)/);
-  }
+  const { docker, ask, activity } = await manage(t);
   const player = { name: "Lunita22" };
   for (const [action, params] of [
-    ["server.stop"], ["server.restart"], ["players.kick", player], ["players.ban", player], ["players.unban", player],
+    ["players.kick", player], ["players.ban", player], ["players.unban", player],
     ["whitelist.enable"], ["whitelist.disable"], ["whitelist.add", player], ["whitelist.remove", player],
   ] as const) {
     assert.match((await ask(action, params)).error.message, /todavía no se puede/, action);
@@ -190,4 +185,57 @@ test("si no existe lo crea antes de prenderlo, y si no puede queda con problemas
   await until("running");
   assert.equal(docker.created.length, 1);
   assert.deepEqual(changes().slice(-2), ["create", "start"]);
+});
+
+test("Apagar espera a que guarde, y queda apagado y anotado", async (t) => {
+  const { docker, world, ask, until, activity, changes } = await manage(t);
+  docker.stopsAtOnce = false;
+  assert.equal((await ask("server.stop")).ok, true);
+  const status = (await ask("server.status")).data;
+  assert.deepEqual([status.state, status.shutdown], ["stopping", null]);
+  assert.match((await ask("server.stop")).error.message, /guardando el mundo/);
+  assert.match((await ask("server.restart")).error.message, /guardando el mundo/);
+  world.game = null;
+  docker.finishStop();
+  await until("stopped");
+  assert.deepEqual(changes(), ["stop"]);
+  assert.deepEqual((await activity()).map(({ kind, by }) => [kind, by]), [["stop", "MateAmargo"], ["stopped", undefined]]);
+});
+
+test("Reiniciar lo apaga y lo vuelve a prender, y no es una caída", async (t) => {
+  const { docker, world, ask, until, activity, changes } = await manage(t);
+  docker.stopsAtOnce = false;
+  assert.equal((await ask("server.restart")).ok, true);
+  await until("stopping");
+  world.game = null;
+  docker.finishStop();
+  await until("starting");
+  world.game = GAME;
+  assert.equal((await until("running")).crashedAt, null);
+  assert.deepEqual(changes(), ["restart"]);
+  assert.deepEqual((await activity()).map(({ kind }) => kind), ["restart", "stopped", "started"]);
+});
+
+test("un apagado que no termina queda con problemas, y nadie lo corta", async (t) => {
+  const { docker, world, ask, until, changes } = await manage(t);
+  docker.stopsAtOnce = false;
+  await ask("server.stop");
+  await until("stopping");
+  world.late = 4 * 60 * S;
+  assert.equal((await until("problem")).problem, "stop_stuck");
+  // Se puede volver a pedir, y tampoco lo corta.
+  assert.equal((await ask("server.stop")).ok, true);
+  assert.deepEqual(changes(), ["stop", "stop"]);
+  docker.finishStop();
+  world.game = null;
+  await until("stopped");
+});
+
+test("stop y restart escritos en la consola pasan por Apagar y Reiniciar", async (t) => {
+  for (const [command, change] of [["/STOP", "stop"], ["minecraft:stop", "stop"], ["restart", "restart"]] as const) {
+    const { docker, send, changes, activity } = await manage(t);
+    assert.equal((await send(command)).ok, true);
+    assert.deepEqual([changes(), docker.input], [[change], ""]);
+    assert.ok((await activity()).some(({ kind, by }) => kind === change && by === "MateAmargo"));
+  }
 });
