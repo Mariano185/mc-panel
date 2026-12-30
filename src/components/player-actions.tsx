@@ -4,7 +4,7 @@ import type { Player, ServerStatus, Whitelist } from "../../agent/minecraft-serv
 import { useAction } from "@/hooks/use-action";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
-import { whyNoPlayerActions } from "@/lib/players";
+import { whyNameOnly, whyNoPlayerActions } from "@/lib/players";
 import { mayReturn } from "@/lib/whitelist";
 import { BlockButton } from "./ui/block-button";
 import { ConfirmDialog, openerProps } from "./ui/confirm-dialog";
@@ -76,9 +76,7 @@ function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; 
   // Viene marcada: así el ban es más difícil de esquivar.
   const [withIp, setWithIp] = useState(true);
   const ipHint = useId();
-  // Sin su IP, o si ya está baneada por otro ban, se banea solo el nombre.
-  const canBanIp = player.ipKnown && player.ipBan === null;
-  const nameOnly = !player.ipKnown ? "No se conoce su IP" : "Su IP ya está baneada por otro ban";
+  const nameOnly = whyNameOnly(player);
   return (
     <ConfirmDialog
       trigger={<BlockButton variant="destructive" {...opener}>Banear</BlockButton>}
@@ -88,11 +86,11 @@ function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; 
         reason.clear();
         setWithIp(true);
       }}
-      onConfirm={() => reason.check() && void onBan(reason.text, withIp && canBanIp)}
+      onConfirm={() => reason.check() && void onBan(reason.text, withIp && !nameOnly)}
       fields={
         <>
           <ReasonField {...reason} hint="Lo ve cuando intenta entrar." />
-          {canBanIp ? (
+          {!nameOnly ? (
             <label className="mt-4 flex items-start gap-3">
               <input
                 type="checkbox"
