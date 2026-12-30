@@ -20,6 +20,16 @@ export class ActionError extends Error {
   }
 }
 
+/** Se mandó, pero no se vio que tuviera efecto. Puede tenerlo después: por eso dice qué comandos fueron. */
+export class Unconfirmed extends ActionError {
+  readonly commands: string[];
+
+  constructor(message: string, commands: string[]) {
+    super("invalid_state", message);
+    this.commands = commands;
+  }
+}
+
 /** Por qué no se puede hacer algo, según cómo está el server. */
 export const STATE_REASONS: Record<ServerState, string> = {
   running: "El server ya está prendido.",

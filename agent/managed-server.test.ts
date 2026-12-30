@@ -115,7 +115,7 @@ test("si Docker no contesta el error lo dice enseguida, también para los que es
   assert.equal((await send("say volvió")).ok, true);
 });
 
-test("si el server o Docker se cortan justo al mandarlo, no se da por mandado", async (t) => {
+test("si el server o Docker se cortan justo al mandarlo, dice que no se sabe, y queda anotado quién lo mandó", async (t) => {
   const { docker, send, activity } = await manage(t);
   const cuts = {
     "se apagó": () => void (docker.container = container("apagado pedido")),
@@ -125,9 +125,9 @@ test("si el server o Docker se cortan justo al mandarlo, no se da por mandado", 
   for (const [what, cut] of Object.entries(cuts)) {
     docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
     docker.onInput = cut;
-    assert.match((await send("say hola")).error?.message, /No se sabe si el server lo recibió/, what);
+    assert.match((await send(`say ${what}`)).error?.message, /No se sabe si el server lo recibió/, what);
   }
-  assert.deepEqual(await activity(), []);
+  assert.deepEqual((await activity()).map(({ command, by }) => [command, by]), Object.keys(cuts).map((what) => [`say ${what}`, "MateAmargo"]));
 });
 
 test("si el contenedor no deja escribirle, el comando falla y lo dice", async (t) => {
