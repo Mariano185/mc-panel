@@ -87,6 +87,30 @@ test("si el puerto está ocupado, o el contenedor es de otro server, lo dice", a
   }
 });
 
+test("si el server no ve la IP de quien entra, lo dice", async (t) => {
+  const { docker, check } = await machine(t);
+  docker.seenAs = "172.17.0.1";
+  const { code, output } = await check();
+  assert.equal(code, 1);
+  assert.match(output, /a todos con 172\.17\.0\.1/);
+  docker.seenAs = "";
+  assert.match((await check()).output, /No se pudo entrar a un contenedor de prueba/);
+  // Los contenedores de prueba se apagan, y Docker los borra solo.
+  assert.equal(docker.others.size, 0);
+  assert.ok(docker.created.length === 2 && docker.created.every(({ HostConfig }) => HostConfig.AutoRemove));
+});
+
+test("si falta la imagen de Java la baja, y si no puede lo dice", async (t) => {
+  const { docker, check } = await machine(t);
+  docker.images = false;
+  assert.deepEqual(await check(), { code: 0, output: "Bajando la imagen de Java\n" });
+  docker.images = false;
+  docker.pullProblem = "no hay lugar en el disco";
+  const { code, output } = await check();
+  assert.equal(code, 1);
+  assert.match(output, /- No se pudo probar con un contenedor: .*no hay lugar en el disco/);
+});
+
 test("con un Docker que no sirve, dice cuál es el problema y dónde está cómo arreglarlo", async (t) => {
   const { docker, check } = await machine(t);
   const fails = async (problem: RegExp) => {
