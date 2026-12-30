@@ -15,7 +15,7 @@ function reads<P, R>(check: ParamsCheck<P>, run: (server: ReadableServer, params
  * Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. `describe` dice cómo queda en la bitácora:
  * se anota recién cuando el server la aceptó, a nombre de la cuenta que la pidió. Si la hizo a medias se anota igual, y falla diciendo qué faltó.
  */
-function changes<P, R extends Outcome | void>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<R>, describe: (params: P, result: R) => Omit<PanelAction, "by"> | null = () => null) {
+function changes<P, R extends Outcome | void>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P, by: string) => Promise<R>, describe: (params: P, result: R) => Omit<PanelAction, "by"> | null = () => null) {
   return {
     changes: true,
     check,
@@ -23,7 +23,7 @@ function changes<P, R extends Outcome | void>(check: ParamsCheck<P>, run: (serve
       if (server.readOnly) throw new ActionError("read_only", "El agente está en solo lectura: puede mirar el server, pero no cambiar nada.");
       const by = accountName(account);
       const params = check(value);
-      const result = await run(server, params);
+      const result = await run(server, params, by);
       const action = describe(params, result);
       if (action) server.recordAction({ ...action, by });
       if (result?.problem) throw new ActionError("invalid_state", result.problem);
@@ -40,11 +40,11 @@ export const actions = {
 
   "console.history": reads(params({}), (server) => server.consoleHistory()),
   // Se manda sin confirmación: quien escribe un comando ya sabe lo que hace.
-  "console.send": changes(params({ command: consoleCommand }), (server, { command }) => {
+  "console.send": changes(params({ command: consoleCommand }), (server, { command }, by) => {
     const power = powerCommand(command);
     if (power === "stop") return server.stop({ command });
     if (power === "restart") return server.restart({ command });
-    return server.sendCommand(command);
+    return server.sendCommand(command, by);
   }, ({ command }) => {
     const power = powerCommand(command);
     return power ? { kind: power } : { kind: "command", ...commandToNote(command) };
