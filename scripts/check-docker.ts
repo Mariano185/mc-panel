@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs, promisify } from "node:util";
@@ -11,8 +12,8 @@ import { Docker, DockerDown } from "../agent/docker.ts";
 import { parseJavaProperties } from "../agent/server-properties.ts";
 import { parseTimeout } from "../agent/systemd.ts";
 
-const { values } = parseArgs({ options: { dir: { type: "string" }, port: { type: "string" } } });
-const [dir, port] = [resolve(values.dir!), Number(values.port)];
+const { values } = parseArgs({ options: { dir: { type: "string" }, port: { type: "string" }, container: { type: "string" } } });
+const [dir, port, container] = [resolve(values.dir!), Number(values.port), values.container!];
 
 const { username, uid } = userInfo();
 const RUNTIME_DIR = `/run/user/${uid}`;
@@ -71,7 +72,28 @@ async function folderProblems(): Promise<string[]> {
   return problems;
 }
 
-const problems = [...(await dockerProblems()), ...(await machineProblems()), ...(await folderProblems())];
+/** Lo que se usa de lo que dice Docker de un contenedor. */
+interface Found {
+  Mounts?: { Source: string }[];
+  HostConfig?: { PortBindings?: Record<string, unknown> };
+}
+
+/** Si hay lugar para el contenedor. Puede existir de una instalación anterior: desinstalar el panel no lo borra. */
+async function placeProblems(): Promise<string[]> {
+  const found = (await docker.get(`/containers/${container}/json`)) as Found | null;
+  if (found) {
+    const isOurs = found.Mounts?.some(({ Source }) => Source === dir) && found.HostConfig?.PortBindings?.[`${port}/tcp`];
+    return isOurs ? [] : [`Ya hay un contenedor ${container}, con otra carpeta u otro puerto. Si no se usa más, apagalo y borralo, como ${username}, con: docker rm ${container}`];
+  }
+  const isFree = await new Promise<boolean>((done) => {
+    const probe = createServer().once("error", () => done(false));
+    probe.listen(port, () => probe.close(() => done(true)));
+  });
+  return isFree ? [] : [`El puerto ${port} ya lo usa otro programa. Si es el server viejo, apagalo.`];
+}
+
+const broken = await dockerProblems();
+const problems = [...broken, ...(await machineProblems()), ...(await folderProblems()), ...(broken.length > 0 ? [] : await placeProblems())];
 if (problems.length > 0) {
   console.error(["Así no se puede tener el server en Docker:", ...problems.map((problem) => `- ${problem}`)].join("\n"));
   console.error("Cómo preparar la máquina: https://github.com/Mariano185/mc-panel/blob/main/docs/docker.md");

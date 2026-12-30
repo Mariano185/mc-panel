@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { freePort } from "../scripts/free-port.ts";
-import { startFakeDocker } from "./fake-docker.ts";
+import { container, startFakeDocker } from "./fake-docker.ts";
 
 /** Una máquina de mentira donde todo está bien, y lo que dice la comprobación. */
 async function machine(t: TestContext) {
@@ -28,7 +29,7 @@ async function machine(t: TestContext) {
     answers, dir, port, properties,
     check: () =>
       new Promise<{ code: number; output: string }>((resolve) => {
-        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", dir, "--port", String(port)], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
+        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", dir, "--port", String(port), "--container", "server-de-prueba"], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
           resolve({ code: child.exitCode!, output: stdout + stderr }));
       }),
   };
@@ -69,6 +70,21 @@ test("si a la carpeta del server le falta algo, dice todo junto", async (t) => {
   assert.match((await check()).output, /No se pudo revisar de quién son/);
   rmSync(join(dir, "server.properties"));
   assert.match((await check()).output, /no puede leer \S+server\.properties\. .*chown -R/);
+});
+
+test("si el puerto está ocupado, o el contenedor es de otro server, lo dice", async (t) => {
+  const { docker, dir, port, check } = await machine(t);
+  const other = createServer().listen(port);
+  assert.match((await check()).output, /puerto \d+ ya lo usa otro programa/);
+  // El de una instalación anterior puede estar prendido.
+  const own = { ...container("prendido")!, Mounts: [{ Source: dir }], HostConfig: { PortBindings: { [`${port}/tcp`]: [] } } };
+  docker.container = own;
+  assert.equal((await check()).code, 0);
+  other.close();
+  for (const change of [{ Mounts: [{ Source: "/srv/otro" }] }, { HostConfig: { PortBindings: {} } }]) {
+    docker.container = { ...own, ...change };
+    assert.match((await check()).output, /Ya hay un contenedor server-de-prueba[^]*docker rm server-de-prueba/);
+  }
 });
 
 test("con un Docker que no sirve, dice cuál es el problema y dónde está cómo arreglarlo", async (t) => {
