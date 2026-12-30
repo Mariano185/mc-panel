@@ -58,8 +58,11 @@ export class ServerContainer {
   #startingSince: number | null = null;
   /** Lo que se le está pidiendo a Docker para apagarlo, y desde cuándo. */
   #closing: { restart: boolean; since: number } | null = null;
-  /** Cuándo no se lo pudo prender. */
+  /** Cuándo no se lo pudo prender, o se dejó de intentar. */
   #failedAt: number | null = null;
+  /** Si se lo está apagando porque no arranca. */
+  #givingUp = false;
+  #gaveUp: Promise<void> = Promise.resolve();
   /** Si ya avisó que no existe. */
   #toldMissing = false;
 
@@ -77,6 +80,7 @@ export class ServerContainer {
   /** Cómo está. Ante algo que no se entiende falla: es preferible no saber a mostrar un estado inventado. */
   async look(): Promise<Service> {
     const service = await this.#look();
+    if (this.#givingUp && this.#startingSince === null) return { ...service, state: "failed", timedOut: false, offAt: this.#failedAt };
     if (service.state !== "inactive" && service.state !== "failed") return service;
     // Docker todavía no lo prendió, o no pudo.
     if (this.#closing?.restart) return { ...service, state: "activating", startedAt: service.offAt };
@@ -140,6 +144,8 @@ export class ServerContainer {
     this.#startingSince = Date.now();
     this.#failedAt = null;
     try {
+      // Docker puede tardar unos segundos en dejar de intentar: prenderlo antes no serviría.
+      await this.#gaveUp;
       const start = () => this.#docker.post(`${this.#path}/start`);
       if (await start()) return;
       await this.create(await options());
@@ -160,6 +166,15 @@ export class ServerContainer {
 
   /** Igual que apagarlo, y Docker lo vuelve a prender. */
   restart = () => this.#close(true);
+
+  /** Deja de intentar: Docker lo volvería a prender para siempre. Desde ya figura que no pudo arrancar. */
+  giveUp(): Promise<void> {
+    this.#failedAt = Date.now();
+    this.#givingUp = true;
+    const stopped = this.stop().finally(() => (this.#givingUp = false));
+    this.#gaveUp = stopped.catch(() => {});
+    return stopped;
+  }
 
   async #close(restart: boolean): Promise<void> {
     this.#closing = { restart, since: Date.now() };

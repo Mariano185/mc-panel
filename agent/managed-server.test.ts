@@ -349,3 +349,46 @@ test("si Docker se corta justo cuando hay que apagarlo, se apaga cuando vuelve",
   await eventually(server, () => changes().length > 0);
   assert.deepEqual(changes(), ["stop"]);
 });
+
+test("si no logra arrancar deja de intentar y lo dice, y se puede probar de nuevo", async (t) => {
+  const { docker, world, server, ask, until, activity, changes } = await manage(t);
+  world.game = null;
+  // Venía andando, con varias caídas a lo largo de los días.
+  const attempt = (restarts: number) => {
+    const at = Date.now();
+    docker.container = container("esperando para volver", { startedAt: at - 10, finishedAt: at }, restarts);
+    return server.look();
+  };
+  world.game = GAME;
+  docker.container = container("prendido", { startedAt: Date.now() - 60 * S }, 40);
+  await server.look();
+  world.game = null;
+  for (const restarts of [41, 43, 45]) await attempt(restarts);
+  assert.deepEqual([(await server.status()).state, changes()], ["starting", []]);
+  docker.stopsAtOnce = false;
+  await attempt(46);
+  const { state, problem } = await until("problem");
+  assert.deepEqual([state, problem, changes()], ["problem", "start_failed", ["stop"]]);
+  await server.look();
+  assert.deepEqual((await activity()).map(({ kind }) => kind), ["crashed", "started", "crashed", "start_failed"]);
+  // Aunque Docker todavía lo esté parando.
+  assert.equal((await ask("server.start")).ok, true);
+  assert.equal((await ask("server.status")).data.state, "starting");
+  assert.deepEqual(changes(), ["stop"]);
+  docker.finishStop();
+  await eventually(server, () => changes().length === 2);
+  assert.deepEqual(changes(), ["stop", "start"]);
+  await until("starting");
+});
+
+test("un server que se cae de vez en cuando sigue volviendo solo", async (t) => {
+  const { docker, world, server, until, changes } = await manage(t);
+  for (let restarts = 1; restarts <= 12; restarts++) {
+    world.game = null;
+    docker.container = container("prendido", { startedAt: Date.now() - 1000 + restarts }, restarts);
+    await server.look();
+    world.game = GAME;
+    await until("running");
+  }
+  assert.deepEqual(changes(), []);
+});
