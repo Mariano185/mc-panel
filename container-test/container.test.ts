@@ -62,7 +62,7 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
       stop = await start();
     },
     ask: (action: string) => ask(socketPath, action),
-    log: () => readFileSync(join(dir, "logs", "latest.log"), "utf8"),
+    log: (file = "latest.log") => readFileSync(join(dir, "logs", file), "utf8"),
     send: (command: string) => ask(socketPath, "console.send", { command }),
     status: () => statusOf(socketPath) as Promise<ServerStatus>,
     lines: () => read<ConsoleLine[]>("console.history"),
@@ -175,4 +175,26 @@ test("si no logra arrancar deja de intentar", async (t) => {
   rmSync(join(dir, "no-arranca"));
   assert.equal((await ask("server.start")).ok, true);
   await until("prender", status, ({ state }) => state === "running");
+});
+
+// Reinicia Docker entero: solo en la máquina de CI, donde no hay nada más.
+test("al reiniciar Docker, el que estaba apagado queda apagado y el que estaba prendido vuelve", { skip: !process.env.CI }, async (t) => {
+  const { name, status, ask, log } = await startAgent(t, { readOnly: false });
+  const reaches = (state: string) => until(state, status, (now) => now.state === state);
+  const restartDocker = () => execute("systemctl", ["--user", "restart", "docker"]);
+  const running = () => docker("inspect", "-f", "{{.State.Running}}", name);
+  await ask("server.start");
+  await reaches("running");
+  await ask("server.stop");
+  await reaches("stopped");
+  await restartDocker();
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  assert.equal(await running(), "false");
+
+  await ask("server.start");
+  await reaches("running");
+  await restartDocker();
+  await until("volver", running, (is) => is === "true");
+  await reaches("running");
+  assert.equal(times(log("anterior.log"), "Listo, guardado"), 1, "no lo dejó guardar");
 });
