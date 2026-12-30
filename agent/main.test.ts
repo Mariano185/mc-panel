@@ -51,7 +51,7 @@ test("si algo está mal configurado no arranca, y dice qué", (t) => {
   for (const [changes, message] of [
     [{ AGENT_MODE: "verdadero" }, /AGENT_MODE/],
     [{ AGENT_READ_ONLY: "si" }, /AGENT_READ_ONLY.*true o false/],
-    // Todavía no hay nada que sepa manejar un server de verdad.
+    // Un server que corre con systemd solo se puede mirar.
     [{ AGENT_READ_ONLY: "false" }, /AGENT_READ_ONLY/],
     [{ MINECRAFT_DIR: join(dir, "no-existe") }, /MINECRAFT_DIR/],
     [{ MINECRAFT_DIR: join(dir, "systemctl") }, /MINECRAFT_DIR/],
@@ -83,7 +83,7 @@ test("para mirar un server en Docker también dice todo lo que falta o está mal
     [{ MINECRAFT_CONTAINER: "../info" }, /MINECRAFT_CONTAINER/],
     [{ MINECRAFT_CONTAINER: "a b" }, /MINECRAFT_CONTAINER/],
     [{ DOCKER_SOCKET: "tcp://192.0.2.1:2375" }, /DOCKER_SOCKET/],
-    [{ AGENT_READ_ONLY: "false" }, /AGENT_READ_ONLY/],
+    [{ AGENT_READ_ONLY: "no" }, /AGENT_READ_ONLY/],
   ] as const) {
     assert.match(failsToStart({ ...env, ...changes }), message, JSON.stringify(changes));
   }
@@ -173,6 +173,17 @@ test("sigue de punta a punta un server en Docker, sin pedir nada más que mirar"
   await until(env.AGENT_SOCKET, "stopped");
   assert.equal(await stop(), 0);
   for (const request of docker.requests) assert.match(request, /^GET \/(containers\/[a-z0-9-]+\/(json|stats)|events)$/);
+});
+
+test("un server en Docker se puede manejar solo si se lo pide en la configuración", async (t) => {
+  const { env, docker } = await dockerEnv(t);
+  const game = await startFakeGame(t, answerWell({ online: 0 }));
+  docker.container = container("prendido", { startedAt: Date.now() - 60_000 });
+  const { greeting } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port), AGENT_READ_ONLY: "false" });
+  assert.doesNotMatch(greeting, /solo lectura/);
+  assert.equal((await until(env.AGENT_SOCKET, "running")).readOnly, false);
+  assert.equal((await ask(env.AGENT_SOCKET, "console.send", { command: "say hola" })).ok, true);
+  assert.equal(docker.input, "say hola\n");
 });
 
 test("lo que escriben en el chat llega al agente en menos de un segundo", async (t) => {
