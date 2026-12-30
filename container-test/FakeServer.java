@@ -41,7 +41,13 @@ public class FakeServer {
   /** Anota cada comando tal cual le llegó. */
   static void readCommands() {
     try (var in = new BufferedReader(new InputStreamReader(System.in, System.getProperty("stdin.encoding")))) {
-      for (var line = in.readLine(); line != null; line = in.readLine()) say("Comando: <" + line + ">");
+      for (var line = in.readLine(); line != null; line = in.readLine()) {
+        say("Comando: <" + line + ">");
+        if (line.equals("stop")) {
+          say("[ElZorro: Stopping the server]");
+          System.exit(0);
+        }
+      }
       say("Se cerró la consola");
     } catch (IOException error) {
       say("Se rompió la consola: " + error);
