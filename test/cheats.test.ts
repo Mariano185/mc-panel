@@ -57,6 +57,28 @@ test("de un comando se dice para qué lo usó, o se muestra como lo escribió", 
   assert.equal(command("give", "@s diamond 3", true), "ElZorro usó /give @s diamond 3, con /execute");
 });
 
+/** Lo que se dice de un comando que salió de la consola, sin un jugador adelante. */
+function fromConsole(typed: string, by?: string) {
+  const [, before, command, args] = /^(execute .* run )?(\S+) ?(.*)$/.exec(typed)!;
+  const [entry] = describeCheats([{ id: 1, at: 0, kind: "command", command: command as CheatCommand, args: args!, ...(before && { execute: true }), console: true, typed, ...(by && { by }) }]);
+  assert.equal(entry!.player, undefined);
+  return entry!.text;
+}
+
+test("de un comando mandado desde el panel se dice qué cuenta fue, sin confundirla con un jugador", () => {
+  assert.equal(fromConsole("give Lunita22 diamond 3", "TintaRoja"), "La cuenta TintaRoja usó /give para darle 3 diamantes a Lunita22, desde el panel");
+  // La cuenta y el jugador se pueden llamar igual, y no se sabe si son la misma persona.
+  assert.equal(fromConsole("give Lunita22 diamond", "Lunita22"), "La cuenta Lunita22 usó /give para darle 1 diamante a Lunita22, desde el panel");
+  assert.equal(fromConsole("effect give @a speed 60", "TintaRoja"), "La cuenta TintaRoja usó /effect give @a speed 60, desde el panel");
+  assert.equal(fromConsole("execute as Lunita22 run give @s diamond", "TintaRoja"), "La cuenta TintaRoja usó /execute as Lunita22 run give @s diamond, desde el panel");
+  assert.equal(fromConsole("fly Lunita22", "TintaRoja"), "La cuenta TintaRoja usó /fly Lunita22, desde el panel");
+});
+
+test("si no se sabe quién fue, se dice que salió de la consola", () => {
+  assert.equal(fromConsole("give Lunita22 diamond 3"), "Desde la consola usaron /give para darle 3 diamantes a Lunita22");
+  assert.equal(fromConsole("execute as Lunita22 run xp add @s 100"), "Desde la consola usaron /execute as Lunita22 run xp add @s 100");
+});
+
 test("cada tipo de trampa tiene su filtro en la dirección", () => {
   for (const kind of CHEAT_FILTERS) assert.deepEqual(readFilters(CHEAT_LOG, filtersSearch(CHEAT_LOG, { kind })), { kind });
 });
