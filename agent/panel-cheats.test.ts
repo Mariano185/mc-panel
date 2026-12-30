@@ -33,7 +33,10 @@ async function play(t: TestContext) {
     docker,
     send: async (account: string, command: string) => ask(socketPath, "console.send", { command }, account),
     order: () => id("2", ++orders),
-    /** Lo que anota el plugin cuando un comando llega a la consola. Sin `order`, por RCON. */
+    /** Lo que anota el plugin apenas llega un comando que puede no cambiar nada. */
+    arrive: (typed: string, order: string) =>
+      appendFileSync(join(plugin, "cheats-2026-12.jsonl"), `${JSON.stringify({ id: id("1", ++notes), at: Date.now(), type: "console", detail: { console: true, typed, order } })}\n`),
+    /** Lo que anota cuando fue una trampa. Sin `order`, por RCON. */
     note: ({ order, typed, late = 0, ...line }: { order?: string; typed: string; late?: number; type?: string; player?: string; detail?: object }) => {
       const [command, ...args] = typed.split(" ");
       const text = { type: "command", ...line, detail: { command, args: args.join(" "), ...line.detail, console: true, typed, order } };
@@ -78,6 +81,22 @@ test("el op y el creativo dados desde el panel también llevan la cuenta, aunque
   assert.deepEqual((await cheats()).map((cheat) => [cheat.player, cheat.kind, "by" in cheat && cheat.by]), [
     ["Lunita22", "mode", "MateAmargo"], ["ElZorro", "mode", "MateAmargo"], ["Lunita22", "op", "TintaRoja"],
   ]);
+});
+
+test("un comando que no cambió nada no se queda con lo que otra cuenta manda después", async (t) => {
+  const { send, note, arrive, order, cheats } = await play(t);
+  const command = "gamemode creative Lunita22";
+  // Lunita22 no estaba conectado.
+  await send("TintaRoja", command);
+  arrive(command, order());
+  await send("MateAmargo", command);
+  const second = order();
+  arrive(command, second);
+  note({ type: "mode", player: "Lunita22", detail: { mode: "creative" }, typed: command, order: second });
+  assert.deepEqual(by(await cheats()), ["MateAmargo"]);
+  // Tampoco con lo que escribe otro en la consola, por fuera del panel.
+  note({ type: "mode", player: "Lunita22", detail: { mode: "creative" }, typed: command, order: order() });
+  assert.deepEqual(by(await cheats()), ["MateAmargo", undefined]);
 });
 
 test("lo que no salió del panel no se le carga a ninguna cuenta", async (t) => {

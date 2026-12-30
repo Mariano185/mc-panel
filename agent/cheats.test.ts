@@ -130,6 +130,7 @@ test("un comando sin jugador vale solo si vino de la consola, y entero", async (
     { type: "command", player: undefined, detail: { ...give, console: true, typed: "give @a diamond", order: "corto" } },
     { type: "command", detail: { ...give, console: true, typed: "give @a diamond" } },
     { type: "mode", player: undefined, detail: { mode: "creative", console: true, typed: "gamemode creative @a" } },
+    { type: "console", player: undefined, detail: { console: true, typed: "gamemode creative @a" } },
   ];
   for (const line of bad) write(line);
   const { all, warnings } = await startAgent(t, where);
