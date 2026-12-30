@@ -1,4 +1,4 @@
-import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
+import { ActionError, requireRunning, STATE_REASONS, Unconfirmed } from "./action-error.ts";
 import type { CheatNote } from "./cheat-notes.ts";
 import { ipBanTargets } from "./console-command.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
@@ -95,7 +95,8 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       await this.#container.type(command);
     } catch (error) {
       // Si no se sabe si llegó, puede que el plugin lo anote.
-      if (forget && !(error instanceof NotConfirmed)) forget();
+      if (error instanceof NotConfirmed) throw new Unconfirmed("No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.", [command]);
+      if (forget) forget();
       throw explain(error);
     }
   }
@@ -315,21 +316,26 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     const read = () => Promise.all([this.readLog(), this.readPlayers()]).catch(() => {});
     return this.#tellingGame(async () => {
       await read();
-      const steps = await plan();
+      // Con su nombre completo: así, si un plugin tiene uno que se llama igual, lo hace el juego.
+      const steps = (await plan()).map((step) => ({ ...step, command: `minecraft:${step.command}` }));
       // Sin tiempo para ver qué pasó, porque hubo que esperar a otro pedido, es mejor no mandarlo.
       if (left() < this.#confirmMs / 2) throw new ActionError("invalid_state", "El server está tardando demasiado: no se le pidió nada. Probá de nuevo en un momento.");
-      // Con su nombre completo: así, si un plugin tiene uno que se llama igual, lo hace el juego.
-      const sent = await Promise.race([Promise.allSettled(steps.map(({ command }) => this.sendCommand(`minecraft:${command}`))), wait(left())]);
+      const sent = await Promise.race([Promise.allSettled(steps.map(({ command }) => this.sendCommand(command))), wait(left())]);
       const unsent = steps.map((_, i) => (sent?.[i]?.status === "rejected" ? (sent[i].reason as Error) : null));
-      if (unsent.every(Boolean)) throw unsent[0];
+      /** Ninguno tuvo efecto. Los que pueden haberle llegado, los dice. */
+      const nothing = (error: Error) => {
+        const maybe = steps.filter((_, i) => !unsent[i] || unsent[i] instanceof Unconfirmed).map(({ command }) => command);
+        return maybe.length > 0 ? new Unconfirmed(error.message, maybe) : error;
+      };
+      if (unsent.every(Boolean)) throw nothing(unsent[0]!);
       for (;;) {
         await read();
         const confirmed = await Promise.all(steps.map(({ done }) => done()));
         if (confirmed.every(Boolean)) return { confirmed };
         if (left() <= 0 || confirmed.every((done, i) => done || unsent[i])) {
           const failed = confirmed.indexOf(false);
-          const problem = unsent[failed] ?? new ActionError("invalid_state", `No se pudo confirmar que ${steps[failed]!.what}. Fijate en la consola qué contestó el server.`);
-          if (!confirmed.includes(true)) throw problem;
+          const problem = unsent[failed] ?? new Error(`No se pudo confirmar que ${steps[failed]!.what}. Fijate en la consola qué contestó el server.`);
+          if (!confirmed.includes(true)) throw nothing(problem);
           return { confirmed, problem: `Se hizo solo una parte. ${problem.message}` };
         }
         await wait(CONFIRM_EVERY_MS);
@@ -348,6 +354,5 @@ function explain(error: unknown): unknown {
   if (error instanceof ServerOff) return new ActionError("invalid_state", STATE_REASONS.stopped);
   if (error instanceof NoInput) return new ActionError("invalid_state", "El contenedor de este server no deja escribirle en la consola. Hay que crearlo de nuevo.");
   if (error instanceof DockerDown) return new ActionError("invalid_state", "Docker no contesta: no se hizo nada.");
-  if (error instanceof NotConfirmed) return new ActionError("invalid_state", "No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
   return error;
 }

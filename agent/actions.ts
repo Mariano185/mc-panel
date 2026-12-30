@@ -1,4 +1,4 @@
-import { ActionError } from "./action-error.ts";
+import { ActionError, Unconfirmed } from "./action-error.ts";
 import { ACTIVITY_FILTERS, type AnyServer, CHEAT_FILTERS, HISTORY_RANGES, type MinecraftServer, type Outcome, type PanelAction, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
 import { commandToNote } from "./server-log.ts";
@@ -14,6 +14,7 @@ function reads<P, R>(check: ParamsCheck<P>, run: (server: ReadableServer, params
 /**
  * Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. `describe` dice cómo queda en la bitácora:
  * se anota recién cuando el server la aceptó, a nombre de la cuenta que la pidió. Si la hizo a medias se anota igual, y falla diciendo qué faltó.
+ * Si no se sabe si la hizo, se anotan los comandos que se mandaron: así, si tuvo efecto después, se sabe quién fue.
  */
 function changes<P, R extends Outcome | void>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P, by: string) => Promise<R>, describe: (params: P, result: R) => Omit<PanelAction, "by"> | null = () => null) {
   return {
@@ -23,7 +24,10 @@ function changes<P, R extends Outcome | void>(check: ParamsCheck<P>, run: (serve
       if (server.readOnly) throw new ActionError("read_only", "El agente está en solo lectura: puede mirar el server, pero no cambiar nada.");
       const by = accountName(account);
       const params = check(value);
-      const result = await run(server, params, by);
+      const result = await run(server, params, by).catch((error) => {
+        if (error instanceof Unconfirmed) for (const command of error.commands) server.recordAction({ kind: "command", ...commandToNote(command), by });
+        throw error;
+      });
       const action = describe(params, result);
       if (action) server.recordAction({ ...action, by });
       if (result?.problem) throw new ActionError("invalid_state", result.problem);

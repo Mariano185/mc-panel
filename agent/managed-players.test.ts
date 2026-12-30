@@ -112,7 +112,7 @@ async function play(t: TestContext, files: Record<string, string> = {}) {
     },
     player: async (name: string) => (await ask(socketPath, "players.list")).data.find((player: Player) => player.name === name) as Player | undefined,
     whitelist: async () => (await ask(socketPath, "whitelist.get")).data as Whitelist,
-    activity: async () => (await ask(socketPath, "activity.list")).data.filter(({ by }: { by?: string }) => by).map(({ id: _, at: __, ...item }: any) => item),
+    activity: async () => (await ask(socketPath, "activity.list", { commands: true })).data.filter(({ by }: { by?: string }) => by).map(({ id: _, at: __, ...item }: any) => item),
   };
 }
 
@@ -130,14 +130,15 @@ test("echar saca al jugador con el motivo tal cual, y puede volver", async (t) =
   assert.equal((await player("MateAmargo"))!.status, "online");
 });
 
-test("si no se ve que haya salido, dice que no lo pudo confirmar y no queda anotado", async (t) => {
+test("si no se ve que haya salido, dice que no lo pudo confirmar y queda anotado solo lo que se mandó", async (t) => {
   const { game, read, typed, refused, activity } = await play(t);
   game.join("MateAmargo");
   await read();
   game.obeys = false;
   assert.equal(await refused("players.kick", { name: "MateAmargo" }), "No se pudo confirmar que MateAmargo haya salido. Fijate en la consola qué contestó el server.");
   assert.deepEqual(typed(), ["minecraft:kick MateAmargo"]);
-  assert.deepEqual(await activity(), []);
+  // Puede haber salido después: así se sabe quién fue.
+  assert.deepEqual(await activity(), [{ kind: "command", command: "minecraft:kick MateAmargo", by: "MateAmargo" }]);
 });
 
 test("a quien no está o nunca jugó no se lo echa, y al server no le llega nada", async (t) => {
@@ -169,7 +170,19 @@ test("si el ban no aparece en la lista del server, o no se va, dice que no lo pu
   game.obeys = false;
   assert.equal(await refused("players.ban", { name: "MateAmargo" }), "No se pudo confirmar que MateAmargo haya quedado baneado. Fijate en la consola qué contestó el server.");
   assert.equal(await refused("players.unban", { name: "RompeTodo99" }), "No se pudo confirmar que a RompeTodo99 se le haya sacado el ban. Fijate en la consola qué contestó el server.");
-  assert.deepEqual(await activity(), []);
+  assert.deepEqual((await activity()).map(({ command }: { command: string }) => command), ["minecraft:ban MateAmargo", "minecraft:pardon RompeTodo99", "minecraft:pardon-ip (IP oculta)"]);
+});
+
+test("si no se pudo confirmar un ban con su IP, quedan anotados los dos comandos, sin decir la IP", async (t) => {
+  const { game, read, refused, activity } = await play(t);
+  game.join("MateAmargo");
+  await read();
+  game.obeys = false;
+  await refused("players.ban", { name: "MateAmargo", withIp: true, reason: "chau" });
+  const commands = (await activity()).map(({ command }: { command: string }) => command);
+  assert.equal(commands.length, 2);
+  assert.equal(commands[0], "minecraft:ban MateAmargo chau");
+  assert.match(commands[1], /^minecraft:ban-ip \(IP oculta\) /);
 });
 
 test("dos cuentas que banean a la misma persona a la vez la banean una sola vez", async (t) => {
@@ -210,9 +223,9 @@ test("si se pudo con el nombre pero no con la IP, lo dice, y queda anotado lo qu
   assert.equal(await refused("players.unban", { name: "RompeTodo99" }), "Se hizo solo una parte. No se pudo confirmar que su IP haya quedado libre. Fijate en la consola qué contestó el server.");
   assert.equal((await player("RompeTodo99"))!.ipBan, "own");
   assert.equal((await activity()).at(-1).kind, "unban");
-  // Lo que queda es solo la IP: si tampoco se puede, no se hizo nada.
+  // Lo que queda es solo la IP: si tampoco se puede, queda solo que se lo pidió.
   assert.match(await refused("players.unban", { name: "RompeTodo99" }), /^No se pudo confirmar que su IP haya quedado libre/);
-  assert.equal((await activity()).length, 2);
+  assert.deepEqual((await activity()).slice(2).map(({ command }: { command: string }) => command), ["minecraft:pardon-ip (IP oculta)"]);
 });
 
 test("la IP que comparten todos, que es la de Docker, no se banea, y se explica por qué; el nombre sí", async (t) => {
@@ -281,7 +294,7 @@ test("si la lista blanca no cambia, dice que no lo pudo confirmar", async (t) =>
   assert.equal(await refused("whitelist.disable"), `No se pudo confirmar que la lista blanca haya quedado apagada. ${console}`);
   assert.equal(await refused("whitelist.add", { name: "Nuevo_22" }), `No se pudo confirmar que Nuevo_22 haya quedado en la lista blanca. ${console}`);
   assert.equal(await refused("whitelist.remove", { name: "MateAmargo" }), `No se pudo confirmar que MateAmargo haya salido de la lista blanca. ${console}`);
-  assert.deepEqual(await activity(), []);
+  assert.deepEqual((await activity()).map(({ kind }: { kind: string }) => kind), ["command", "command", "command"]);
 });
 
 test("si no se sabe cómo está la lista blanca, no se la toca: prenderla podría dejar a todos afuera", async (t) => {
