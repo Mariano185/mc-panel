@@ -410,3 +410,22 @@ test("con el juego colgado, apagarlo contesta enseguida igual", async (t) => {
   assert.deepEqual(changes(), ["stop"]);
   assert.match((await ask("server.stop")).error.message, /guardando el mundo/);
 });
+
+test("al prenderlo después de rendirse, los intentos de antes no cuentan", async (t) => {
+  const { docker, world, server, ask, changes } = await manage(t);
+  world.game = null;
+  const failing = (restarts: number) => container("esperando para volver", { startedAt: Date.now() - 10, finishedAt: Date.now() }, restarts);
+  docker.container = failing(1);
+  await server.look();
+  docker.container = failing(9);
+  await server.look();
+  await eventually(server, () => changes().length === 1);
+  // Docker tarda en prenderlo, y mientras tanto sigue diciendo cuántas veces se había cortado.
+  docker.container = container("apagado pedido", {}, 9);
+  docker.startDelayMs = 200;
+  assert.equal((await ask("server.start")).ok, true);
+  for (let i = 0; i < 20; i++) await server.look();
+  await eventually(server, () => changes().includes("start"));
+  await server.look();
+  assert.deepEqual(changes(), ["stop", "start"]);
+});
