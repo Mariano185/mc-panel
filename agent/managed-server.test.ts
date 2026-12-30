@@ -71,6 +71,8 @@ test("con el server apagado el comando se rechaza, y no queda esperando a que pr
   world.game = null;
   await server.look();
   assert.match((await send("say más tarde")).error.message, /apagado/);
+  docker.container = container("prendido", { Status: "paused", Paused: true });
+  assert.match((await send("say en pausa")).error.message, /apagado/);
   docker.container = container("esperando para volver");
   assert.match((await send("say todavía no")).error.message, /apagado|prendiendo/);
   docker.container = null;
@@ -110,4 +112,13 @@ test("si el server o Docker se cortan justo al mandarlo, no se da por mandado", 
     assert.match((await send("say hola")).error?.message, /No se sabe si el server lo recibió/, what);
   }
   assert.deepEqual(await activity(), []);
+});
+
+test("si el contenedor no deja escribirle, el comando falla y lo dice", async (t) => {
+  const { docker, send } = await manage(t);
+  for (const Config of [{ OpenStdin: false, StdinOnce: false }, { OpenStdin: true, StdinOnce: true }]) {
+    docker.container = { ...container("prendido", { startedAt: Date.now() - 60 * S })!, Config };
+    assert.match((await send("say hola")).error?.message, /no deja escribirle/);
+  }
+  assert.equal(docker.input, "");
 });

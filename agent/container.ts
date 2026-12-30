@@ -17,6 +17,7 @@ const KILLED = 137;
 interface Inspected {
   Id: string;
   RestartCount: number;
+  Config?: { OpenStdin?: boolean; StdinOnce?: boolean };
   State: { Status: string; ExitCode: number; Error?: string; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
 }
 
@@ -38,6 +39,9 @@ interface Stats {
 
 /** No se le puede escribir: está apagado, o se está volviendo a prender. */
 export class ServerOff extends Error {}
+
+/** El contenedor no se creó con la plantilla: Docker acepta lo que se le escriba y lo tira, o cierra la entrada después de la primera vez. */
+export class NoInput extends Error {}
 
 /** Se le escribió, pero no hay cómo saber si le llegó. */
 export class NotConfirmed extends Error {}
@@ -142,7 +146,8 @@ export class ServerContainer {
   async #runningSince(signal: AbortSignal): Promise<string | null> {
     const found = await this.#docker.get(this.#path, signal);
     if (found === null) return null;
-    const { State } = checked(found);
+    const { Config, State } = checked(found);
+    if (!Config?.OpenStdin || Config.StdinOnce) throw new NoInput();
     return State.Status === "running" ? State.StartedAt : null;
   }
 

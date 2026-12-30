@@ -1,5 +1,5 @@
 import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
-import { NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
+import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
 import { DockerDown } from "./docker.ts";
 import type { MinecraftServer } from "./minecraft-server.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
@@ -38,6 +38,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
 /** Por qué no se pudo mandar, para quien lo pidió. */
 function explain(error: unknown): unknown {
   if (error instanceof ServerOff) return new ActionError("invalid_state", STATE_REASONS.stopped);
+  if (error instanceof NoInput) return new ActionError("invalid_state", "El contenedor de este server no deja escribirle en la consola. Hay que crearlo de nuevo.");
   if (error instanceof DockerDown) return new ActionError("invalid_state", "Docker no contesta: el comando no se mandó.");
   if (error instanceof NotConfirmed) return new ActionError("invalid_state", "No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
   return error;
