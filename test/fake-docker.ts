@@ -103,7 +103,7 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       const startedAt = Date.parse((current!.State as { StartedAt: string }).StartedAt);
       docker.killedAt = Date.now();
       docker.finishStop = () => {
-        docker.container = path.endsWith("restart") ? container("prendido", { startedAt: Date.now() }) : container("apagado pedido", { startedAt, finishedAt: Date.now() });
+        docker.container = path.endsWith("restart") ? container("prendido", { startedAt: Date.now() + 2 }) : container("apagado pedido", { startedAt, finishedAt: Date.now() });
         response.writeHead(204).end();
       };
       if (docker.stopsAtOnce) docker.finishStop();

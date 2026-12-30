@@ -8,7 +8,7 @@ import { isIpBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
   ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpBan, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
-  ServerState, ServerStatus, UsageHistory, Whitelist,
+  ServerState, ServerStatus, Shutdown, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
 import { nameKey } from "./params.ts";
@@ -80,6 +80,8 @@ interface Situation {
 /** Lo que se sabe de un server de verdad. Solo lo mira: acá no hay nada que lo pueda cambiar. */
 export abstract class WatchedServer implements ReadableServer {
   abstract readonly readOnly: boolean;
+  /** Si está por apagarse. Cuando cambia hay que avisarlo con `tellStatus`. */
+  protected shutdown: Shutdown | null = null;
   readonly #sources: Sources;
   readonly #now: () => number;
   readonly #listeners = new Set<(event: ServerEvent) => void>();
@@ -281,6 +283,10 @@ export abstract class WatchedServer implements ReadableServer {
   #noticeSilence() {
     if (this.#toldSilence || !this.#sources.silentAs || !this.#isStale()) return;
     this.#toldSilence = true;
+    this.tellStatus();
+  }
+
+  protected tellStatus() {
     this.#emit({ type: "status", status: this.#status() });
   }
 
@@ -400,7 +406,7 @@ export abstract class WatchedServer implements ReadableServer {
     const unnamed = lasts && extra < 0 ? -extra : 0;
     if (unnamed === this.#unnamed) return;
     this.#unnamed = unnamed;
-    if (this.#situation!.state === "running") this.#emit({ type: "status", status: this.#status() });
+    if (this.#situation!.state === "running") this.tellStatus();
   }
 
   /**
@@ -458,7 +464,7 @@ export abstract class WatchedServer implements ReadableServer {
       since,
       problem,
       crashedAt: this.#crashedAt,
-      shutdown: null,
+      shutdown: this.shutdown,
       version: this.#game?.version ?? null,
       playersOnline: state === "running" ? this.#game!.playersOnline : 0,
       unnamedOnline: state === "running" ? this.#unnamed : 0,

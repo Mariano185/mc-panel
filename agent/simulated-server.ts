@@ -553,7 +553,7 @@ export class SimulatedServer implements MinecraftServer {
     if (from) this.#print("command", from.command);
     if (this.#online().length === 0) return this.#saveAndStop(restart);
     this.#print("info", `[Server] El server se ${restart ? "reinicia" : "apaga"} en ${SHUTDOWN_NOTICE_SECONDS} segundos.`);
-    this.#pendingShutdown = { at: this.#now + SHUTDOWN_NOTICE_SECONDS * SECOND, restart };
+    this.#pendingShutdown = { at: this.#now + SHUTDOWN_NOTICE_SECONDS * SECOND, restart, announced: true };
     this.#emit({ type: "status", status: this.#status() });
   }
 

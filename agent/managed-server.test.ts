@@ -7,6 +7,8 @@ import type { GameStatus } from "./game-status.ts";
 import { ManagedServer } from "./managed-server.ts";
 
 const S = 1000;
+/** Lo que se espera después de avisar, para que las pruebas no tarden 10 segundos. */
+const NOTICE = 300;
 const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 
 /** Maneja un server que corre en un Docker de mentira. */
@@ -15,7 +17,7 @@ async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
   const world = { game: GAME as GameStatus | null, late: 0 };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs });
-  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }));
+  const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, { options: async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }), noticeMs: NOTICE });
   await server.look();
   const { socketPath } = await serve(t, server);
   return {
@@ -238,4 +240,39 @@ test("stop y restart escritos en la consola pasan por Apagar y Reiniciar", async
     assert.deepEqual([changes(), docker.input], [[change], ""]);
     assert.ok((await activity()).some(({ kind, by }) => kind === change && by === "MateAmargo"));
   }
+});
+
+test("con gente jugando avisa en el chat y espera antes de apagar", async (t) => {
+  const { docker, world, ask, until, changes, server } = await manage(t);
+  world.game = { ...GAME, playersOnline: 1 };
+  const states: unknown[] = [];
+  server.subscribe((event) => event.type === "status" && states.push([event.status.state, event.status.shutdown?.restart ?? null]));
+  const asked = Date.now();
+  assert.equal((await ask("server.restart")).ok, true);
+  const { shutdown, state } = (await ask("server.status")).data;
+  assert.deepEqual([state, shutdown.restart, shutdown.announced], ["running", true, true]);
+  assert.ok(shutdown.at >= asked + NOTICE && shutdown.at <= Date.now() + NOTICE);
+  // Mientras espera, no se puede pedir otra cosa.
+  for (const action of ["server.stop", "server.restart"]) assert.match((await ask(action)).error.message, /ya está por reiniciarse/);
+  assert.match((await ask("server.start")).error.message, /ya está prendido/);
+  assert.deepEqual(changes(), []);
+  world.game = null;
+  await until("starting");
+  assert.ok(Date.now() >= shutdown.at);
+  assert.equal(docker.input, "say El server se reinicia en 10 segundos.\n");
+  assert.deepEqual(changes(), ["restart"]);
+  assert.equal((await ask("server.status")).data.shutdown, null);
+  assert.deepEqual(states.slice(0, 2), [["running", null], ["running", true]]);
+});
+
+test("si no se puede avisar en el chat se apaga igual, y el estado lo dice", async (t) => {
+  const { docker, world, ask, until, changes } = await manage(t);
+  world.game = { ...GAME, playersOnline: 2 };
+  docker.onInput = () => void (docker.container = container("prendido", { startedAt: Date.now() - 60 * S, Status: "paused" }));
+  assert.equal((await ask("server.stop")).ok, true);
+  for (let i = 0; i < 100 && (await ask("server.status")).data.shutdown?.announced; i++) await new Promise((resolve) => setTimeout(resolve, 2));
+  assert.equal((await ask("server.status")).data.shutdown.announced, false);
+  world.game = null;
+  await until("stopped");
+  assert.deepEqual(changes(), ["stop"]);
 });

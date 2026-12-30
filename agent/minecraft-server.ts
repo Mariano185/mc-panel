@@ -84,6 +84,13 @@ export interface MinecraftServer extends ReadableServer {
 
 export type AnyServer = MinecraftServer | ReadOnlyServer;
 
+export interface Shutdown {
+  at: number;
+  restart: boolean;
+  /** Si se les pudo avisar en el chat. Si no, se apaga igual. */
+  announced: boolean;
+}
+
 /** Si se apaga o reinicia porque lo escribieron en la consola: lo escrito se muestra antes del aviso, como cualquier comando. */
 export interface TypedCommand {
   command: string;
@@ -110,8 +117,8 @@ export interface ServerStatus {
   problem: ServerProblem | null;
   /** Cuándo se cayó sin que nadie lo pidiera. Se borra al prenderlo, apagarlo o reiniciarlo a mano. */
   crashedAt: number | null;
-  /** Cuándo se apaga, si ya avisó a los que juegan y está esperando. */
-  shutdown: { at: number; restart: boolean } | null;
+  /** Cuándo se apaga, si está esperando para que terminen los que juegan. */
+  shutdown: Shutdown | null;
   /** null hasta que el juego la informa. */
   version: string | null;
   playersOnline: number;
