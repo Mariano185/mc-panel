@@ -75,4 +75,4 @@ Es solo para el server, así que no puede ser la personal del usuario. Tiene que
 chown -R minecraft: /home/minecraft/server
 ```
 
-Después, seguí con [la instalación](../README.md#instalarlo).
+Después, seguí con [la instalación](../README.md#instalarlo). Si el server ya anda en otra máquina, con systemd, está [cómo mudarlo](mudanza.md).
