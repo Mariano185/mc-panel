@@ -23,6 +23,8 @@ const HISTORY = "/var/lib/mc-panel/history.sqlite";
 const ACCOUNTS = "/var/lib/mc-panel-accounts/accounts.sqlite";
 /** La última publicada antes de las cuentas. Se prueba la verdadera, bajada de GitHub. */
 const BEFORE_ACCOUNTS = "v0.1.0";
+/** La primera con cuentas. También se prueba la publicada. */
+const FIRST_WITH_ACCOUNTS = "v0.2.0";
 /** Versiones inventadas a partir de la verdadera. */
 const NEXT = "v99.0.0";
 const BROKEN = "v99.0.1";
@@ -262,6 +264,27 @@ test("si se cae el agente, el panel lo dice y vuelve solo; si se cae el panel, e
   }
   await waitFor("el panel contesta", () => fetch(`http://127.0.0.1:${panelPort}/login`).then(({ ok }) => ok, () => false));
   await nextEvent("snapshot");
+  assert.equal(mainPid(SERVER), server);
+});
+
+test("desde la primera con cuentas se actualiza y se puede volver, con la misma sesión y el mismo historial", async (t) => {
+  await mcPanel("uninstall", "--yes");
+  const usual = releases;
+  t.after(() => (releases.close(), (releases = usual)));
+  releases = await startReleases();
+  releases.publish(NEXT);
+  const installed = await installWith(await releases.fetch(FIRST_WITH_ACCOUNTS), {}, FIRST_WITH_ACCOUNTS);
+  assert.equal(installed.code, 0, installed.output);
+  await createAdmin(installed.output);
+  const at = saveMinute();
+  const server = mainPid(SERVER);
+  for (const [args, version] of [[["update", NEXT], NEXT], [["rollback"], FIRST_WITH_ACCOUNTS], [["update", NEXT], NEXT]] as const) {
+    const changed = await mcPanel(...args);
+    assert.equal(changed.code, 0, changed.output);
+    assert.equal(`v${versionInUse()}`, version);
+    assert.match(await nextEvent("snapshot"), /"playersOnline":2/);
+    assert.equal(savedPlayers(at), 7);
+  }
   assert.equal(mainPid(SERVER), server);
 });
 
