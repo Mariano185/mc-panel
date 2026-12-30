@@ -9,8 +9,11 @@ import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
 /** Lo que se espera para saber cómo está antes de cambiarlo. Menos de lo que el panel espera al agente. */
 const LOOK_LIMIT_MS = 3000;
 
+/** Los arranques fallidos seguidos antes de dejar de intentar. */
+const START_ATTEMPTS = 5;
+
 /** Lo que se le puede hacer a su contenedor. */
-type OwnContainer = Pick<ServerContainer, "start" | "stop" | "restart" | "type">;
+type OwnContainer = Pick<ServerContainer, "start" | "stop" | "restart" | "giveUp" | "type">;
 
 interface Settings {
   /** Cómo crear el contenedor, si no existe. */
@@ -33,6 +36,8 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   readonly #orderFile: ShutdownOrderFile | undefined;
   /** Lo que se pidió, hasta que se vea que Docker lo recibió. */
   #order: ShutdownOrder | null;
+  /** Las veces que se había cortado solo la última vez que anduvo. */
+  #restartsBefore = Infinity;
   /** Si Docker lo está apagando. */
   #closing = false;
   /** Si está haciendo un cambio. */
@@ -57,6 +62,18 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     } catch (error) {
       throw explain(error);
     }
+  }
+
+  /** Si se corta en cada intento de arrancar, deja de probar. Una caída después de haber andado empieza la cuenta de nuevo. */
+  async #stopTrying() {
+    const { state, restarts } = this.service!;
+    const running = (await this.status()).state === "running";
+    if (running || restarts < this.#restartsBefore) this.#restartsBefore = restarts;
+    if (this.#closing || running || state === "inactive" || state === "failed") return;
+    if (restarts - this.#restartsBefore <= START_ATTEMPTS) return;
+    this.#closing = true;
+    this.#followUp(this.#container.giveUp().finally(() => (this.#closing = false)), "No se pudo dejar de intentar prender el server.");
+    await super.look();
   }
 
   /** Contesta enseguida: cómo sigue lo cuenta el estado. */
@@ -95,6 +112,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   /** Mira cómo está. Si quedó un apagado sin hacer, porque se reinició el agente o Docker no contestó, lo retoma desde el aviso. */
   async look() {
     await super.look();
+    await this.#stopTrying();
     if (!this.#order || this.shutdown || this.#closing) return;
     const { state, startedAt } = this.service!;
     if (state !== "active" || startedAt !== this.#order.run) return this.#setOrder(null);

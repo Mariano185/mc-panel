@@ -222,6 +222,7 @@ test("si no se pudo avisar en el chat, la pantalla lo dice y se apaga igual", as
   const container = {
     start: async () => {},
     restart: async () => {},
+    giveUp: async () => {},
     stop: async () => void (stopped = true),
     type: async () => Promise.reject(new Error("Docker no contesta.")),
   };
