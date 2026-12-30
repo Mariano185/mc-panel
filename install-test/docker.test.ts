@@ -88,3 +88,20 @@ test("al server le llega la IP de quien entra desde otra máquina", async () => 
   }
   assert.match(await machine.run(`grep logged ${log}`), new RegExp(`MateAmargo\\[/${OUTSIDE}:`));
 });
+
+test("el panel no puede leer la carpeta del server ni hablarle a Docker", async () => {
+  // Aunque los permisos de los archivos dejaran.
+  await machine.run("chmod a+x /home/minecraft; chmod -R a+rX /home/minecraft/server");
+  const inside = (service: string, script: string) => machine.try(`nsenter --mount --target $(systemctl show --property MainPID --value ${service}) -- ${script}`);
+  await machine.run(`runuser -u mc-panel -- cat ${DIR}/server.properties`);
+  assert.match((await inside("mc-panel", `cat ${DIR}/server.properties`)).output, /No such file/);
+  assert.equal((await inside("mc-panel", "ls -A /run/user")).output, "");
+  const talk = `node -e 'require("net").connect("/run/user/'$(id -u minecraft)'/docker.sock").on("connect", () => console.log("entró")).on("error", ({ code }) => console.log(code))'`;
+  assert.equal(await machine.run(`runuser -u mc-panel -- ${talk}`), "EACCES");
+  assert.equal(await machine.run(`runuser -u minecraft -- ${talk.replace('console.log("entró")', '(console.log("entró"), process.exit())')}`), "entró");
+  // El agente es el usuario de Docker, sin ningún permiso especial, y tampoco puede escribir en la carpeta.
+  assert.equal(await machine.run("systemctl show --property User --value mc-panel-agent"), "minecraft");
+  assert.match(await machine.run("cat /proc/$(systemctl show --property MainPID --value mc-panel-agent)/status"), /CapPrm:\s0+\nCapEff:\s0+\nCapBnd:\s0+\n/);
+  assert.match((await inside("mc-panel-agent", `touch ${DIR}/nuevo`)).output, /Read-only file system/);
+  assert.equal((await inside("mc-panel-agent", "ls -A /home /home/minecraft /root")).output, "/home:\nminecraft\n\n/home/minecraft:\nserver\n\n/root:\n");
+});
