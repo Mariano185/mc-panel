@@ -48,6 +48,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     waitingInput: "",
     /** Cuánto tarda en pasarle al server lo que se le escribe. */
     inputDelayMs: 0,
+    /** Lo que pasa justo después de escribirle, antes de que se lo pase al server. */
+    onInput: null as (() => void) | null,
     /** Lo que le pidieron: el método y la dirección, sin la versión. */
     requests: [] as string[],
     close: () => new Promise<void>((resolve) => {
@@ -99,7 +101,10 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     socket.on("error", () => {}).on("close", () => inputs.delete(socket));
     // Con el server apagado, lo que se escribe queda esperando a que prenda.
     const isOn = (docker.container.State as { Status?: unknown }).Status === "running";
-    socket.on("data", (text: Buffer) => (docker[isOn ? "input" : "waitingInput"] += text));
+    socket.on("data", (text: Buffer) => {
+      if (docker.onInput) return docker.onInput();
+      docker[isOn ? "input" : "waitingInput"] += text;
+    });
     socket.on("end", () => isOn && setTimeout(() => socket.end(), docker.inputDelayMs));
   });
   await docker.open();

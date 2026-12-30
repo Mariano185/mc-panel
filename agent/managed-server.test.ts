@@ -96,3 +96,18 @@ test("si Docker no contesta el error lo dice enseguida, también para los que es
   docker.inputDelayMs = 0;
   assert.equal((await send("say volvió")).ok, true);
 });
+
+test("si el server o Docker se cortan justo al mandarlo, no se da por mandado", async (t) => {
+  const { docker, send, activity } = await manage(t);
+  const cuts = {
+    "se apagó": () => void (docker.container = container("apagado pedido")),
+    "se cayó y volvió": () => void (docker.container = container("prendido", { startedAt: Date.now() })),
+    "Docker se cortó": () => void docker.close(),
+  };
+  for (const [what, cut] of Object.entries(cuts)) {
+    docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
+    docker.onInput = cut;
+    assert.match((await send("say hola")).error?.message, /No se sabe si el server lo recibió/, what);
+  }
+  assert.deepEqual(await activity(), []);
+});
