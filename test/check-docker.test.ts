@@ -72,6 +72,14 @@ test("si a la carpeta del server le falta algo, dice todo junto", async (t) => {
   assert.match((await check()).output, /no puede leer \S+server\.properties\. .*chown -R/);
 });
 
+test("el nombre de un archivo del server no puede cambiar lo que muestra la terminal", async (t) => {
+  const { answers, dir, check } = await machine(t);
+  answers("find", { [dir]: `${dir}/malo\x1b[2J` });
+  const { output } = await check();
+  assert.match(output, /malo\?\[2J no es de/);
+  assert.ok(!output.includes("\x1b"));
+});
+
 test("la carpeta del server no puede ser la personal del usuario, ni una de más arriba", async (t) => {
   const { check } = await machine(t);
   const { homedir } = userInfo();

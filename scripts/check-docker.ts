@@ -162,7 +162,8 @@ const broken = await dockerProblems();
 const problems = [...broken, ...(await machineProblems()), ...(await folderProblems())];
 if (broken.length === 0) problems.push(...(await placeProblems()), ...(await addressProblems()));
 if (problems.length > 0) {
-  console.error(["Así no se puede tener el server en Docker:", ...problems.map((problem) => `- ${problem}`)].join("\n"));
+  // Lo lee root en su terminal, y algo de lo que dicen lo pudo escribir el server.
+  console.error(["Así no se puede tener el server en Docker:", ...problems.map((problem) => `- ${problem.replace(/\p{Cc}/gu, "?")}`)].join("\n"));
   console.error("Cómo preparar la máquina: https://github.com/Mariano185/mc-panel/blob/main/docs/docker.md");
   process.exit(1);
 }
