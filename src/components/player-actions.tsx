@@ -102,7 +102,7 @@ function BanButton({ player, opener, onBan }: { player: Player; opener: Opener; 
               <span>
                 <span className="font-semibold">Banear también la IP</span>
                 <span id={ipHint} className="text-paper-muted block text-sm">
-                  Así cuesta más volver con otro nombre. El motivo del ban de la IP lleva su nombre, y lo puede ver.
+                  Así cuesta más volver con otro nombre, pero también deja afuera a los que juegan desde la misma casa. El motivo del ban de la IP lleva su nombre, y lo puede ver.
                 </span>
               </span>
             </label>
