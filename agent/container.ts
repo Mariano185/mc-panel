@@ -81,7 +81,11 @@ export class ServerContainer {
   async look(): Promise<Service> {
     const service = await this.#look();
     if (this.#givingUp && this.#startingSince === null) return { ...service, state: "failed", timedOut: false, offAt: this.#failedAt };
-    if (service.state !== "inactive" && service.state !== "failed") return service;
+    if (service.state !== "inactive" && service.state !== "failed") {
+      // Si anda, lo haya prendido quien lo haya prendido, lo que salió mal antes ya no importa.
+      if (service.state === "active") this.#failedAt = null;
+      return service;
+    }
     // Docker todavía no lo prendió, o no pudo.
     if (this.#closing?.restart) return { ...service, state: "activating", startedAt: service.offAt };
     if (this.#startingSince !== null) return { ...service, state: "activating", startedAt: this.#startingSince };

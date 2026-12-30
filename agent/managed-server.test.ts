@@ -183,6 +183,11 @@ test("si Docker no lo puede prender queda con problemas, y se puede probar de nu
   t.mock.method(console, "error", () => {});
   assert.equal((await ask("server.start")).ok, true);
   assert.equal((await until("problem")).problem, "start_failed");
+  // Si lo prenden por otro lado y después se apaga, no queda como que no arrancó.
+  docker.container = container("prendido", { startedAt: Date.now() });
+  await until("starting");
+  docker.container = container("apagado pedido");
+  await until("stopped");
   docker.startProblem = null;
   assert.equal((await ask("server.start")).ok, true);
   await until("starting");
