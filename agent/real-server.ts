@@ -1,3 +1,4 @@
+import { isIPv6 } from "node:net";
 import { ActionError } from "./action-error.ts";
 import { activityPage, delivered, latestActivity } from "./activity-page.ts";
 import type { CheatFiles } from "./cheat-files.ts";
@@ -8,7 +9,7 @@ import { inTurn } from "./in-turn.ts";
 import { ipBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
-  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
+  ActivityItem, ActivityKind, ActivityPage, ActivityQuery, Cheat, CheatPage, CheatQuery, ConsoleLine, HistoryRange, IpProblem, MetricsSample, NotedProblem, PanelAction, Player, PluginState, ReadableServer, ReadOnlyServer, ServerEvent,
   ServerState, ServerStatus, Shutdown, UsageHistory, Whitelist,
 } from "./minecraft-server.ts";
 import { playersIn } from "./pages.ts";
@@ -64,6 +65,8 @@ export interface Sources {
   rconTimeoutMs?: number;
   /** Lo que gasta, según lo que diga `Service.usageOf`. Sin esto no hay muestras de uso. */
   usage?: (usageOf: string) => Promise<Usage>;
+  /** Si una IP es la que comparten todos los que juegan, y no la de alguien. */
+  isShared?: (address: string) => boolean;
   /** Cuántos procesadores tiene la máquina: el uso se muestra sobre el total. */
   cpus?: number;
   /** Dónde se guarda el historial de uso y la bitácora. Sin él, solo queda lo de la última hora mientras corre. */
@@ -351,9 +354,9 @@ export abstract class WatchedServer implements ReadableServer {
   protected target(name: string): Target {
     const player = this.#players().find((other) => other.name === name);
     if (!player) throw neverPlayed(name);
-    const { status, since } = player;
+    const { status, since, ipProblem } = player;
     const { bans, bannedIps } = this.#records;
-    return { name, online: status === "online", since, banned: bans.some((ban) => sameName(ban.name, name)), address: this.#log.addressOf(name), bannedIps };
+    return { name, online: status === "online", since, banned: bans.some((ban) => sameName(ban.name, name)), address: this.#log.addressOf(name), ipProblem, bannedIps };
   }
 
   protected get bannedIps() {
@@ -466,12 +469,22 @@ export abstract class WatchedServer implements ReadableServer {
     }
     // Sin el plugin no se sabe: puede haber vuelto sin que nadie lo anotara.
     const inCreative = ({ name, status }: Pick<Player, "name" | "status">) => this.#plugin === "recording" && status === "online" && this.#creative.has(nameKey(name));
-    return [...players.values()].map((player) => ({
-      ...player,
-      ipKnown: this.#log.addressOf(player.name) !== undefined,
-      ipBan: ipBanOf(player.name, this.#log.addressOf(player.name), this.#records.bannedIps),
-      ...(inCreative(player) && { creative: true }),
-    }));
+    return [...players.values()].map((player) => {
+      const address = this.#log.addressOf(player.name);
+      const ipProblem = address && this.#ipProblem(address);
+      return {
+        ...player,
+        ipKnown: address !== undefined,
+        ...(ipProblem && { ipProblem }),
+        ipBan: ipBanOf(player.name, address, this.#records.bannedIps),
+        ...(inCreative(player) && { creative: true }),
+      };
+    });
+  }
+
+  #ipProblem(address: string): IpProblem | undefined {
+    if (this.#sources.isShared?.(address)) return "shared";
+    return isIPv6(address) ? "ipv6" : undefined;
   }
 
   #status(): ServerStatus {

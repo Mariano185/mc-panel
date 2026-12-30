@@ -72,6 +72,7 @@ async function play(t: TestContext) {
     silentAs: "docker_silent",
     log: new LogFile(join(dir, "latest.log")),
     playerFiles: new PlayerFiles(dir),
+    isShared: (address) => own.isShared(address),
   }, own, { options: async () => ({ dir, port: 25999, rconPort: null, memory: "1G" }), confirmMs: 400 });
   t.after(() => server.close());
   const read = async () => {
@@ -201,4 +202,35 @@ test("si se pudo con el nombre pero no con la IP, lo dice, y queda anotado lo qu
   // Lo que queda es solo la IP: si tampoco se puede, no se hizo nada.
   assert.match(await refused("players.unban", { name: "RompeTodo99" }), /^No se pudo confirmar que se le haya sacado el ban/);
   assert.equal((await activity()).length, 2);
+});
+
+test("la IP que comparten todos, que es la de Docker, no se banea, y se explica por qué; el nombre sí", async (t) => {
+  const { game, read, typed, done, refused, player, activity } = await play(t);
+  for (const address of ["172.17.0.1", "172.17.255.9", "127.0.0.1", "0:0:0:0:0:0:0:1"]) {
+    game.join("MateAmargo", address);
+    await read();
+    assert.equal((await player("MateAmargo"))!.ipProblem, "shared", address);
+    assert.equal(await refused("players.ban", { name: "MateAmargo", withIp: true }), "El server ve a todos con la misma IP, la de Docker, y banearla los dejaría afuera. No se cambió nada: se puede banear solo el nombre.");
+    game.leave("MateAmargo", "Disconnected");
+  }
+  assert.deepEqual(typed(), []);
+  assert.deepEqual(await activity(), []);
+  await done("players.ban", { name: "MateAmargo", withIp: false });
+  assert.deepEqual(typed(), ["minecraft:ban MateAmargo"]);
+});
+
+test("una IPv6 no se banea: el juego no la acepta", async (t) => {
+  const { game, read, typed, refused, player } = await play(t);
+  game.join("MateAmargo", "2001:db8:0:0:0:0:0:7");
+  await read();
+  assert.equal((await player("MateAmargo"))!.ipProblem, "ipv6");
+  assert.equal(await refused("players.ban", { name: "MateAmargo", withIp: true }), "Su IP es IPv6, y Minecraft no deja banearla. No se cambió nada: se puede banear solo el nombre.");
+  assert.deepEqual(typed(), []);
+});
+
+test("la IP de alguien que entra desde afuera de la red de Docker se puede banear", async (t) => {
+  const { game, read, player } = await play(t);
+  game.join("MateAmargo", "172.18.0.1");
+  await read();
+  assert.equal((await player("MateAmargo"))!.ipProblem, undefined);
 });

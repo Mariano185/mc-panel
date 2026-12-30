@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { BlockList, isIPv6 } from "node:net";
 import { type ContainerOptions, containerTemplate, JAVA_IMAGE } from "./container-template.ts";
 import { Docker, TIMEOUT_MS } from "./docker.ts";
 import type { Service } from "./service.ts";
@@ -17,6 +18,8 @@ const KILLED = 137;
 interface Inspected {
   Id: string;
   RestartCount: number;
+  /** Las redes en las que está. Con la de la máquina, o apagado, no hay puerta de enlace. */
+  NetworkSettings?: { Networks?: Record<string, { Gateway?: string; IPPrefixLen?: number; IPv6Gateway?: string; GlobalIPv6PrefixLen?: number }> };
   Config?: { OpenStdin?: boolean; StdinOnce?: boolean };
   State: { Status: string; ExitCode: number; Error?: string; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
 }
@@ -67,6 +70,8 @@ export class ServerContainer {
   #gaveUp: Promise<void> = Promise.resolve();
   /** Si ya avisó que no existe. */
   #toldMissing = false;
+  /** Las direcciones de las redes de Docker en las que estaba la última vez que se lo vio prendido. */
+  #networks = networksOf({});
 
   constructor({ socketPath, name, timeoutMs = TIMEOUT_MS, warn = console.error }: { socketPath: string; name: string; timeoutMs?: number; warn?: (message: string) => void }) {
     this.#docker = new Docker(socketPath, timeoutMs);
@@ -95,6 +100,11 @@ export class ServerContainer {
     return service;
   }
 
+  /** Si una IP es de Docker o de esta máquina. Según cómo Docker abra los puertos, el server ve a todos con esa. */
+  isShared(address: string): boolean {
+    return this.#networks.check(address, isIPv6(address) ? "ipv6" : "ipv4");
+  }
+
   async #look(): Promise<Service> {
     const found = await this.#docker.get(`${this.#path}/json`);
     if (found === null) {
@@ -103,7 +113,8 @@ export class ServerContainer {
       return OFF;
     }
     this.#toldMissing = false;
-    const { Id: id, RestartCount: restarts, State } = checked(found);
+    const { Id: id, RestartCount: restarts, State, NetworkSettings } = checked(found);
+    if (State.Status === "running") this.#networks = networksOf(NetworkSettings?.Networks ?? {});
     const [startedAt, finishedAt] = [parseTime(State.StartedAt), parseTime(State.FinishedAt)];
     const service: Service = { ...OFF, restarts, startedAt, activeAt: startedAt, endedAt: finishedAt, offAt: finishedAt };
     switch (State.Status) {
@@ -262,6 +273,17 @@ export class ServerContainer {
 }
 
 const OFF: Service = { state: "inactive", requested: false, restarts: 0, timedOut: false, startedAt: null, activeAt: null, endedAt: null, offAt: null, stopLimitMs: STOP_LIMIT_MS, usageOf: null };
+
+function networksOf(networks: NonNullable<NonNullable<Inspected["NetworkSettings"]>["Networks"]>): BlockList {
+  const list = new BlockList();
+  list.addSubnet("127.0.0.0", 8, "ipv4");
+  list.addAddress("::1", "ipv6");
+  for (const { Gateway, IPPrefixLen, IPv6Gateway, GlobalIPv6PrefixLen } of Object.values(networks)) {
+    if (Gateway) list.addSubnet(Gateway, IPPrefixLen ?? 32, "ipv4");
+    if (IPv6Gateway) list.addSubnet(IPv6Gateway, GlobalIPv6PrefixLen ?? 128, "ipv6");
+  }
+  return list;
+}
 
 function misunderstood(what: string): never {
   throw new Error(`No se entiende lo que contestó Docker: ${what}`);
