@@ -1,10 +1,11 @@
 // Mira si esta máquina puede tener el server en Docker, sin cambiar nada. Si falta algo, dice qué es y cómo se arregla.
+// Lo único que puede dejar es la imagen de Java, que se usa después.
 // Lo corre "mc-panel install" con el usuario de Docker, antes de instalar.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
@@ -60,9 +61,11 @@ async function machineProblems(): Promise<string[]> {
 
 /** Si en la carpeta hay un Paper que ande en ese puerto. Tiene que ser del usuario de Docker, que es con el que corre el server. */
 async function folderProblems(): Promise<string[]> {
-  const giveIt = `Se arregla, como root, con: chown -R ${username}: ${dir}`;
+  const [real, home] = await Promise.all([dir, userInfo().homedir].map((path) => realpath(path).catch(() => path)));
+  if (`${home}/`.startsWith(real === "/" ? real : `${real}/`)) return [`${dir} no puede ser la carpeta personal de ${username}, ni una que la tenga adentro: el server podría cambiar cómo arranca Docker. Poné el server en una carpeta aparte.`];
+  const chownHint = `Se arregla, como root, con: chown -R ${username}: ${dir}`;
   const text = await readFile(join(dir, "server.properties"), "utf8").catch(() => null);
-  if (text === null) return [`${username} no puede leer ${join(dir, "server.properties")}. ${giveIt}`];
+  if (text === null) return [`${username} no puede leer ${join(dir, "server.properties")}. ${chownHint}`];
   const problems: string[] = [];
   const properties = parseJavaProperties(text);
   const written = properties.get("server-port") ?? "25565";
@@ -70,8 +73,8 @@ async function folderProblems(): Promise<string[]> {
   if (properties.get("server-ip")) problems.push("En server.properties, server-ip tiene que quedar vacío: adentro de un contenedor esa dirección no existe.");
   if (!existsSync(join(dir, "paper.jar"))) problems.push(`Falta ${join(dir, "paper.jar")}: el programa del server tiene que llamarse así.`);
   const foreign = await answerOf("find", dir, "!", "-user", username, "-print", "-quit");
-  if (foreign === null) problems.push(`No se pudo revisar de quién son los archivos de ${dir}. ${giveIt}`);
-  else if (foreign) problems.push(`${foreign} no es de ${username}, así que el server no lo va a poder cambiar. ${giveIt}`);
+  if (foreign === null) problems.push(`No se pudo revisar de quién son los archivos de ${dir}. ${chownHint}`);
+  else if (foreign) problems.push(`${foreign} no es de ${username}, así que el server no lo va a poder cambiar. ${chownHint}`);
   return problems;
 }
 

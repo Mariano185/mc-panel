@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { freePort } from "../scripts/free-port.ts";
@@ -27,9 +27,9 @@ async function machine(t: TestContext) {
   return {
     docker,
     answers, dir, port, properties,
-    check: () =>
+    check: (folder = dir) =>
       new Promise<{ code: number; output: string }>((resolve) => {
-        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", dir, "--port", String(port), "--container", "server-de-prueba"], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
+        const child = execFile(process.execPath, ["scripts/check-docker.ts", "--dir", folder, "--port", String(port), "--container", "server-de-prueba"], { env: { ...process.env, DOCKER_SOCKET: docker.socketPath, PATH: `${programs}:${process.env.PATH}` } }, (_, stdout, stderr) =>
           resolve({ code: child.exitCode!, output: stdout + stderr }));
       }),
   };
@@ -70,6 +70,12 @@ test("si a la carpeta del server le falta algo, dice todo junto", async (t) => {
   assert.match((await check()).output, /No se pudo revisar de quién son/);
   rmSync(join(dir, "server.properties"));
   assert.match((await check()).output, /no puede leer \S+server\.properties\. .*chown -R/);
+});
+
+test("la carpeta del server no puede ser la personal del usuario, ni una de más arriba", async (t) => {
+  const { check } = await machine(t);
+  const { homedir } = userInfo();
+  for (const dir of [homedir, join(homedir, ".."), "/"]) assert.match((await check(dir)).output, /no puede ser la carpeta personal/, dir);
 });
 
 test("si el puerto está ocupado, o el contenedor es de otro server, lo dice", async (t) => {
