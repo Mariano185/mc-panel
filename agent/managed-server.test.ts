@@ -19,11 +19,11 @@ const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 
 async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
   const docker = await startFakeDocker(t);
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
-  const world = { game: GAME as GameStatus | null, late: 0, answerMs: 0 };
+  const world = { game: GAME as GameStatus | null, late: 0, answerMs: 0, log: [] as string[] };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs });
   const order = join(await mkdtemp(join(tmpdir(), "mc-panel-")), "shutdown.json");
   t.after(() => rm(dirname(order), { recursive: true, force: true }));
-  const managed = () => new ManagedServer({ service: () => own.look(), askGame: async () => {
+  const managed = () => new ManagedServer({ log: { read: async () => ({ lines: world.log.splice(0), writtenAt: Date.now() }) }, service: () => own.look(), askGame: async () => {
     if (world.answerMs) await new Promise((resolve) => setTimeout(resolve, world.answerMs));
     return world.game;
   }, silentAs: "docker_silent", now: () => Date.now() + world.late }, own, { options: async () => ({ dir: "/no-existe", port: 25999, rconPort: null, memory: "1G" }), noticeMs: NOTICE, orderFile: new ShutdownOrderFile(order) });
@@ -455,4 +455,18 @@ test("dos cuentas que piden apagar y reiniciar a la vez hacen una sola cosa", as
   assert.equal(replies.filter(({ ok }) => ok).length, 1);
   assert.equal(changes().length, 1);
   assert.equal((await activity()).length, 1);
+});
+
+test("si un stop escrito en el juego no termina, desde el panel se lo puede apagar", async (t) => {
+  const { docker, world, server, ask, until, changes } = await manage(t);
+  world.log.push(`[${new Date().toTimeString().slice(0, 8)}] [Server thread/INFO]: [Cactus_7: Stopping the server]`);
+  await server.readLog();
+  world.game = null;
+  await server.look();
+  assert.match((await ask("server.stop")).error?.message, /guardando el mundo/);
+  world.late = 4 * 60 * S;
+  assert.equal((await until("problem")).problem, "stop_stuck");
+  docker.stopsAtOnce = false;
+  assert.equal((await ask("server.stop")).ok, true);
+  assert.deepEqual(changes(), ["stop"]);
 });
