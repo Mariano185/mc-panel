@@ -12,6 +12,8 @@ public class FakeServer {
 
   public static void main(String[] args) throws Exception {
     Files.createDirectories(Path.of("logs"));
+    // Como Paper: cada arranque empieza un registro nuevo y guarda el anterior.
+    if (Files.exists(Path.of("logs/latest.log"))) Files.move(Path.of("logs/latest.log"), Path.of("logs/anterior.log"), StandardCopyOption.REPLACE_EXISTING);
     log = new PrintStream(new FileOutputStream("logs/latest.log"), true, StandardCharsets.UTF_8);
     // No arranca mientras esté este archivo.
     if (Files.exists(Path.of("no-arranca"))) System.exit(1);
