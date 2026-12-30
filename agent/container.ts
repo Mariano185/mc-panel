@@ -39,7 +39,7 @@ interface Stats {
 /** No se le puede escribir: está apagado, o se está volviendo a prender. */
 export class ServerOff extends Error {}
 
-/** Se le escribió, pero Docker no avisó que se lo haya pasado al server. */
+/** Se le escribió, pero no hay cómo saber si le llegó. */
 export class NotConfirmed extends Error {}
 
 /** El contenedor donde corre el server. */
@@ -126,16 +126,24 @@ export class ServerContainer {
     if (!input) throw new ServerOff();
     try {
       // Lo que se le escribe a uno apagado queda esperando, y le llega apenas prende. Por eso se mira ya conectado.
-      const found = await this.#docker.get(this.#path, signal);
-      if (found === null || checked(found).State.Status !== "running") throw new ServerOff();
+      const since = await this.#runningSince(signal);
+      if (since === null) throw new ServerOff();
       const passedOn = once(input, "close", { signal });
       input.resume().end(`${line}\n`);
-      await passedOn.catch(() => {
-        throw new NotConfirmed();
-      });
+      // La conexión también se cierra si justo se apagó el server o Docker: solo le llegó si sigue siendo el mismo.
+      const same = passedOn.then(async () => (await this.#runningSince(signal)) === since);
+      if (!(await same.catch(() => false))) throw new NotConfirmed();
     } finally {
       input.on("error", () => {}).destroy();
     }
+  }
+
+  /** Desde cuándo está prendido, o null si no lo está. */
+  async #runningSince(signal: AbortSignal): Promise<string | null> {
+    const found = await this.#docker.get(this.#path, signal);
+    if (found === null) return null;
+    const { State } = checked(found);
+    return State.Status === "running" ? State.StartedAt : null;
   }
 
   /** Lo que gasta ahora. Docker lo saca del mismo lado que el agente cuando mira un servicio. */

@@ -39,7 +39,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
 function explain(error: unknown): unknown {
   if (error instanceof ServerOff) return new ActionError("invalid_state", STATE_REASONS.stopped);
   if (error instanceof DockerDown) return new ActionError("invalid_state", "Docker no contesta: el comando no se mandó.");
-  if (error instanceof NotConfirmed) return new ActionError("invalid_state", "Docker no contesta. No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
+  if (error instanceof NotConfirmed) return new ActionError("invalid_state", "No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
   return error;
 }
 
