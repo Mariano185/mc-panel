@@ -3,14 +3,18 @@ package io.github.mariano185.mcpanel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Un comando como lo escribieron, sin la barra ni el nombre del plugin. Si es un {@code execute}, es el que está adentro.
+ * Un comando como lo escribieron, sin la barra ni el nombre del plugin. Si es un {@code execute} o un {@code return}, es el que está adentro.
  *
  * @param labels lo que se escribió para llegar a él: para que ande hay que poder usarlos todos
  */
 record TypedCommand(List<String> labels, String name, String args) {
+  /** Los que hacen otro comando, el que va después de {@code run}. */
+  private static final Set<String> RUN_ANOTHER = Set.of("execute", "return");
+
   /** {@code exists} dice si hay un comando que se escribe así. */
   static TypedCommand parse(String typed, Predicate<String> exists) {
     // Se recorre una sola vez y sin copiar lo que falta: es texto de cualquiera, y puede venir armado para tardar.
@@ -23,7 +27,7 @@ record TypedCommand(List<String> labels, String name, String args) {
       labels.add(label);
       var name = label.substring(label.indexOf(':') + 1);
       var args = nextWord(text, end);
-      var inside = name.equals("execute") ? commandInside(text, args, exists) : -1;
+      var inside = RUN_ANOTHER.contains(name) ? commandInside(text, args, exists) : -1;
       if (inside == -1) return new TypedCommand(List.copyOf(labels), name, text.substring(args));
       start = inside;
     }
@@ -42,7 +46,7 @@ record TypedCommand(List<String> labels, String name, String args) {
   }
 
   /**
-   * Dónde empieza lo que sigue al {@code run} de un {@code execute}, o -1 si no hay. Otro {@code run} puede estar antes, como un nombre
+   * Dónde empieza lo que sigue al {@code run}, o -1 si no hay. Otro {@code run} puede estar antes, como un nombre
    * entre comillas o un dato, y después, como parte de un mensaje: vale el primero que esté suelto y que tenga un comando atrás.
    */
   private static int commandInside(String text, int from, Predicate<String> exists) {

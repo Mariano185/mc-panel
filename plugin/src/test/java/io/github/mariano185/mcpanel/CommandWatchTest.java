@@ -13,12 +13,12 @@ class CommandWatchTest {
 
   @BeforeEach
   void unJugadorQuePuedeTodo() {
-    game.addCommands("give", "item", "xp", "experience", "enchant", "effect", "tp", "gamemode", "execute", "say", "msg");
+    game.addCommands("give", "item", "xp", "experience", "enchant", "effect", "tp", "gamemode", "execute", "return", "say", "msg");
     game.addPluginCommand("Essentials", "fly");
     game.addPluginCommand("Essentials", "god");
     game.addPluginCommand("AuthMe", "login");
     amargo = game.join("MateAmargo", GameMode.SURVIVAL);
-    for (var name : new String[] {"give", "item", "xp", "experience", "enchant", "effect", "tp", "gamemode", "execute", "say", "msg"}) amargo.allow("minecraft.command." + name);
+    for (var name : new String[] {"give", "item", "xp", "experience", "enchant", "effect", "tp", "gamemode", "execute", "return", "say", "msg"}) amargo.allow("minecraft.command." + name);
     amargo.allow("essentials.fly", "essentials.god", "authme.login");
   }
 
@@ -64,6 +64,16 @@ class CommandWatchTest {
         "command null {\"command\":\"give\",\"args\":\"MateAmargo diamond 3\",\"console\":true,\"typed\":\"give MateAmargo diamond 3\",\"order\":\"" + FakeGame.order(1) + "\"}",
         "command null {\"command\":\"effect\",\"args\":\"give @a speed\",\"console\":true,\"typed\":\"minecraft:effect give @a speed\",\"order\":\"" + FakeGame.order(2) + "\"}",
         "command null {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true,\"console\":true,\"typed\":\"execute as MateAmargo run give @s diamond\",\"order\":\"" + FakeGame.order(3) + "\"}");
+  }
+
+  @Test
+  void loQueHaceReturnTambienSeAnota() {
+    amargo.type("/return run give @s diamond");
+    game.sendByRcon("execute as @a run return run give @s diamond");
+    amargo.type("/return 1");
+    game.expectNotes(
+        "command MateAmargo {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true}",
+        "command null {\"command\":\"give\",\"args\":\"@s diamond\",\"execute\":true,\"console\":true,\"typed\":\"execute as @a run return run give @s diamond\"}");
   }
 
   @Test
