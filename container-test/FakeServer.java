@@ -28,9 +28,20 @@ public class FakeServer {
     for (var path : Files.readAllLines(Path.of("mirar.txt"))) say((Files.isReadable(Path.of(path)) ? "puede leer " : "no puede leer ") + path);
     for (var line : Files.readAllLines(Path.of("/proc/self/status"))) if (line.matches("(CapEff|CapBnd|NoNewPrivs):.*")) say(line.replaceAll("\\s+", " "));
     say("Done (1.000s)! For help, type \"help\"");
+    Thread.ofPlatform().daemon().start(FakeServer::readCommands);
     // Se cae si aparece este archivo.
     while (!Files.deleteIfExists(Path.of("caerse"))) sleep(100);
     Runtime.getRuntime().halt(1);
+  }
+
+  /** Anota cada comando tal cual le llegó. */
+  static void readCommands() {
+    try (var in = new BufferedReader(new InputStreamReader(System.in, System.getProperty("stdin.encoding")))) {
+      for (var line = in.readLine(); line != null; line = in.readLine()) say("Comando: <" + line + ">");
+      say("Se cerró la consola");
+    } catch (IOException error) {
+      say("Se rompió la consola: " + error);
+    }
   }
 
   static synchronized void say(String text) {

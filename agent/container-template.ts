@@ -31,8 +31,9 @@ export function containerTemplate({ dir, port, rconPort, memory }: ContainerOpti
     Env: [`TZ=${Intl.DateTimeFormat().resolvedOptions().timeZone}`],
     // En un Docker sin root, el "root" de adentro es el usuario de Docker, que es el dueño de la carpeta.
     User: "0:0",
-    // Para poder escribirle en la consola.
+    // Para poder escribirle en la consola. La entrada sigue abierta aunque se corte el que escribe: así, reiniciar el agente no la deja muda.
     OpenStdin: true,
+    StdinOnce: false,
     ExposedPorts: Object.fromEntries(Object.keys(ports).map((name) => [name, {}])),
     // Lo que espera Docker a que guarde el mundo cuando se apaga la máquina, en segundos.
     StopTimeout: 600,
