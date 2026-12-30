@@ -177,6 +177,16 @@ test("si no logra arrancar deja de intentar", async (t) => {
   await until("prender", status, ({ state }) => state === "running");
 });
 
+test("un stop escrito en el juego lo apaga, vuelve solo y no es una caída", async (t) => {
+  const { name, status, ask, activity } = await startAgent(t, { readOnly: false });
+  assert.equal((await ask("server.start")).ok, true);
+  const { since: before } = await until("prender", status, ({ state }) => state === "running");
+  await new ServerContainer({ socketPath: DOCKER_SOCKET, name }).type("stop");
+  const { crashedAt } = await until("volver", status, ({ state, since }) => state === "running" && since > before);
+  assert.equal(crashedAt, null);
+  assert.deepEqual(await activity(), ["start", "started", "stopped", "started"]);
+});
+
 // Reinicia Docker entero: solo en la máquina de CI, donde no hay nada más.
 test("al reiniciar Docker, el que estaba apagado queda apagado y el que estaba prendido vuelve", { skip: !process.env.CI }, async (t) => {
   const { name, status, ask, log } = await startAgent(t, { readOnly: false });
