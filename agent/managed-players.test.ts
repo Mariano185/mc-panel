@@ -31,6 +31,8 @@ async function play(t: TestContext, files: Record<string, string> = {}) {
     obeys: true,
     /** Los comandos que no hacen lo que se espera. */
     replaced: [] as string[],
+    /** Lo que tarda en hacerles caso. */
+    lateMs: 0,
     join: (name: string, address = "203.0.113.7") => {
       online.add(name);
       log(`${name}[/${address}:53214] logged in with entity id 214 at ([world]12.5, 71.0, -340.2)`, `${name} joined the game`);
@@ -70,7 +72,7 @@ async function play(t: TestContext, files: Record<string, string> = {}) {
   };
   docker.onLine = (line) => {
     const [, command, name = "", rest = ""] = /^(\S+) ?(\S*) ?(.*)$/.exec(line)!;
-    if (game.obeys && !game.replaced.includes(command!) && commands[command!]) commands[command!]!(name, rest);
+    if (game.obeys && !game.replaced.includes(command!) && commands[command!]) setTimeout(() => commands[command!]!(name, rest), game.lateMs);
     else log("Unknown or incomplete command. See below for error");
   };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba" });
@@ -200,16 +202,16 @@ test("si se pudo con el nombre pero no con la IP, lo dice, y queda anotado lo qu
   game.join("MateAmargo");
   await read();
   game.replaced = ["minecraft:ban-ip", "minecraft:pardon-ip"];
-  assert.equal(await refused("players.ban", { name: "MateAmargo", withIp: true }), "El nombre quedó baneado. Con su IP hubo un problema: No se pudo confirmar que haya quedado baneada. Fijate en la consola qué contestó el server.");
+  assert.equal(await refused("players.ban", { name: "MateAmargo", withIp: true }), "Se hizo solo una parte. No se pudo confirmar que su IP haya quedado baneada. Fijate en la consola qué contestó el server.");
   await read();
   assert.deepEqual([(await player("MateAmargo"))!.status, (await player("MateAmargo"))!.ipBan], ["banned", null]);
   assert.deepEqual(await activity(), [{ kind: "ban", player: "MateAmargo", by: "MateAmargo" }]);
 
-  assert.equal(await refused("players.unban", { name: "RompeTodo99" }), "El nombre ya no está baneado. Con su IP hubo un problema: No se pudo confirmar que se le haya sacado el ban. Fijate en la consola qué contestó el server.");
+  assert.equal(await refused("players.unban", { name: "RompeTodo99" }), "Se hizo solo una parte. No se pudo confirmar que su IP haya quedado libre. Fijate en la consola qué contestó el server.");
   assert.equal((await player("RompeTodo99"))!.ipBan, "own");
   assert.equal((await activity()).at(-1).kind, "unban");
   // Lo que queda es solo la IP: si tampoco se puede, no se hizo nada.
-  assert.match(await refused("players.unban", { name: "RompeTodo99" }), /^No se pudo confirmar que se le haya sacado el ban/);
+  assert.match(await refused("players.unban", { name: "RompeTodo99" }), /^No se pudo confirmar que su IP haya quedado libre/);
   assert.equal((await activity()).length, 2);
 });
 
@@ -299,4 +301,22 @@ test("tampoco se puede banear la IP que comparten todos escribiéndolo en la con
   const allowed = ["ban-ip 203.0.113.7", "ban-ip Lunita22", "pardon-ip 172.17.0.1", "unbanip MateAmargo", "say ban-ip 172.17.0.1", "ban MateAmargo"];
   for (const command of allowed) await done("console.send", { command });
   assert.deepEqual(typed(), allowed);
+});
+
+test("si el server tarda en hacer caso, se espera a verlo", async (t) => {
+  const { game, read, done, player } = await play(t);
+  game.join("MateAmargo");
+  await read();
+  game.lateMs = 200;
+  await done("players.ban", { name: "MateAmargo", withIp: true });
+  assert.equal((await player("MateAmargo"))!.ipBan, "own");
+});
+
+test("un pedido que tuvo que esperar a otro no se manda si ya no queda tiempo para ver qué pasó", async (t) => {
+  const { game, typed, ask } = await play(t);
+  game.replaced = ["minecraft:ban"];
+  const [first, second] = await Promise.all([ask("players.ban", { name: "MateAmargo" }), ask("whitelist.disable")]);
+  assert.match(first.error.message, /^No se pudo confirmar/);
+  assert.equal(second.error.message, "El server está tardando demasiado: no se le pidió nada. Probá de nuevo en un momento.");
+  assert.deepEqual(typed(), ["minecraft:ban MateAmargo"]);
 });

@@ -1,5 +1,5 @@
 import { ActionError } from "./action-error.ts";
-import { ACTIVITY_FILTERS, type AnyServer, CHEAT_FILTERS, HISTORY_RANGES, type MinecraftServer, type PanelAction, type Partly, type ReadableServer } from "./minecraft-server.ts";
+import { ACTIVITY_FILTERS, type AnyServer, CHEAT_FILTERS, HISTORY_RANGES, type MinecraftServer, type Outcome, type PanelAction, type ReadableServer } from "./minecraft-server.ts";
 import { consoleCommand, powerCommand, reason } from "./console-command.ts";
 import { commandToNote } from "./server-log.ts";
 import { accountName, flag, itemId, oneOf, optional, params, playerName, seenName } from "./params.ts";
@@ -15,7 +15,7 @@ function reads<P, R>(check: ParamsCheck<P>, run: (server: ReadableServer, params
  * Una acción que cambia algo. En solo lectura no llega ni a revisar los parámetros. `describe` dice cómo queda en la bitácora:
  * se anota recién cuando el server la aceptó, a nombre de la cuenta que la pidió. Si la hizo a medias se anota igual, y falla diciendo qué faltó.
  */
-function changes<P, R extends Partly | void>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<R>, describe: (params: P, result: R) => Omit<PanelAction, "by"> | null = () => null) {
+function changes<P, R extends Outcome | void>(check: ParamsCheck<P>, run: (server: MinecraftServer, params: P) => Promise<R>, describe: (params: P, result: R) => Omit<PanelAction, "by"> | null = () => null) {
   return {
     changes: true,
     check,

@@ -325,14 +325,14 @@ export class SimulatedServer implements MinecraftServer {
   /** Lo que se sabe de alguien que ya jugó. */
   #target(name: string): Target {
     const player = this.#find(name);
-    return { name: player.name, online: player.status === "online", since: player.since, banned: player.status === "banned", address: this.#addresses.get(player.name), bannedIps: this.#bans() };
+    return { name: player.name, online: player.status === "online", since: player.since, bannedAs: player.status === "banned" ? [player.name] : [], address: this.#addresses.get(player.name), bannedIps: this.#bans() };
   }
 
   #learnAddress(player: Player) {
     this.#addresses.set(player.name, inventedAddress(this.#players.indexOf(player)));
   }
 
-  /** Lo que sigue se hace como con un server de verdad: escribiendo en la consola. */
+  // Lo que se hace con los jugadores, como en un server de verdad, es escribir en la consola.
   async kick(name: string, { reason }: { reason?: string } = {}) {
     await this.sendCommand(kickCommand(this.#target(name), reason));
   }
@@ -345,9 +345,8 @@ export class SimulatedServer implements MinecraftServer {
   }
 
   async unban(name: string) {
-    const { byName, byIp } = unbanCommands(this.#target(name));
-    if (byName) await this.sendCommand(byName);
-    for (const { command } of byIp) await this.sendCommand(command);
+    const { names, addresses } = unbanCommands(this.#target(name));
+    for (const { command } of [...names, ...addresses]) await this.sendCommand(command);
     return {};
   }
 

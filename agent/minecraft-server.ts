@@ -50,7 +50,7 @@ export interface ReadOnlyServer extends ReadableServer {
 }
 
 /** Lo que falló de algo que se hizo a medias. */
-export interface Partly {
+export interface Outcome {
   problem?: string;
 }
 
@@ -71,11 +71,11 @@ export interface MinecraftServer extends ReadableServer {
   kick(name: string, options?: { reason?: string }): Promise<void>;
   /**
    * Le impide volver a entrar, y si está conectado lo saca. Con `withIp`, también a su IP, si se conoce: si no, solo el nombre.
-   * El motivo lo ve el jugador. Devuelve si quedó incluida la IP.
+   * El motivo lo ve el jugador. Devuelve si quedó incluida la IP y, si se hizo solo una parte, qué problema hubo.
    */
-  ban(name: string, options: { withIp: boolean; reason?: string }): Promise<{ withIp: boolean } & Partly>;
+  ban(name: string, options: { withIp: boolean; reason?: string }): Promise<{ withIp: boolean } & Outcome>;
   /** Le saca el ban al nombre y libera las IPs baneadas con su nombre. Un ban de su IP sin su nombre queda. */
-  unban(name: string): Promise<Partly>;
+  unban(name: string): Promise<Outcome>;
 
   /** Prenderla no echa a los que están jugando, aunque no figuren: recién al salir no pueden volver a entrar. */
   setWhitelistEnabled(enabled: boolean): Promise<void>;
