@@ -28,6 +28,8 @@ async function play(t: TestContext) {
   const game = {
     /** Si le hace caso a los comandos. Otro plugin los puede reemplazar. */
     obeys: true,
+    /** Los comandos que no hacen lo que se espera. */
+    replaced: [] as string[],
     join: (name: string, address = "203.0.113.7") => {
       online.add(name);
       log(`${name}[/${address}:53214] logged in with entity id 214 at ([world]12.5, 71.0, -340.2)`, `${name} joined the game`);
@@ -47,6 +49,7 @@ async function play(t: TestContext) {
     };
   };
   const names = list("banned-players.json");
+  const addresses = list("banned-ips.json");
   const commands: Record<string, (name: string, rest: string) => void> = {
     "minecraft:kick": (name, reason) => game.leave(name, reason || "Kicked by an operator"),
     "minecraft:ban": (name, reason) => {
@@ -54,10 +57,12 @@ async function play(t: TestContext) {
       game.leave(name, "You are banned from this server");
     },
     "minecraft:pardon": (name) => names.remove("name", name),
+    "minecraft:ban-ip": (ip, reason) => addresses.add({ ip, reason }),
+    "minecraft:pardon-ip": (ip) => addresses.remove("ip", ip),
   };
   docker.onLine = (line) => {
     const [, command, name = "", rest = ""] = /^(\S+) ?(\S*) ?(.*)$/.exec(line)!;
-    if (game.obeys && commands[command!]) commands[command!]!(name, rest);
+    if (game.obeys && !game.replaced.includes(command!) && commands[command!]) commands[command!]!(name, rest);
     else log("Unknown or incomplete command. See below for error");
   };
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba" });
@@ -160,4 +165,40 @@ test("dos cuentas que banean a la misma persona a la vez la banean una sola vez"
   const replies = await Promise.all([1, 2].map(() => ask("players.ban", { name: "MateAmargo" })));
   assert.deepEqual(replies.map(({ ok }) => ok).sort(), [false, true]);
   assert.deepEqual(typed(), ["minecraft:ban MateAmargo"]);
+});
+
+test("banear también la IP usa la de su última entrada, y sacar el ban libera solo las que son suyas", async (t) => {
+  const { game, read, typed, done, player, activity } = await play(t);
+  game.join("MateAmargo", "203.0.113.99");
+  game.leave("MateAmargo", "Disconnected");
+  game.join("MateAmargo", "203.0.113.7");
+  await read();
+  await done("players.ban", { name: "MateAmargo", withIp: true, reason: "Rompió la granja" });
+  assert.deepEqual(typed(), ["minecraft:ban MateAmargo Rompió la granja", "minecraft:ban-ip 203.0.113.7 MateAmargo: Rompió la granja"]);
+  await read();
+  const { status, ipBan } = (await player("MateAmargo"))!;
+  assert.deepEqual([status, ipBan], ["banned", "own"]);
+  await done("players.unban", { name: "MateAmargo" });
+  assert.deepEqual(typed(), ["minecraft:pardon MateAmargo", "minecraft:pardon-ip 203.0.113.7"]);
+  assert.equal((await player("MateAmargo"))!.ipBan, null);
+  const by = { player: "MateAmargo", by: "MateAmargo" };
+  assert.deepEqual(await activity(), [{ kind: "ban", withIp: true, ...by }, { kind: "unban", ...by }]);
+});
+
+test("si se pudo con el nombre pero no con la IP, lo dice, y queda anotado lo que se hizo", async (t) => {
+  const { game, read, refused, player, activity } = await play(t);
+  game.join("MateAmargo");
+  await read();
+  game.replaced = ["minecraft:ban-ip", "minecraft:pardon-ip"];
+  assert.equal(await refused("players.ban", { name: "MateAmargo", withIp: true }), "El nombre quedó baneado. Con su IP hubo un problema: No se pudo confirmar que haya quedado baneada. Fijate en la consola qué contestó el server.");
+  await read();
+  assert.deepEqual([(await player("MateAmargo"))!.status, (await player("MateAmargo"))!.ipBan], ["banned", null]);
+  assert.deepEqual(await activity(), [{ kind: "ban", player: "MateAmargo", by: "MateAmargo" }]);
+
+  assert.equal(await refused("players.unban", { name: "RompeTodo99" }), "El nombre ya no está baneado. Con su IP hubo un problema: No se pudo confirmar que se le haya sacado el ban. Fijate en la consola qué contestó el server.");
+  assert.equal((await player("RompeTodo99"))!.ipBan, "own");
+  assert.equal((await activity()).at(-1).kind, "unban");
+  // Lo que queda es solo la IP: si tampoco se puede, no se hizo nada.
+  assert.match(await refused("players.unban", { name: "RompeTodo99" }), /^No se pudo confirmar que se le haya sacado el ban/);
+  assert.equal((await activity()).length, 2);
 });

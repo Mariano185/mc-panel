@@ -348,6 +348,7 @@ export class SimulatedServer implements MinecraftServer {
     const { byName, byIp } = unbanCommands(this.#target(name));
     if (byName) await this.sendCommand(byName);
     for (const { command } of byIp) await this.sendCommand(command);
+    return {};
   }
 
   async whitelist() {
