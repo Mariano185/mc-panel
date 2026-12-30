@@ -57,6 +57,20 @@ test("de un comando se dice para qué lo usó, o se muestra como lo escribió", 
   assert.equal(command("give", "@s diamond 3", true), "ElZorro usó /give @s diamond 3, con /execute");
 });
 
+test("del op y el creativo dados desde la consola se dice qué cuenta fue, si se sabe", () => {
+  const panel = { console: true, typed: "da igual", by: "TintaRoja" } as const;
+  assert.deepEqual(texts({ kind: "op", given: true, ...panel }, { kind: "op", given: false, ...panel }), [
+    "ElZorro perdió el op por la cuenta TintaRoja, desde el panel", "ElZorro recibió op de la cuenta TintaRoja, desde el panel",
+  ]);
+  assert.deepEqual(texts({ kind: "mode", mode: "creative", ...panel }, { kind: "mode", mode: "survival", from: "creative", seconds: 540, ...panel }), [
+    "ElZorro volvió a supervivencia por la cuenta TintaRoja, desde el panel, después de 9 min en creativo", "ElZorro quedó en creativo por la cuenta TintaRoja, desde el panel",
+  ]);
+  const unknown = { console: true, typed: "da igual" } as const;
+  assert.deepEqual(texts({ kind: "mode", mode: "creative", from: "spectator", seconds: 40, ...unknown }, { kind: "mode", mode: "spectator", ...unknown }), [
+    "ElZorro quedó en espectador desde la consola", "ElZorro quedó en creativo desde la consola, después de 40 s en espectador",
+  ]);
+});
+
 /** Lo que se dice de un comando que salió de la consola, sin un jugador adelante. */
 function fromConsole(typed: string, by?: string) {
   const [, before, command, args] = /^(execute .* run )?(\S+) ?(.*)$/.exec(typed)!;
