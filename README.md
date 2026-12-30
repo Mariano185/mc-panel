@@ -111,7 +111,7 @@ Antes de tocar nada revisa que ese Docker sirva, que el server vaya a ver la IP 
 
 - **Pregunta si querés manejarlo.** Si no, solo se lo mira, y figura apagado mientras no exista su contenedor. Para cambiarlo después, poné `AGENT_READ_ONLY=false` en `/etc/mc-panel/agent.env` y corré `systemctl restart mc-panel-agent`.
 - **El agente corre con el usuario de Docker**, así que puede todo lo que puede ese usuario: por eso no tiene que tener nada más. El panel sigue con el suyo, que no llega ni a Docker ni a la carpeta del server.
-- **El contenedor se llama `mc-panel-server`** y se crea la primera vez que prendés el server desde el panel. Desinstalar no lo apaga ni lo borra.
+- **El contenedor se llama `mc-panel-server`** y se crea la primera vez que prendés el server desde el panel. Desinstalar no lo apaga ni lo borra. Guarda la carpeta, el puerto y la memoria con que se creó: si cambiás algo de eso, apagá el server y borralo con `docker rm mc-panel-server`, con el usuario de Docker. Se crea de nuevo al prenderlo, y el mundo no se pierde, porque está en su carpeta.
 - **Si el server ya anda con systemd**, está [cómo mudarlo a otra máquina](docs/mudanza.md), y cómo volver atrás.
 
 ### Mirar otro server
