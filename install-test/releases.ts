@@ -11,12 +11,12 @@ export const REAL_VERSION = `v${(JSON.parse(readFileSync("package.json", "utf8")
 
 const tar = (...args: string[]) => execFileSync("tar", args);
 
-/** Un sitio como el de GitHub, donde la última versión es la recién armada. */
-export async function startReleases(host = "127.0.0.1") {
+/** Un sitio como el de GitHub. Si no se dice otra, la última versión es la recién armada. */
+export async function startReleases(host = "127.0.0.1", latest = REAL_VERSION) {
   const work = mkdtempSync(join(tmpdir(), "mc-panel-releases-"));
   cpSync("release", join(work, "download", REAL_VERSION), { recursive: true });
   const site = createServer((request, response) => {
-    if (request.url === "/latest") return void response.writeHead(302, { location: `/tag/${REAL_VERSION}` }).end();
+    if (request.url === "/latest") return void response.writeHead(302, { location: `/tag/${latest}` }).end();
     const path = join(work, request.url!);
     if (!existsSync(path)) return void response.writeHead(404).end();
     response.end(readFileSync(path));
