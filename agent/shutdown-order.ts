@@ -3,8 +3,10 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 /** Un apagado que se pidió y Docker todavía no recibió. */
 export interface ShutdownOrder {
   restart: boolean;
-  /** Desde cuándo estaba prendido el server cuando se pidió: si después volvió a prender, ya no vale. */
+  /** Desde cuándo estaba prendido el server cuando se pidió. */
   run: number;
+  /** Cuándo se pidió. */
+  at: number;
 }
 
 /** Lo guarda en el disco, para que un reinicio del agente mientras espera a los que juegan no lo pierda. */
@@ -19,8 +21,8 @@ export class ShutdownOrderFile {
 
   load(): ShutdownOrder | null {
     try {
-      const { restart, run } = JSON.parse(readFileSync(this.#path, "utf8")) as Partial<ShutdownOrder>;
-      if (typeof restart === "boolean" && typeof run === "number") return { restart, run };
+      const { restart, run, at } = JSON.parse(readFileSync(this.#path, "utf8")) as Partial<ShutdownOrder>;
+      if (typeof restart === "boolean" && typeof run === "number" && typeof at === "number") return { restart, run, at };
       throw new Error("está dañado");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.#warn(`No se pudo leer si había un apagado pendiente. ${(error as Error).message}`);

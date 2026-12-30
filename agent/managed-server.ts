@@ -12,6 +12,8 @@ const LOOK_LIMIT_MS = 3000;
 /** Lo que se demora una respuesta para que el estado esté al día. */
 const ANSWER_LIMIT_MS = 300;
 
+/** Si en este tiempo no se pudo apagar y lo prendieron de nuevo, el pedido ya no vale. */
+const ORDER_LIMIT_MS = 10 * 60_000;
 /** Los arranques fallidos seguidos antes de dejar de intentar. */
 const START_ATTEMPTS = 5;
 
@@ -112,7 +114,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       const closing = service.state === "deactivating";
       // Si el juego no contesta o el apagado no termina, pedirlo es la forma de salir. También si el que no termina es un `stop` escrito en el juego.
       if (problem !== "stop_stuck" && (closing || problem !== "not_responding")) requireRunning(closing ? "stopping" : state);
-      this.#setOrder({ restart, run: service.startedAt! });
+      this.#setOrder({ restart, run: service.startedAt!, at: this.#now() });
       await this.#carryOut(restart, playersOnline);
     });
   }
@@ -131,11 +133,16 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   async look() {
     await super.look();
     await this.#stopTrying();
-    if (!this.#order || this.shutdown || this.#closing) return;
+    const order = this.#order;
+    if (!order || this.shutdown) return;
     const { state, startedAt } = this.service!;
-    if (state !== "active" || startedAt !== this.#order.run) return this.#setOrder(null);
+    // Docker ya lo recibió, y lo termina solo.
+    if (isOff(state) || state === "deactivating") return this.#setOrder(null);
+    if (this.#closing || state === "activating") return;
+    // Si volvió a prender mientras esperaba, ya se reinició. Apagarlo sigue pendiente, salvo que haya pasado mucho.
+    if (startedAt !== order.run && (order.restart || this.#now() - order.at > ORDER_LIMIT_MS)) return this.#setOrder(null);
     const { playersOnline } = await this.status();
-    void this.#carryOut(this.#order.restart, playersOnline);
+    void this.#carryOut(order.restart, playersOnline);
   }
 
   /** Avisa a los que juegan y les da un rato. Si no se puede avisar se apaga igual, y el estado lo dice. */
