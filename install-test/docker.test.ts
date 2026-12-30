@@ -2,9 +2,11 @@
 // contenedores con todos los permisos: solo para la máquina de CI, después de "npm run package".
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { buildFakeServer } from "../container-test/fake-server.ts";
 import { docker, followGuide, type Machine, OUTSIDE, prepareMachines, startMachine } from "./machine.ts";
 import { openPanel } from "./panel.ts";
@@ -72,4 +74,17 @@ test("con la máquina preparada como dice la guía, instala y maneja el server",
   await panel.until("console.history", (lines) => lines.some(({ text }: { text: string }) => text === "Comando: <say hola>"));
   await panel.ask("server.stop");
   await panel.reaches("stopped");
+});
+
+test("al server le llega la IP de quien entra desde otra máquina", async () => {
+  await panel.ask("server.start");
+  await panel.reaches("running");
+  const log = `${DIR}/logs/latest.log`;
+  // El agente también entra cada 2 segundos, y el server de mentira dice la IP del último: se insiste hasta que sea esta.
+  for (let i = 0; i < 20 && !(await machine.run(`cat ${log}`)).includes(`MateAmargo[/${OUTSIDE}:`); i++) {
+    await new Promise((resolve) => connect(PORT, IP).on("data", resolve).on("error", resolve).write("hola"));
+    await panel.ask("console.send", { command: "entra MateAmargo" });
+    await sleep(300);
+  }
+  assert.match(await machine.run(`grep logged ${log}`), new RegExp(`MateAmargo\\[/${OUTSIDE}:`));
 });
