@@ -470,3 +470,17 @@ test("si un stop escrito en el juego no termina, desde el panel se lo puede apag
   assert.equal((await ask("server.stop")).ok, true);
   assert.deepEqual(changes(), ["stop"]);
 });
+
+test("mientras baja la imagen de Java no se puede volver a pedir, por más que tarde", async (t) => {
+  const { docker, world, ask, until } = await manage(t);
+  Object.assign(docker, { container: null, images: false, pullDelayMs: 200 });
+  world.game = null;
+  assert.equal((await ask("server.start")).ok, true);
+  world.late = 6 * 60 * S;
+  assert.equal((await until("problem")).problem, "start_failed");
+  assert.match((await ask("server.start")).error?.message, /todavía está prendiendo/);
+  world.late = 0;
+  world.game = GAME;
+  await until("running");
+  assert.equal(docker.requests.filter((request) => request === "POST /images/create").length, 1);
+});

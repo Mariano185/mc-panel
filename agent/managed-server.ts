@@ -41,6 +41,8 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   #order: ShutdownOrder | null;
   /** Las veces que se había cortado solo la última vez que anduvo. */
   #restartsBefore = Infinity;
+  /** Si Docker lo está prendiendo: la primera vez baja Java, y puede tardar. */
+  #starting = false;
   /** Si Docker lo está apagando. */
   #closing = false;
   /** Si está haciendo un cambio. */
@@ -87,10 +89,12 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       const { state } = await this.#askDocker();
       const seen = await this.status();
       // Lo último que se vio puede ser de antes de que prendiera.
+      if (this.#starting) throw new ActionError("invalid_state", STATE_REASONS.starting);
       if (!isOff(state) && seen.problem !== "start_failed") throw new ActionError("invalid_state", STATE_REASONS[seen.state === "stopped" ? "starting" : seen.state]);
       // Hasta que Docker lo prenda, sigue contando los intentos de antes.
       this.#restartsBefore = Infinity;
-      this.#followUp(this.#container.start(this.#options), "No se pudo prender el server.");
+      this.#starting = true;
+      this.#followUp(this.#container.start(this.#options).finally(() => (this.#starting = false)), "No se pudo prender el server.");
       await this.#lookSoon();
     });
 
