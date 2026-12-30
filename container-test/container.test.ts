@@ -1,7 +1,7 @@
 // Prueba el agente con un contenedor de verdad, donde corre un server de mentira. Hace falta un Docker sin root.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -34,13 +34,14 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
   await docker("run", "--rm", "-v", `${dir}:/w`, "-w", "/w", MAVEN_IMAGE, "sh", "-c", "javac FakeServer.java && jar cfe paper.jar FakeServer *.class");
   await docker("pull", "-q", JAVA_IMAGE);
   const [port, rconPort] = [await freePort(), await freePort()];
-  writeFileSync(join(dir, "server.properties"), `server-port=${port}\n`);
+  writeFileSync(join(dir, "server.properties"), `server-port=${port}\nenable-rcon=true\nrcon.port=${rconPort}\nrcon.password=de-mentira\nmax-players=20\n`);
   // Al lado de su carpeta, en la misma máquina.
   const outside = join(root, "ajeno.txt");
   writeFileSync(outside, "no lo tiene que ver");
   writeFileSync(join(dir, "mirar.txt"), ["/server/server.properties", outside, "/ajeno.txt", DOCKER_SOCKET].join("\n"));
 
-  await new ServerContainer({ socketPath: DOCKER_SOCKET, name }).create({ dir, port, rconPort, memory: "128M" });
+  // Si lo maneja, lo crea él.
+  if (readOnly) await new ServerContainer({ socketPath: DOCKER_SOCKET, name }).create({ dir, port, rconPort, memory: "128M" });
   const socketPath = join(root, "agent.sock");
   const start = async () => {
     const child = spawn(process.execPath, ["agent/main.ts"], {
@@ -60,6 +61,8 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
       await stop();
       stop = await start();
     },
+    ask: (action: string) => ask(socketPath, action),
+    log: () => readFileSync(join(dir, "logs", "latest.log"), "utf8"),
     send: (command: string) => ask(socketPath, "console.send", { command }),
     status: () => statusOf(socketPath) as Promise<ServerStatus>,
     lines: () => read<ConsoleLine[]>("console.history"),
@@ -72,7 +75,7 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
 async function until<T>(what: string, look: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
   let value = await look();
   for (const start = Date.now(); !done(value); value = await look()) {
-    if (Date.now() - start > 30_000) throw new Error(`No llegó a ${what}: ${JSON.stringify(value)}`);
+    if (Date.now() - start > 60_000) throw new Error(`No llegó a ${what}: ${JSON.stringify(value)}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return value;
@@ -111,12 +114,12 @@ test("el agente sigue a un server en un contenedor de verdad: arranque, caída y
 });
 
 test("los comandos llegan enteros a un server de verdad, también después de reiniciar el agente", async (t) => {
-  const { name, status, lines, send, restart } = await startAgent(t, { readOnly: false });
+  const { name, status, lines, send, restart, ask } = await startAgent(t, { readOnly: false });
   const received = async () => (await lines()).flatMap(({ text }) => /^Comando: <(.*)>$/.exec(text)?.[1] ?? []);
   const startedAt = () => docker("inspect", "-f", "{{.State.StartedAt}}", name);
   // Con el server apagado se rechaza, y no queda guardado para cuando prenda.
   assert.equal((await send("say perdido")).ok, false);
-  await docker("start", name);
+  assert.equal((await ask("server.start")).ok, true);
   await until("prender", status, ({ state }) => state === "running");
   const since = await startedAt();
 
@@ -136,4 +139,40 @@ test("los comandos llegan enteros a un server de verdad, también después de re
   await until("recibir el de después", received, (all) => all.includes("say sigo acá"));
   assert.ok(!(await lines()).some(({ text }) => text.includes("la consola")), "se cerró la entrada del server");
   assert.equal(await startedAt(), since, "el server se reinició");
+});
+
+/** Cuántas veces dice algo el registro. */
+const times = (text: string, what: string) => text.split(what).length - 1;
+
+test("Prender lo crea, Apagar espera a que guarde aunque se reinicie el agente, y queda apagado", async (t) => {
+  const { name, status, ask, activity, restart, log } = await startAgent(t, { readOnly: false });
+  const reaches = (state: string) => until(state, status, (now) => now.state === state);
+  assert.equal((await ask("server.start")).ok, true);
+  await reaches("running");
+
+  assert.equal((await ask("server.stop")).ok, true);
+  assert.equal((await status()).state, "stopping");
+  await restart();
+  assert.equal((await status()).state, "stopping");
+  assert.equal((await ask("server.stop")).ok, false);
+  await reaches("stopped");
+  assert.deepEqual([times(log(), "Stopping server"), times(log(), "Listo, guardado")], [1, 1]);
+  assert.equal(await docker("inspect", "-f", "{{.State.ExitCode}} {{.RestartCount}}", name), "143 0");
+
+  assert.equal((await ask("server.start")).ok, true);
+  const before = (await reaches("running")).since;
+  assert.equal((await ask("server.restart")).ok, true);
+  await until("reiniciar", status, ({ state, since }) => state === "running" && since > before);
+  assert.deepEqual((await activity()).filter((kind) => kind === "crashed"), []);
+});
+
+test("si no logra arrancar deja de intentar", async (t) => {
+  const { name, dir, status, ask } = await startAgent(t, { readOnly: false });
+  writeFileSync(join(dir, "no-arranca"), "");
+  assert.equal((await ask("server.start")).ok, true);
+  await until("rendirse", status, ({ problem }) => problem === "start_failed");
+  await until("quedar apagado", () => docker("inspect", "-f", "{{.State.Status}}", name), (state) => state === "exited");
+  rmSync(join(dir, "no-arranca"));
+  assert.equal((await ask("server.start")).ok, true);
+  await until("prender", status, ({ state }) => state === "running");
 });

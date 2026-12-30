@@ -13,6 +13,8 @@ public class FakeServer {
   public static void main(String[] args) throws Exception {
     Files.createDirectories(Path.of("logs"));
     log = new PrintStream(new FileOutputStream("logs/latest.log"), true, StandardCharsets.UTF_8);
+    // No arranca mientras esté este archivo.
+    if (Files.exists(Path.of("no-arranca"))) System.exit(1);
     var properties = new Properties();
     try (var file = Files.newBufferedReader(Path.of("server.properties"))) {
       properties.load(file);
