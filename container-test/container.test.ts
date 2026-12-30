@@ -19,8 +19,8 @@ const docker = async (...args: string[]) => (await execute("docker", args, { env
 // Una zona horaria que no es la de Docker: el contenedor tiene que usar la del agente.
 process.env.TZ = "America/Argentina/Buenos_Aires";
 
-/** Un server de mentira en su contenedor, y el agente mirándolo. Al terminar no queda nada. */
-async function startAgent(t: TestContext) {
+/** Un server de mentira en su contenedor, y el agente mirándolo o manejándolo. Al terminar no queda nada. */
+async function startAgent(t: TestContext, { readOnly = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "mc-panel-"));
   const dir = join(root, "server");
   mkdirSync(dir);
@@ -42,16 +42,25 @@ async function startAgent(t: TestContext) {
 
   await new ServerContainer({ socketPath: DOCKER_SOCKET, name }).create({ dir, port, rconPort, memory: "128M" });
   const socketPath = join(root, "agent.sock");
-  const agent = spawn(process.execPath, ["agent/main.ts"], {
-    env: { ...process.env, AGENT_MODE: "docker", AGENT_SOCKET: socketPath, AGENT_HISTORY: join(root, "history.sqlite"), MINECRAFT_DIR: dir, MINECRAFT_PORT: String(port), MINECRAFT_CONTAINER: name, DOCKER_SOCKET },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const exited = new Promise((resolve) => agent.once("exit", resolve));
-  t.after(() => (agent.kill(), exited));
-  await new Promise((resolve) => agent.stdout.once("data", resolve));
+  const start = async () => {
+    const child = spawn(process.execPath, ["agent/main.ts"], {
+      env: { ...process.env, AGENT_MODE: "docker", AGENT_READ_ONLY: String(readOnly), AGENT_SOCKET: socketPath, AGENT_HISTORY: join(root, "history.sqlite"), MINECRAFT_DIR: dir, MINECRAFT_PORT: String(port), MINECRAFT_CONTAINER: name, DOCKER_SOCKET },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    await new Promise((resolve) => child.stdout.once("data", resolve));
+    return () => (child.kill(), exited);
+  };
+  let stop = await start();
+  t.after(() => stop());
   const read = async <T>(action: string) => (await ask(socketPath, action)).data as T;
   return {
     name, dir, port, rconPort, outside,
+    restart: async () => {
+      await stop();
+      stop = await start();
+    },
+    send: (command: string) => ask(socketPath, "console.send", { command }),
     status: () => statusOf(socketPath) as Promise<ServerStatus>,
     lines: () => read<ConsoleLine[]>("console.history"),
     activity: async () => (await read<ActivityItem[]>("activity.list")).map(({ kind }) => kind),
@@ -99,4 +108,32 @@ test("el agente sigue a un server en un contenedor de verdad: arranque, caída y
   await stopped;
   await reaches("stopped");
   assert.deepEqual(await activity(), ["started", "crashed", "started", "stopped"]);
+});
+
+test("los comandos llegan enteros a un server de verdad, también después de reiniciar el agente", async (t) => {
+  const { name, status, lines, send, restart } = await startAgent(t, { readOnly: false });
+  const received = async () => (await lines()).flatMap(({ text }) => /^Comando: <(.*)>$/.exec(text)?.[1] ?? []);
+  const startedAt = () => docker("inspect", "-f", "{{.State.StartedAt}}", name);
+  // Con el server apagado se rechaza, y no queda guardado para cuando prenda.
+  assert.equal((await send("say perdido")).ok, false);
+  await docker("start", name);
+  await until("prender", status, ({ state }) => state === "running");
+  const since = await startedAt();
+
+  const symbols = `say  ¡Ñandú! áéíóú ü ç €  "comillas" 'simples' \`inversas\` $HOME $(id) \\n \\ | & ; < > * ? # ~ % ^ {a} [b] 🐔 日本`;
+  assert.equal((await send(symbols)).ok, true);
+  await until("recibir el comando", received, ({ length }) => length > 0);
+  assert.deepEqual(await received(), [symbols]);
+
+  // Varios a la vez: cada uno en su línea.
+  const many = Array.from({ length: 20 }, (_, n) => `say ${n} ${"x".repeat(200)}`);
+  assert.ok((await Promise.all(many.map(send))).every(({ ok }) => ok));
+  await until("recibir todos", received, ({ length }) => length > many.length);
+  assert.deepEqual((await received()).slice(1).sort(), [...many].sort());
+
+  await restart();
+  assert.equal((await send("say sigo acá")).ok, true);
+  await until("recibir el de después", received, (all) => all.includes("say sigo acá"));
+  assert.ok(!(await lines()).some(({ text }) => text.includes("la consola")), "se cerró la entrada del server");
+  assert.equal(await startedAt(), since, "el server se reinició");
 });
