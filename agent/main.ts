@@ -14,6 +14,7 @@ import type { AnyServer } from "./minecraft-server.ts";
 import { PlayerFiles } from "./player-files.ts";
 import { RealServer, type Sources } from "./real-server.ts";
 import { readRconSettings } from "./server-properties.ts";
+import { ShutdownOrderFile } from "./shutdown-order.ts";
 import { SimulatedServer } from "./simulated-server.ts";
 import { showService } from "./systemd.ts";
 import { readUsage } from "./usage.ts";
@@ -55,13 +56,14 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
   const container = new ServerContainer({ socketPath: config.dockerSocket, name: config.container });
   const { dir, port, memory } = config;
   const options = async () => ({ dir, port, memory, rconPort: (await readRconSettings(dir))?.port ?? null });
+  const orderFile = new ShutdownOrderFile(join(dirname(config.historyPath), "shutdown.json"));
   return {
     name: `el contenedor ${config.container}`,
     service: () => container.look(),
     usage: (id: string) => container.usage(id),
     silentAs: "docker_silent" as const,
     // En solo lectura el server ni se entera de que hay algo para cambiarlo.
-    manage: config.readOnly ? undefined : (sources: Sources) => new ManagedServer(sources, container, { options }),
+    manage: config.readOnly ? undefined : (sources: Sources) => new ManagedServer(sources, container, { options, orderFile }),
   };
 }
 

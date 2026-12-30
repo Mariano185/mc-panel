@@ -286,6 +286,11 @@ export abstract class WatchedServer implements ReadableServer {
     this.tellStatus();
   }
 
+  /** Lo último que se supo de quien lo prende. */
+  protected get service() {
+    return this.#service;
+  }
+
   protected tellStatus() {
     this.#emit({ type: "status", status: this.#status() });
   }

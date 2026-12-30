@@ -4,6 +4,7 @@ import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import { type MinecraftServer, type ServerStatus, type Shutdown, SHUTDOWN_NOTICE_SECONDS } from "./minecraft-server.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
+import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
 
 /** Lo que se espera para saber cómo está antes de cambiarlo. Menos de lo que el panel espera al agente. */
 const LOOK_LIMIT_MS = 3000;
@@ -14,6 +15,8 @@ type OwnContainer = Pick<ServerContainer, "start" | "stop" | "restart" | "type">
 interface Settings {
   /** Cómo crear el contenedor, si no existe. */
   options: () => Promise<ContainerOptions>;
+  /** Dónde se guarda un apagado pendiente. Sin esto, se pierde al reiniciar el agente. */
+  orderFile?: ShutdownOrderFile;
   /** Lo que tienen los que juegan para terminar lo que estén haciendo. */
   noticeMs?: number;
 }
@@ -27,14 +30,21 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   /** Lo que falta para apagarlo, después de avisar. */
   #waiting: NodeJS.Timeout | undefined;
   readonly #options: () => Promise<ContainerOptions>;
+  readonly #orderFile: ShutdownOrderFile | undefined;
+  /** Lo que se pidió, hasta que se vea que Docker lo recibió. */
+  #order: ShutdownOrder | null;
+  /** Si Docker lo está apagando. */
+  #closing = false;
   /** Si está haciendo un cambio. */
   #changing = false;
 
-  constructor(sources: Sources, container: OwnContainer, { options, noticeMs = SHUTDOWN_NOTICE_SECONDS * 1000 }: Settings) {
+  constructor(sources: Sources, container: OwnContainer, { options, orderFile, noticeMs = SHUTDOWN_NOTICE_SECONDS * 1000 }: Settings) {
     super(sources);
     this.#options = options;
     this.#now = sources.now ?? Date.now;
     this.#noticeMs = noticeMs;
+    this.#orderFile = orderFile;
+    this.#order = orderFile?.load() ?? null;
     this.#container = container;
   }
 
@@ -67,9 +77,29 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       const { state, problem, playersOnline } = await this.#lookNow();
       // Si el juego no contesta o el apagado no termina, pedirlo es la forma de salir.
       if (problem !== "not_responding" && problem !== "stop_stuck") requireRunning(state);
-      if (playersOnline > 0) this.#giveNotice(restart);
-      else await this.#shutDown(restart);
+      this.#setOrder({ restart, run: this.service!.startedAt! });
+      await this.#carryOut(restart, playersOnline);
     });
+  }
+
+  async #carryOut(restart: boolean, playersOnline: number) {
+    if (playersOnline > 0) this.#giveNotice(restart);
+    else await this.#shutDown(restart);
+  }
+
+  #setOrder(order: ShutdownOrder | null) {
+    this.#order = order;
+    this.#orderFile?.save(order);
+  }
+
+  /** Mira cómo está. Si quedó un apagado sin hacer, porque se reinició el agente o Docker no contestó, lo retoma desde el aviso. */
+  async look() {
+    await super.look();
+    if (!this.#order || this.shutdown || this.#closing) return;
+    const { state, startedAt } = this.service!;
+    if (state !== "active" || startedAt !== this.#order.run) return this.#setOrder(null);
+    const { playersOnline } = await this.status();
+    void this.#carryOut(this.#order.restart, playersOnline);
   }
 
   /** Avisa a los que juegan y les da un rato. Si no se puede avisar se apaga igual, y el estado lo dice. */
@@ -91,7 +121,15 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
   }
 
   async #shutDown(restart: boolean) {
-    this.#followUp(restart ? this.#container.restart() : this.#container.stop(), `No se pudo ${restart ? "reiniciar" : "apagar"} el server.`);
+    this.#closing = true;
+    const closed = (restart ? this.#container.restart() : this.#container.stop())
+      .catch((error) => {
+        // Si Docker no contesta, se vuelve a probar cuando conteste. Si dijo que no, no.
+        if (!(error instanceof DockerDown)) this.#setOrder(null);
+        throw error;
+      })
+      .finally(() => (this.#closing = false));
+    this.#followUp(closed, `No se pudo ${restart ? "reiniciar" : "apagar"} el server.`);
     // Para que el estado ya diga que se está apagando.
     await this.look().catch(() => {});
   }
