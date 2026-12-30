@@ -1,4 +1,4 @@
-// Levanta un Paper descartable en un contenedor, con el plugin, y el panel mirándolo. Se corta con Ctrl+C, y no queda nada prendido ni guardado.
+// Levanta un Paper descartable en un contenedor, con el plugin, y el panel para manejarlo. Se corta con Ctrl+C, y no queda nada prendido ni guardado.
 // Hace falta un Docker sin root. Al correrlo aceptás el EULA de Minecraft para ese server.
 //   --lan  deja abrir el panel desde otro equipo de la red
 import { execFileSync } from "node:child_process";
@@ -50,7 +50,7 @@ try {
 for (const signal of SIGNALS) process.off(signal, cancel);
 runDemo({
   AGENT_MODE: "docker",
-  AGENT_READ_ONLY: "true",
+  AGENT_READ_ONLY: "false",
   AGENT_HISTORY: join(root, "history.sqlite"),
   MINECRAFT_DIR: dir,
   MINECRAFT_PORT: String(port),
