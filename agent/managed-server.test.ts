@@ -434,3 +434,25 @@ test("al prenderlo después de rendirse, los intentos de antes no cuentan", asyn
   await server.look();
   assert.deepEqual(changes(), ["stop", "start"]);
 });
+
+test("un pedido nuevo no se suma a uno que quedó sin hacer", async (t) => {
+  const { docker, world, ask, changes } = await manage(t);
+  t.mock.method(console, "error", () => {});
+  world.game = { ...GAME, playersOnline: 1 };
+  assert.equal((await ask("server.restart")).ok, true);
+  await docker.close();
+  await new Promise((resolve) => setTimeout(resolve, NOTICE + 50));
+  await docker.open();
+  assert.match((await ask("server.restart")).error?.message, /ya está por reiniciarse/);
+  await new Promise((resolve) => setTimeout(resolve, 2 * NOTICE));
+  assert.deepEqual(changes(), ["restart"]);
+});
+
+test("dos cuentas que piden apagar y reiniciar a la vez hacen una sola cosa", async (t) => {
+  const { docker, ask, send, changes, activity } = await manage(t);
+  docker.stopsAtOnce = false;
+  const replies = await Promise.all([ask("server.stop"), send("restart", "TintaRoja"), ask("server.stop")]);
+  assert.equal(replies.filter(({ ok }) => ok).length, 1);
+  assert.equal(changes().length, 1);
+  assert.equal((await activity()).length, 1);
+});
