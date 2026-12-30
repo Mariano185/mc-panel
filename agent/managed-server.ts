@@ -232,18 +232,28 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       await tell(kickCommand(before, reason), left, `${name} haya salido`);
     });
 
-  ban = (name: string, { reason }: { withIp: boolean; reason?: string }) =>
+  ban = (name: string, options: { withIp: boolean; reason?: string }) =>
     this.#withGame(async (tell) => {
-      const { byName } = banCommands(this.target(name), { withIp: false, reason });
+      const { byName, byIp } = banCommands(this.target(name), options);
       await tell(byName, () => this.target(name).banned, `${name} haya quedado baneado`);
-      return { withIp: false };
+      if (!byIp) return { withIp: false };
+      const problem = await problemOf(tell(byIp.command, () => this.#isBanned(byIp.address), "haya quedado baneada"));
+      return problem ? { withIp: false, problem: `El nombre quedó baneado. Con su IP hubo un problema: ${problem}` } : { withIp: true };
     });
 
   unban = (name: string) =>
     this.#withGame(async (tell) => {
-      const { byName } = unbanCommands(this.target(name));
+      const { byName, byIp } = unbanCommands(this.target(name));
       if (byName) await tell(byName, () => !this.target(name).banned, `a ${name} se le haya sacado el ban`);
+      for (const { address, command } of byIp) {
+        const freed = tell(command, () => !this.#isBanned(address), "se le haya sacado el ban");
+        const problem = byName ? await problemOf(freed) : await freed;
+        if (problem) return { problem: `El nombre ya no está baneado. Con su IP hubo un problema: ${problem}` };
+      }
+      return {};
     });
+
+  #isBanned = (address: string) => this.bannedIps.some((ban) => ban.address === address);
 
   /** Hace algo con los comandos del juego, y no con sus archivos, que el server puede pisar. */
   #withGame<T>(work: (tell: Tell) => Promise<T>): Promise<T> {
@@ -282,6 +292,13 @@ function explain(error: unknown): unknown {
   if (error instanceof NotConfirmed) return new ActionError("invalid_state", "No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
   return error;
 }
+
+/** Por qué no se pudo hacer algo, o null si se pudo. */
+const problemOf = (work: Promise<void>) =>
+  work.then(() => null, (error: unknown) => {
+    if (error instanceof ActionError) return error.message;
+    throw error;
+  });
 
 async function notYet(what: string): Promise<never> {
   throw new ActionError("invalid_state", `Con este server todavía no se puede ${what} desde el panel.`);

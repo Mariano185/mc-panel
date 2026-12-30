@@ -356,6 +356,10 @@ export abstract class WatchedServer implements ReadableServer {
     return { name, online: status === "online", since, banned: bans.some((ban) => sameName(ban.name, name)), address: this.#log.addressOf(name), bannedIps };
   }
 
+  protected get bannedIps() {
+    return this.#records.bannedIps;
+  }
+
   /** Los minutos guardados y, después, las muestras de cada 2 segundos desde que arrancó. */
   async recentMetrics(): Promise<MetricsSample[]> {
     const stored = this.#withHistory((history) => [...history.minutes(this.#now() - RECENT_MS)]);
