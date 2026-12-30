@@ -84,6 +84,8 @@ export abstract class WatchedServer implements ReadableServer {
   readonly #now: () => number;
   readonly #listeners = new Set<(event: ServerEvent) => void>();
   #lookedAt = 0;
+  /** Termina con la última mirada que se pidió. */
+  #looking: Promise<void> = Promise.resolve();
   /** null hasta que se mira por primera vez. */
   #situation: Situation | null = null;
   /** Si ya avisó que hace rato que no se sabe cómo está. */
@@ -226,8 +228,14 @@ export abstract class WatchedServer implements ReadableServer {
     return this.#plugin === "not_loaded" && (activeAt === null || startedAt < activeAt) ? "not_loaded" : "recording";
   }
 
-  /** Mira cómo está el server y avisa lo que haya cambiado. */
-  async look() {
+  /** Mira cómo está el server y avisa lo que haya cambiado. De a una: si no, una que se atrasó pisaría a otra más nueva. */
+  look(): Promise<void> {
+    const looked = this.#looking.then(() => this.#look());
+    this.#looking = looked.catch(() => {});
+    return looked;
+  }
+
+  async #look() {
     const service = await this.#sources.service().catch((error) => {
       this.#noticeSilence();
       throw error;

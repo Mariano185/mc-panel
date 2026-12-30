@@ -279,3 +279,22 @@ test("sin registro ni medidas, lo que no puede mirar queda vacío o lo dice, sin
   assert.deepEqual(await ask(socketPath, "whitelist.get"), { id: 1, ok: true, data: null });
   assert.equal((await ask(socketPath, "server.stop")).error.code, "read_only");
 });
+
+test("una mirada que se atrasa no pisa a la que se pidió después", async () => {
+  const slow = Promise.withResolvers<void>();
+  const waits = [slow.promise, Promise.resolve()];
+  const services = [RUNNING, systemctlShow("apagado pedido", { endedAt: T0 })];
+  const server = new RealServer({
+    service: async () => {
+      const service = services.shift()!;
+      await waits.shift();
+      return parseService(service);
+    },
+    askGame: async () => GAME,
+    now: () => T0,
+  });
+  const looks = [server.look(), server.look()];
+  setImmediate(slow.resolve);
+  await Promise.all(looks);
+  assert.equal((await server.status()).state, "stopping");
+});
