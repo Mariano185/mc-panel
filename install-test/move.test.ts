@@ -1,4 +1,4 @@
-// Sigue la guía de mudanza de punta a punta, entre dos máquinas recién hechas: la vieja con el panel publicado
+// Sigue la guía de mudanza de punta a punta, ida y vuelta, entre dos máquinas recién hechas: la vieja con el panel publicado
 // y su server en systemd, y la nueva con Docker. Solo para la máquina de CI, después de "npm run package".
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -22,6 +22,8 @@ let old: Machine;
 let fresh: Machine;
 let oldPanel: ReturnType<typeof panelAt>;
 let newPanel: ReturnType<typeof panelAt>;
+/** Cuándo se prendió en la nueva. */
+let newStart: number;
 
 /** El bloque de la guía que está en ese lugar de esa parte. */
 const step = (title: string, position = 0) => stepsOf("docs/mudanza.md", title)[position]!.script;
@@ -93,6 +95,7 @@ test("la guía de mudanza lleva el server, el historial y las cuentas, y deja el
   assert.equal((await starts(newPanel))[0], firstStart);
   assert.equal(await fresh.run("cat /home/minecraft/server/world/mundo.txt"), "de la vieja");
 
+  newStart = (await starts(newPanel)).at(-1)!;
   await fresh.run(step("7. "));
   let answer: string | undefined;
   for (let i = 0; i < 30 && answer === undefined; i++) {
@@ -105,4 +108,25 @@ test("la guía de mudanza lleva el server, el historial y las cuentas, y deja el
   await old.reboot();
   assert.equal(await old.run("systemctl is-active minecraft.service mc-panel mc-panel-agent || true"), "inactive\ninactive\ninactive");
   assert.equal(await old.run("cat /srv/server/world/mundo.txt"), "de la vieja");
+});
+
+test("se puede volver a la vieja, sin lo jugado en la nueva o con eso", async () => {
+  await fresh.run("echo de la nueva >> /home/minecraft/server/world/mundo.txt");
+  await fresh.run(step("Volver atrás\n"));
+  await fresh.reboot();
+  assert.match(await fresh.run("DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker inspect --format '{{.State.Running}}' mc-panel-server", "minecraft"), /false/);
+
+  await old.run(step("Volver atrás\n", 1));
+  await oldPanel.reaches("running");
+  assert.ok(!(await starts(oldPanel)).includes(newStart));
+  assert.equal(await old.run("cat /srv/server/world/mundo.txt"), "de la vieja");
+
+  await old.run(step("1. "));
+  await fresh.run(step("Volver atrás con lo jugado"));
+  await send("vuelta.tar.gz", fresh, old);
+  await old.run(step("Volver atrás con lo jugado", 1));
+  await oldPanel.reaches("running");
+  assert.ok((await starts(oldPanel)).includes(newStart));
+  assert.equal(await old.run("cat /srv/server/world/mundo.txt"), "de la vieja\nde la nueva");
+  assert.equal(await old.run("cat /srv/server-antes/world/mundo.txt"), "de la vieja");
 });
