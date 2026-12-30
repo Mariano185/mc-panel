@@ -339,7 +339,7 @@ test("reiniciar el agente mientras guarda no pierde el apagado ni lo repite", as
   await eventually(next, () => "ExitCode" in docker.container!.State && docker.container!.State.ExitCode === 143);
   await next.look();
   assert.equal((await next.status()).state, "stopped");
-  // Si después lo prenden por otro lado, aquel pedido ya no vale.
+  // Si después lo prenden por otro lado, aquel pedido ya se hizo.
   docker.container = container("prendido", { startedAt: Date.now() + 5 });
   await restartAgent().look();
   assert.deepEqual(changes(), ["stop"]);
@@ -483,4 +483,26 @@ test("mientras baja la imagen de Java no se puede volver a pedir, por más que t
   world.game = GAME;
   await until("running");
   assert.equal(docker.requests.filter((request) => request === "POST /images/create").length, 1);
+});
+
+test("si Docker o la máquina se reinician mientras espera a los que juegan, se apaga igual", async (t) => {
+  const { docker, world, ask, changes, restartAgent } = await manage(t);
+  world.game = { ...GAME, playersOnline: 1 };
+  assert.equal((await ask("server.stop")).ok, true);
+  docker.container = container("prendido", { startedAt: Date.now() });
+  const next = restartAgent();
+  await eventually(next, () => changes().length > 0);
+  assert.deepEqual(changes(), ["stop"]);
+});
+
+test("si se reinicia solo mientras espera a los que juegan, no se lo reinicia de nuevo", async (t) => {
+  const { docker, world, ask, changes, restartAgent } = await manage(t);
+  world.game = { ...GAME, playersOnline: 1 };
+  assert.equal((await ask("server.restart")).ok, true);
+  docker.container = container("prendido", { startedAt: Date.now() });
+  const next = restartAgent();
+  await next.look();
+  await new Promise((resolve) => setTimeout(resolve, NOTICE + 50));
+  await next.look();
+  assert.deepEqual(changes(), []);
 });
