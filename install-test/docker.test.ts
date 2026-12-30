@@ -118,3 +118,18 @@ test("actualizar el panel y volver atrás no reinicia el server", async () => {
   await panel.reaches("running");
   assert.equal(await container(), since);
 });
+
+test("al reiniciar la máquina vuelve todo, y el server solo si estaba prendido", async () => {
+  const { since } = await panel.ask("server.status");
+  await machine.reboot();
+  const now = await panel.reaches("running");
+  assert.ok(now.since > since);
+  assert.equal(now.crashedAt, null);
+  assert.equal(await machine.run(`grep -c "Listo, guardado" ${DIR}/logs/anterior.log`), "1");
+
+  await panel.ask("server.stop");
+  await panel.reaches("stopped");
+  await machine.reboot();
+  await panel.reaches("stopped");
+  assert.match(await container(), /^false /);
+});

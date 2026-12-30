@@ -385,8 +385,9 @@ function writeConfig({ dir, "docker-user": dockerUser, service, memory, manage, 
 }
 
 /** Lo que cambia del agente cuando le habla a Docker: quien puede hacerlo es el dueño de ese Docker, así que corre con ese usuario. */
-const dockerAgent = (user: string, uid: string) => `# Para apagarse antes que Docker.
+const dockerAgent = (user: string, uid: string) => `# Arranca después que ese usuario, para ver su Docker, y se apaga antes.
 [Unit]
+Wants=user@${uid}.service
 After=user@${uid}.service
 
 [Service]
