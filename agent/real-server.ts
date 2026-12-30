@@ -4,6 +4,7 @@ import type { CheatFiles } from "./cheat-files.ts";
 import { cheatPage } from "./cheat-page.ts";
 import type { GameStatus } from "./game-status.ts";
 import { History, WITHOUT_HISTORY } from "./history.ts";
+import { inTurn } from "./in-turn.ts";
 import { ipBanOf } from "./ip-bans.ts";
 import type { LogRead } from "./log-file.ts";
 import type {
@@ -86,8 +87,10 @@ export abstract class WatchedServer implements ReadableServer {
   readonly #now: () => number;
   readonly #listeners = new Set<(event: ServerEvent) => void>();
   #lookedAt = 0;
-  /** Termina con la última mirada que se pidió. */
-  #looking: Promise<void> = Promise.resolve();
+  /** Lo que se lee va de a una vez: si no, una lectura que se atrasó pisaría a otra más nueva. */
+  readonly #looking = inTurn();
+  readonly #readingLog = inTurn();
+  readonly #readingPlayers = inTurn();
   /** null hasta que se mira por primera vez. */
   #situation: Situation | null = null;
   /** Si ya avisó que hace rato que no se sabe cómo está. */
@@ -168,7 +171,11 @@ export abstract class WatchedServer implements ReadableServer {
   }
 
   /** Lee lo nuevo del registro y avisa cada línea. Conviene llamarla seguido: una línea queda esperando hasta la vez siguiente, por si sigue abajo. */
-  async readLog() {
+  readLog() {
+    return this.#readingLog(() => this.#readLog());
+  }
+
+  async #readLog() {
     if (!this.#sources.log) return;
     const { lines, writtenAt } = await this.#sources.log.read();
     // Sin líneas nuevas no puede cambiar nadie: así, leerlo seguido no cuesta más cuanta más gente haya jugado.
@@ -177,7 +184,11 @@ export abstract class WatchedServer implements ReadableServer {
   }
 
   /** Lee de los archivos del server quiénes jugaron, sus números, los bans y la lista blanca, y avisa si algo cambió. */
-  async readPlayers() {
+  readPlayers() {
+    return this.#readingPlayers(() => this.#readPlayers());
+  }
+
+  async #readPlayers() {
     const records = await this.#sources.playerFiles?.read(this.#now());
     if (!records) return;
     const before = JSON.stringify(this.#records.whitelist);
@@ -230,11 +241,9 @@ export abstract class WatchedServer implements ReadableServer {
     return this.#plugin === "not_loaded" && (activeAt === null || startedAt < activeAt) ? "not_loaded" : "recording";
   }
 
-  /** Mira cómo está el server y avisa lo que haya cambiado. De a una: si no, una que se atrasó pisaría a otra más nueva. */
+  /** Mira cómo está el server y avisa lo que haya cambiado. */
   look(): Promise<void> {
-    const looked = this.#looking.then(() => this.#look());
-    this.#looking = looked.catch(() => {});
-    return looked;
+    return this.#looking(() => this.#look());
   }
 
   async #look() {

@@ -72,6 +72,14 @@ test("el chat llega con quién lo escribió y la fecha completa", async (t) => {
   assert.deepEqual(await history(), [{ id: 1, at: at("20:59:40"), kind: "chat", text: "hola, hay alguien?", player: "MateAmargo" }]);
 });
 
+test("leer el registro dos veces a la vez no repite nada", async (t) => {
+  const { server, write, read, history } = await watchLog(t);
+  write("[20:59:40] [Async Chat Thread - #0/INFO]: <MateAmargo> una sola vez\n", at("20:59:41"));
+  await Promise.all([server.readLog(), server.readLog(), server.readLog()]);
+  await read();
+  assert.deepEqual((await history()).map(({ text }) => text), ["una sola vez"]);
+});
+
 const SAMPLE = readFileSync(new URL("samples/paper-log.txt", import.meta.url), "utf8");
 
 test("cada línea se clasifica por quién la escribe, no por lo que dice", async (t) => {
