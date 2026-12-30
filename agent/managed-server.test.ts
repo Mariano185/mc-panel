@@ -80,7 +80,7 @@ test("lo que todavía no se puede hacer bien se rechaza con una explicación, si
   const { docker, ask, activity } = await manage(t);
   const player = { name: "Lunita22" };
   for (const [action, params] of [
-    ["players.kick", player], ["players.ban", player], ["players.unban", player],
+    ["players.ban", player], ["players.unban", player],
     ["whitelist.enable"], ["whitelist.disable"], ["whitelist.add", player], ["whitelist.remove", player],
   ] as const) {
     assert.match((await ask(action, params)).error.message, /todavía no se puede/, action);

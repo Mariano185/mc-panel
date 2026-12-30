@@ -63,6 +63,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     inputDelayMs: 0,
     /** Lo que pasa justo después de escribirle, antes de que se lo pase al server. */
     onInput: null as (() => void) | null,
+    /** Lo que hace el server con cada línea que le llega. */
+    onLine: (_line: string) => {},
     /** Lo que le pidieron: el método y la dirección, sin la versión. */
     requests: [] as string[],
     close: () => new Promise<void>((resolve) => {
@@ -156,6 +158,7 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     socket.on("data", (text: Buffer) => {
       if (docker.onInput) return docker.onInput();
       docker[isOn ? "input" : "waitingInput"] += text;
+      if (isOn) for (const line of text.toString().split("\n").filter(Boolean)) docker.onLine(line);
     });
     socket.on("end", () => isOn && setTimeout(() => socket.end(), docker.inputDelayMs));
   });
