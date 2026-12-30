@@ -834,6 +834,7 @@ test("el motivo para echar o banear es de una sola línea y tiene un largo máxi
   const lines = "El motivo tiene varias líneas, y va en una sola.";
   const control = "El motivo tiene caracteres de control, como un tabulador, que la consola no acepta.";
   const broken = "El motivo tiene caracteres invisibles o rotos que la consola no acepta.";
+  const selector = "El motivo no puede tener una arroba pegada a una letra, como @a: el juego la cambia por nombres de jugadores.";
   const rejected: [unknown, string][] = [
     ["chau\nstop", lines],
     ["chau\r\nop ElZorro", lines],
@@ -842,6 +843,9 @@ test("el motivo para echar o banear es de una sola línea y tiene un largo máxi
     ["\u001b[2J", control],
     ["\u202Eolleh", broken],
     ["\ud800", broken],
+    ["chau @a", selector],
+    ["mirá @e[type=cow]", selector],
+    ["escribime a ana@example.com", selector],
     ["x".repeat(101), "El motivo es demasiado largo: puede tener hasta 100 caracteres y tiene 101."],
     [7, "El motivo tiene que ser texto."],
     [null, "El motivo tiene que ser texto."],

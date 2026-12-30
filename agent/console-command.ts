@@ -39,6 +39,9 @@ function badCharacters(text: string, what: string): string | null {
   return null;
 }
 
+/** Un selector, como @a. En un motivo, el juego lo cambia por los nombres de los jugadores que abarca. */
+const SELECTOR = /@[a-z]/;
+
 /** Lo más largo que puede ser el motivo para echar o banear. Con el comando, el nombre y la IP, entra holgado en una línea. */
 export const REASON_MAX_LENGTH = 100;
 
@@ -51,6 +54,7 @@ export function reasonProblem(text: string): string | null {
   if (hasLineBreaks(reason)) return "El motivo tiene varias líneas, y va en una sola.";
   const characters = badCharacters(reason, "motivo");
   if (characters) return characters;
+  if (SELECTOR.test(reason)) return "El motivo no puede tener una arroba pegada a una letra, como @a: el juego la cambia por nombres de jugadores.";
   if (reason.length > REASON_MAX_LENGTH) return `El motivo es demasiado largo: puede tener hasta ${REASON_MAX_LENGTH} caracteres y tiene ${reason.length}.`;
   return null;
 }
