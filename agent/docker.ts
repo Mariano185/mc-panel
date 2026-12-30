@@ -74,6 +74,13 @@ export class Docker {
     return true;
   }
 
+  /** Baja una imagen. */
+  async pull(image: string): Promise<void> {
+    const { status, text } = await this.ask("POST", `/images/create?fromImage=${encodeURIComponent(image)}`, { signal: new AbortController().signal });
+    // Si se corta a mitad de camino ya contestó que iba bien: lo dice en el último renglón.
+    if (status !== 200 || /"error"/.test(text.trim().split("\n").at(-1)!)) throw unexpected(status, text.trim().split("\n").at(-1)!);
+  }
+
   /** Lo que ya pasó con un contenedor, de a una cosa por línea. Docker solo se acuerda de lo último. */
   async events(container: string, event: string, since: number): Promise<unknown[]> {
     const filters = JSON.stringify({ type: ["container"], container: [container], event: [event] });

@@ -1,5 +1,6 @@
 import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
+import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import type { MinecraftServer, ServerStatus } from "./minecraft-server.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
@@ -11,11 +12,14 @@ const LOOK_LIMIT_MS = 3000;
 export class ManagedServer extends WatchedServer implements MinecraftServer {
   readonly readOnly = false;
   readonly #container: ServerContainer;
+  readonly #options: () => Promise<ContainerOptions>;
   /** Si está haciendo un cambio. */
   #changing = false;
 
-  constructor(sources: Sources, container: ServerContainer) {
+  /** `options` dice cómo crear el contenedor, si no existe. */
+  constructor(sources: Sources, container: ServerContainer, options: () => Promise<ContainerOptions>) {
     super(sources);
+    this.#options = options;
     this.#container = container;
   }
 
@@ -35,7 +39,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     this.#alone(async () => {
       const { state, problem } = await this.#lookNow();
       if (state !== "stopped" && problem !== "start_failed" && problem !== "stop_forced") throw new ActionError("invalid_state", STATE_REASONS[state]);
-      this.#followUp(this.#container.start(), "No se pudo prender el server.");
+      this.#followUp(this.#container.start(this.#options), "No se pudo prender el server.");
       await this.look();
     });
 
