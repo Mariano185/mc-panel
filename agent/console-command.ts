@@ -112,14 +112,32 @@ export function powerCommand(command: string): PowerCommand | null {
  */
 const powerInside = (command: string): boolean => commandsInside(command).some((inner) => powerCommand(inner) !== null);
 
-/** Los que manda un `execute` o un `return`: lo que sigue a cada `run`, porque un objetivo o un jugador también se puede llamar como un comando. */
+/** Siguen a cada `run`, porque un objetivo o un jugador también se puede llamar como un comando. */
+const AFTER_RUN = /(?<=^|\s)run\s+(?=(\S.*))/gis;
+/** `sudo`, de algunos plugins, le hace escribir un comando a otro: primero va a quién. */
+const AFTER_PLAYER = /^(?:-\S+\s+)*\S+\s+(.+)/gs;
+const INNER_COMMANDS = new Map([["execute", AFTER_RUN], ["return", AFTER_RUN], ["sudo", AFTER_PLAYER], ["esudo", AFTER_PLAYER]]);
+
+/** Los comandos que manda otro comando, y los que mandan esos. */
 function commandsInside(command: string): string[] {
-  const { name, rest } = parseCommand(command);
-  if (name !== "execute" && name !== "return") return [];
-  return [...rest.matchAll(/(?<=^|\s)run\s+(?=(\S.*))/gis)].map(([, inner]) => inner!);
+  const found = new Set([command]);
+  // A un conjunto se le puede sumar mientras se lo recorre.
+  for (const outer of found) {
+    const { name, rest } = parseCommand(outer);
+    const start = INNER_COMMANDS.get(withoutPlugin(name));
+    if (start) for (const [, inner] of rest.matchAll(start)) found.add(inner!);
+  }
+  found.delete(command);
+  return [...found];
 }
 
-/** A quién banea por IP un comando, escrito como sea: una IP o un nombre. También con los comandos parecidos de otros plugins. */
+const withoutPlugin = (name: string) => name.split(":").at(-1)!;
+
+/** Los que banean una IP: el de Minecraft y los parecidos de otros plugins. No los que sacan el ban. */
+const BANS_IP = /^(?!un)(?=.*ban)(?=.*ip)/;
+
+/** A quién banea por IP un comando, escrito como sea: una IP o un nombre. */
 export function ipBanTargets(command: string): string[] {
-  return [command, ...commandsInside(command)].map(parseCommand).flatMap(({ name, rest }) => (/^(?!un)(?=.*ban)(?=.*ip)/.test(name.split(":").at(-1)!) ? (rest.match(/^\S+/) ?? []) : []));
+  const bans = [command, ...commandsInside(command)].map(parseCommand).filter(({ name }) => BANS_IP.test(withoutPlugin(name)));
+  return bans.flatMap(({ rest }) => rest.match(/^\S+/) ?? []);
 }
