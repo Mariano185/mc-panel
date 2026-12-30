@@ -72,8 +72,8 @@ function parseTime(value: string): number | null {
   return /^@\d+$/.test(value) ? Number(value.slice(1)) * 1000 : misunderstood("hora", value);
 }
 
-/** "1min 30s", o "infinity". */
-function parseTimeout(value: string): number | null {
+/** "1min 30s", o "infinity". En milisegundos, o null si no hay límite. */
+export function parseTimeout(value: string): number | null {
   if (value === "infinity") return null;
   let total = 0;
   for (const part of value.split(" ")) {
