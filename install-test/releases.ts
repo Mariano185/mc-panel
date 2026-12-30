@@ -41,6 +41,8 @@ export async function startReleases(host = "127.0.0.1") {
     /** Baja una publicada de verdad, y devuelve dónde quedó su instalador. */
     async fetch(version: string): Promise<string> {
       const folder = join(work, "download", version);
+      // Puede tener el mismo número que la recién armada.
+      rmSync(folder, { recursive: true, force: true });
       mkdirSync(folder);
       for (const name of ["mc-panel.ts", `mc-panel-${version}.tar.gz`, "SHA256SUMS"]) {
         const response = await fetch(`https://github.com/Mariano185/mc-panel/releases/download/${version}/${name}`);
