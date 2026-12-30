@@ -32,6 +32,7 @@ class ModeWatchTest {
     zorro.changeMode(GameMode.SURVIVAL);
     game.expectChat("ElZorro quedó en creativo desde la consola", "ElZorro volvió a supervivencia desde la consola");
     game.expectNotes(
+        FakeGame.arrival(1, "gamemode creative ElZorro"),
         "mode ElZorro {\"mode\":\"creative\",\"console\":true,\"typed\":\"gamemode creative ElZorro\",\"order\":\"" + FakeGame.order(1) + "\"}",
         "mode ElZorro {\"mode\":\"survival\",\"from\":\"creative\",\"seconds\":12,\"console\":true,\"typed\":\"execute as ElZorro run gamemode survival\"}");
   }
