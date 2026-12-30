@@ -58,6 +58,8 @@ export class ServerContainer {
   #startingSince: number | null = null;
   /** Lo que se le está pidiendo a Docker para apagarlo, y desde cuándo. */
   #closing: { restart: boolean; since: number } | null = null;
+  /** Termina con el reinicio que Docker está haciendo, si hay uno. */
+  #restarted: Promise<void> | null = null;
   /** Cuándo no se lo pudo prender, o se dejó de intentar. */
   #failedAt: number | null = null;
   /** Si se lo está apagando porque no arranca. */
@@ -166,10 +168,21 @@ export class ServerContainer {
    * Le pide que cierre, y termina cuando cerró. Espera lo que tarde en guardar, sin límite: nunca se lo corta a la fuerza.
    * Una vez que lo recibió, Docker lo termina solo, aunque se corte el agente. Queda apagado también si se reinicia la máquina.
    */
-  stop = () => this.#close(false);
+  stop = async () => {
+    const restarted = this.#restarted;
+    await this.#close(false);
+    if (!restarted) return;
+    // Si había un reinicio esperando, Docker lo termina igual: lo vuelve a prender, y hay que apagarlo de nuevo.
+    await restarted;
+    await this.#close(false);
+  };
 
   /** Igual que apagarlo, y Docker lo vuelve a prender. */
-  restart = () => this.#close(true);
+  restart = () => {
+    const restarted = this.#close(true);
+    this.#restarted = restarted.catch(() => {}).finally(() => (this.#restarted = null));
+    return restarted;
+  };
 
   /** Deja de intentar: Docker lo volvería a prender para siempre. Desde ya figura que no pudo arrancar. */
   giveUp(): Promise<void> {
@@ -181,11 +194,12 @@ export class ServerContainer {
   }
 
   async #close(restart: boolean): Promise<void> {
-    this.#closing = { restart, since: Date.now() };
+    const closing = { restart, since: Date.now() };
+    this.#closing = closing;
     try {
       if (!(await this.#docker.post(`${this.#path}/${restart ? "restart" : "stop"}?t=-1`))) throw new Error(`El contenedor ${this.#name} no existe.`);
     } finally {
-      this.#closing = null;
+      if (this.#closing === closing) this.#closing = null;
     }
   }
 

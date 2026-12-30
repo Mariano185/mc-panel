@@ -506,3 +506,19 @@ test("si se reinicia solo mientras espera a los que juegan, no se lo reinicia de
   await next.look();
   assert.deepEqual(changes(), []);
 });
+
+test("si un reinicio no termina y se pide apagarlo, queda apagado", async (t) => {
+  const { docker, world, server, ask, until, changes } = await manage(t);
+  docker.stopsAtOnce = false;
+  assert.equal((await ask("server.restart")).ok, true);
+  world.late = 4 * 60 * S;
+  world.game = null;
+  assert.equal((await until("problem")).problem, "stop_stuck");
+  assert.equal((await ask("server.stop")).ok, true);
+  // Docker termina las dos cosas: lo apaga, y también lo vuelve a prender.
+  docker.finishStop();
+  await eventually(server, () => changes().length === 3);
+  docker.finishStop();
+  await until("stopped");
+  assert.deepEqual(changes(), ["restart", "stop", "stop"]);
+});

@@ -112,9 +112,12 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       if (searchParams.get("t") !== "-1") return send(500, { message: "falta t=-1" });
       const startedAt = Date.parse((current!.State as { StartedAt: string }).StartedAt);
       docker.killedAt = Date.now();
+      const pending = docker.finishStop;
       docker.finishStop = () => {
+        docker.finishStop = () => {};
         docker.container = path.endsWith("restart") ? container("prendido", { startedAt: Date.now() + 2 }) : container("apagado pedido", { startedAt, finishedAt: Date.now() });
         response.writeHead(204).end();
+        pending();
       };
       if (docker.stopsAtOnce) docker.finishStop();
       return;
