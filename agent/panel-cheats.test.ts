@@ -96,3 +96,11 @@ test("lo que no salió del panel no se le carga a ninguna cuenta", async (t) => 
   note({ typed: "give @a stone", order: order() });
   assert.equal(by(await cheats()).at(-1), undefined);
 });
+
+test("si no se sabe si el comando llegó, y llegó, lleva la cuenta", async (t) => {
+  const { docker, send, note, order, cheats } = await play(t);
+  docker.inputDelayMs = 5000;
+  assert.match((await send("TintaRoja", "give @a diamond")).error.message, /No se sabe si el server lo recibió/);
+  note({ typed: "give @a diamond", order: order() });
+  assert.deepEqual(by(await cheats()), ["TintaRoja"]);
+});
