@@ -1,4 +1,5 @@
-import { type FileHandle, open, stat } from "node:fs/promises";
+import { type FileHandle, stat } from "node:fs/promises";
+import { openAny, type OpenFile } from "./open-file.ts";
 
 /** Lo nuevo del registro: las líneas completas, y cuándo se escribió el archivo por última vez. */
 export interface LogRead {
@@ -20,9 +21,11 @@ export class LogFile {
   #skipFirst = false;
 
   readonly #startBytes: number;
+  readonly #openFile: OpenFile;
 
-  constructor(path: string, { startBytes = START_BYTES } = {}) {
+  constructor(path: string, { startBytes = START_BYTES, openFile = openAny }: { startBytes?: number; openFile?: OpenFile } = {}) {
     this.#path = path;
+    this.#openFile = openFile;
     this.#startBytes = startBytes;
   }
 
@@ -59,7 +62,7 @@ export class LogFile {
 
   async #open(): Promise<FileHandle | null> {
     try {
-      return await open(this.#path, "r");
+      return await this.#openFile(this.#path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;

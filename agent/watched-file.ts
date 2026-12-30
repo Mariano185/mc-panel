@@ -1,21 +1,22 @@
-import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
+import { openAny, type OpenFile } from "./open-file.ts";
 
 /** Mucho más de lo que pesa cualquiera de los archivos que se miran. */
 const MAX_BYTES = 4 * 1024 * 1024;
 const TOO_BIG = "es demasiado grande";
 
 /** Lo que dice un archivo, o null si pesa más que el tope: puede crecer después de haber mirado cuánto pesa. */
-export async function readText(path: string): Promise<string | null> {
+export async function readText(path: string, openFile: OpenFile = openAny): Promise<string | null> {
+  const file = await openFile(path);
   // `end` es el último byte que se lee, contando desde cero: es uno más que el tope.
-  const bytes = Buffer.concat(await createReadStream(path, { end: MAX_BYTES }).toArray());
+  const bytes = Buffer.concat(await file.createReadStream({ end: MAX_BYTES }).toArray());
   return bytes.length > MAX_BYTES ? null : bytes.toString("utf8");
 }
 
 export interface WatchOptions {
   /** Para avisar que un archivo sigue sin poder usarse. No dice qué tiene adentro. */
   warn?: (message: string) => void;
-  readText?: typeof readText;
+  readText?: (path: string) => Promise<string | null>;
 }
 
 /**
@@ -27,7 +28,7 @@ export class WatchedFile<T> {
   readonly #parse: (text: string) => T;
   readonly #missing: T;
   readonly #warn: (message: string) => void;
-  readonly #readText: typeof readText;
+  readonly #readText: (path: string) => Promise<string | null>;
   /** Lo que distingue lo último que se leyó: cambia con cada escritura, aunque el archivo pese lo mismo. */
   #version: string | null = null;
   #value: T | null = null;

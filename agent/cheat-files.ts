@@ -1,6 +1,7 @@
-import { type FileHandle, open, readdir } from "node:fs/promises";
+import { type FileHandle, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { type CheatNote, parseCheatNote } from "./cheat-notes.ts";
+import { openAny, type OpenFile } from "./open-file.ts";
 
 /** El plugin escribe uno por mes. Los nombres, en orden, van del más viejo al más nuevo. */
 const FILE_NAME = /^cheats-\d{4}-\d{2}\.jsonl$/;
@@ -21,10 +22,12 @@ interface Progress {
 export class CheatFiles {
   readonly #dir: string;
   readonly #warn: (message: string) => void;
+  readonly #openFile: OpenFile;
   readonly #progress = new Map<string, Progress>();
 
-  constructor(dir: string, { warn = () => {} }: { warn?: (message: string) => void } = {}) {
+  constructor(dir: string, { warn = () => {}, openFile = openAny }: { warn?: (message: string) => void; openFile?: OpenFile } = {}) {
     this.#dir = dir;
+    this.#openFile = openFile;
     this.#warn = warn;
   }
 
@@ -34,7 +37,7 @@ export class CheatFiles {
     // Si después aparece otro con el mismo nombre se lee entero, aunque el sistema le dé el mismo inodo.
     for (const name of this.#progress.keys()) if (!names.includes(name)) this.#progress.delete(name);
     for (const name of names) {
-      const file = await open(join(this.#dir, name), "r");
+      const file = await this.#openFile(join(this.#dir, name));
       try {
         await this.#readNew(name, file, save);
       } finally {

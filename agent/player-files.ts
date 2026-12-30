@@ -109,7 +109,7 @@ export class PlayerFiles {
 
   /**
    * El nombre del mundo sale de un archivo: solo vale si queda adentro de la carpeta del server. Mira cómo está escrita la ruta,
-   * no adónde lleva: los enlaces simbólicos se siguen a propósito, porque el mundo puede estar en otro disco.
+   * no adónde lleva: de eso se ocupa quien abre cada archivo.
    */
   #worldFolder(world: string): string | null {
     const folder = resolve(this.#dir, world);
