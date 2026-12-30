@@ -212,6 +212,29 @@ test("de un server en Docker no lee nada de afuera de su carpeta, aunque haya un
   assert.deepEqual((await read("console.history")).map(({ text }: { text: string }) => text), ["lo de adentro"]);
 });
 
+test("si el registro no se puede abrir una vez, el agente lo sigue cuando se puede", async (t) => {
+  const { env, dir } = await dockerEnv(t);
+  const log = join(dir, "logs", "latest.log");
+  mkdirSync(join(dir, "logs"));
+  writeFileSync(log, "[10:00:00] [Server thread/INFO]: lo de antes\n");
+  const { stderr } = await startMain(t, env);
+  const texts = async () => (await ask(env.AGENT_SOCKET, "console.history")).data.map(({ text }: { text: string }) => text);
+  const shows = async (expected: string[]) => {
+    for (let i = 0; i < 30 && (await texts()).length < expected.length; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(await texts(), expected);
+  };
+  await shows(["lo de antes"]);
+
+  // El server empieza uno nuevo, y por un rato no es un archivo común.
+  rmSync(log);
+  spawnSync("mkfifo", [log]);
+  for (let i = 0; i < 30 && !/no es un archivo común/.test(stderr()); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.match(stderr(), /no es un archivo común/);
+  rmSync(log);
+  writeFileSync(log, "[10:01:00] [Server thread/INFO]: lo de ahora\n");
+  await shows(["lo de antes", "lo de ahora"]);
+});
+
 test("si el registro de un server en Docker es una tubería, el agente no se queda esperando", async (t) => {
   const { env, dir } = await dockerEnv(t);
   mkdirSync(join(dir, "logs"));
