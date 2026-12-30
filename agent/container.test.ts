@@ -165,7 +165,9 @@ test("el contenedor ve solo su carpeta, no tiene permisos especiales y abre solo
   const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba" });
   const options = { dir: "/srv/minecraft", port: 25565, rconPort: 25999, memory: "4G" };
   await own.create(options);
-  const { name, Image, HostConfig, User, Cmd } = docker.created[0];
+  const { name, Image, HostConfig, User, Cmd, StopTimeout } = docker.created[0];
+  // Al apagar la máquina tiene 10 minutos para guardar.
+  assert.equal(StopTimeout, 600);
   assert.equal(name, "server-de-prueba");
   assert.match(Image, /^eclipse-temurin:25-.*@sha256:[0-9a-f]{64}$/);
   assert.deepEqual(Cmd, ["-Xmx4G", "-jar", "paper.jar", "--nogui"]);
