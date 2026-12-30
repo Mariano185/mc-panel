@@ -25,7 +25,8 @@ export class Docker {
 
   /**
    * Se conecta con la entrada de un contenedor. Lo que se escribe llega tal cual, sin pasar por ninguna shell. Cuando se
-   * termina de escribir, Docker se lo pasa entero al server y recién ahí cierra la conexión. null si el contenedor no existe.
+   * termina de escribir, Docker se lo pasa entero al server y recién ahí cierra la conexión. null si el contenedor no existe,
+   * o si está pausado o volviendo a prenderse.
    */
   attach(container: string, signal: AbortSignal): Promise<Duplex | null> {
     return new Promise((resolve, reject) => {
@@ -34,7 +35,7 @@ export class Docker {
       sent.on("upgrade", (_, socket) => resolve(socket));
       sent.on("response", (response) => {
         response.destroy();
-        if (response.statusCode === 404) resolve(null);
+        if (response.statusCode === 404 || response.statusCode === 409) resolve(null);
         else reject(new Error(`Docker contestó ${response.statusCode} en vez de abrir la entrada del server.`));
       });
       sent.on("error", (error) => reject(down(signal.aborted ? "Tarda demasiado." : error.message)));

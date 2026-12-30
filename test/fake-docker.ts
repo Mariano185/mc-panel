@@ -20,7 +20,7 @@ export function container(sample: string, { startedAt, finishedAt, ...state }: {
   if (found === undefined) throw new Error(`No hay un ejemplo "${sample}"`);
   if (!found) return null;
   const times = { ...(startedAt !== undefined && { StartedAt: iso(startedAt) }), ...(finishedAt !== undefined && { FinishedAt: iso(finishedAt) }) };
-  return { ...found, RestartCount: restarts ?? found.RestartCount, State: { ...found.State, ...times, ...state } };
+  return { ...found, Config: { OpenStdin: true, StdinOnce: false }, RestartCount: restarts ?? found.RestartCount, State: { ...found.State, ...times, ...state } };
 }
 
 export type FakeContainer = ReturnType<typeof container>;
@@ -96,11 +96,13 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     if (!docker.container || path !== `/containers/${name}/attach` || searchParams.get("stdin") !== "1" || searchParams.get("stream") !== "1") {
       return void socket.end('HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"message":"No such container"}\n');
     }
+    const { Status: status } = docker.container.State as { Status?: unknown };
+    if (status === "paused") return void socket.end('HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"message":"container is paused"}\n');
     socket.write("HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n");
     inputs.add(socket);
     socket.on("error", () => {}).on("close", () => inputs.delete(socket));
     // Con el server apagado, lo que se escribe queda esperando a que prenda.
-    const isOn = (docker.container.State as { Status?: unknown }).Status === "running";
+    const isOn = status === "running";
     socket.on("data", (text: Buffer) => {
       if (docker.onInput) return docker.onInput();
       docker[isOn ? "input" : "waitingInput"] += text;
