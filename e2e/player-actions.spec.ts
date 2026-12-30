@@ -30,6 +30,7 @@ test("banear con la IP y sacar el ban: se ve en la lista, en el paisaje y en la 
   await expect(dialog(page)).toContainText("Sale del server y no puede volver a entrar hasta que le saques el ban.");
   // Viene marcada.
   await expect(withIp(page)).toBeChecked();
+  await expect(withIp(page)).toHaveAccessibleDescription(/también deja afuera a los que juegan desde la misma casa/);
   await reason(page).fill("Rompió la granja");
   await page.screenshot({ path: testInfo.outputPath("banear.png") });
   await dialog(page).getByRole("button", { name: "Banear" }).click();
