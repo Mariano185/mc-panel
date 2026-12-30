@@ -1,6 +1,6 @@
 import { matchesCheat } from "../../agent/cheat-page.ts";
 import { isCheatMode, MODE_NAMES } from "../../agent/game-modes.ts";
-import type { Cheat, CheatFilter } from "../../agent/minecraft-server.ts";
+import type { Cheat, CheatFilter, ConsoleCheat, UsedCommand } from "../../agent/minecraft-server.ts";
 import { describeOp } from "../../agent/op-text.ts";
 import { isSeenName, sameName } from "../../agent/params.ts";
 import { formatDuration } from "./format.ts";
@@ -16,7 +16,7 @@ function describe(cheat: Cheat): Pick<LogEntry, "text" | "detail"> {
     case "blocks":
       return describeBlocks(cheat);
     case "command":
-      return { text: describeCommand(cheat) };
+      return { text: cheat.player === undefined ? describeConsole(cheat) : describeCommand(cheat, cheat.player) };
     case "op":
       return { text: describeOp(cheat.player, cheat) };
     case "take":
@@ -41,19 +41,30 @@ function describeMode(cheat: Extract<Cheat, { kind: "mode" }>): string {
   return `${verb} a ${mode}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODE_NAMES[cheat.from]}`;
 }
 
-/** Lo que no se entiende seguro va como lo escribió. */
-function describeCommand({ player, command, args, execute }: Extract<Cheat, { kind: "command" }>): string {
-  const typed = `usó /${command}${args && ` ${args}`}`;
+/** Sin un jugador adelante: una cuenta del panel no lo es, aunque se llame igual que uno. */
+const describeConsole = ({ by, typed, ...used }: ConsoleCheat) => {
+  const done = used.execute ? `/${typed}` : describeUse(used);
+  return by ? `La cuenta ${by} usó ${done}, desde el panel` : `Desde la consola usaron ${done}`;
+};
+
+function describeCommand(used: UsedCommand, player: string): string {
+  const { command, args, execute } = used;
   // Adentro de /execute, @s puede ser otro.
-  if (execute) return `${typed}, con /execute`;
-  if (args === "" && command === "fly") return `${typed} para volar`;
-  if (args === "" && command === "god") return `${typed} para ser invulnerable`;
+  if (execute) return `usó /${command}${args && ` ${args}`}, con /execute`;
+  if (args === "" && command === "fly") return "usó /fly para volar";
+  if (args === "" && command === "god") return "usó /god para ser invulnerable";
+  return `usó ${describeUse(used, player)}`;
+}
+
+/** Qué comando es y para qué, si se entiende seguro. Si no, va como está escrito. `player` es quien lo usó. */
+function describeUse({ command, args }: UsedCommand, player?: string): string {
+  const typed = `/${command}${args && ` ${args}`}`;
   const [, target, item, amount = "1"] = (command === "give" && /^(\S+) (?:minecraft:)?([a-z0-9_]+)(?: ([1-9]\d{0,8}))?$/.exec(args)) || [];
   // Uno que no se conoce puede estar mal escrito, y entonces el juego no le dio nada.
   if (!target || !item || !isKnownItem(item)) return typed;
   const given = listItems({ [item]: Number(amount) });
-  if (target === "@s" || (player && sameName(target, player))) return `usó /give para darse ${given}`;
-  return isSeenName(target) ? `usó /give para darle ${given} a ${target}` : typed;
+  if (player && (target === "@s" || sameName(target, player))) return `/give para darse ${given}`;
+  return isSeenName(target) ? `/give para darle ${given} a ${target}` : typed;
 }
 
 /** El historial de tramposos en palabras, con lo más nuevo primero. */
