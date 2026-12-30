@@ -49,6 +49,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     images: true,
     /** Por qué no la puede bajar. */
     pullProblem: null as string | null,
+    /** Cuánto tarda en prenderlo. */
+    startDelayMs: 0,
     /** Por qué no puede prender el contenedor. */
     startProblem: null as string | null,
     /** Lo que recibió el server en su entrada, tal cual. */
@@ -94,8 +96,11 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       if (!current) return send(404, { message: `No such container: ${name}` });
       if (docker.startProblem) return send(500, { message: docker.startProblem });
       if ((current.State as { Running?: unknown }).Running) return response.writeHead(304).end();
-      docker.container = container("prendido", { startedAt: Date.now() });
-      return response.writeHead(204).end();
+      setTimeout(() => {
+        docker.container = container("prendido", { startedAt: Date.now() });
+        response.writeHead(204).end();
+      }, docker.startDelayMs);
+      return;
     }
     if (path === `/containers/${name}/stop` || path === `/containers/${name}/restart`) {
       // Sin límite: con uno, Docker lo corta a la fuerza cuando se vence.
