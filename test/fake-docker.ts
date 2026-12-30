@@ -47,6 +47,8 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
     finishStop: () => {},
     /** Si ya tiene la imagen de Java. */
     images: true,
+    /** Cuánto tarda en bajarla. */
+    pullDelayMs: 0,
     /** Por qué no la puede bajar. */
     pullProblem: null as string | null,
     /** Cuánto tarda en prenderlo. */
@@ -89,8 +91,11 @@ export async function startFakeDocker(t: TestContext, name = "server-de-prueba")
       return;
     }
     if (path === "/images/create") {
-      docker.images = !docker.pullProblem;
-      return send(200, docker.pullProblem ? { errorDetail: { message: docker.pullProblem }, error: docker.pullProblem } : { status: "Status: Downloaded newer image" });
+      setTimeout(() => {
+        docker.images = !docker.pullProblem;
+        send(200, docker.pullProblem ? { errorDetail: { message: docker.pullProblem }, error: docker.pullProblem } : { status: "Status: Downloaded newer image" });
+      }, docker.pullDelayMs);
+      return;
     }
     if (path === `/containers/${name}/start`) {
       if (!current) return send(404, { message: `No such container: ${name}` });
