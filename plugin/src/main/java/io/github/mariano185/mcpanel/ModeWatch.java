@@ -3,6 +3,7 @@ package io.github.mariano185.mcpanel;
 import com.google.gson.JsonObject;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
@@ -10,6 +11,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.persistence.PersistentDataType;
@@ -23,11 +25,27 @@ final class ModeWatch implements Listener {
 
   private final CheatLog log;
   private final Consumer<Player> beforeLeaving;
+  private final IntSupplier currentTick;
+  /** El último {@code gamemode} de la consola, y en qué tick llegó. El juego lo hace ahí mismo. */
+  private ConsoleCommand fromConsole;
+  private int consoleTick;
 
   /** {@code beforeLeaving} anota lo que haya hecho en ese modo, para que quede antes que la vuelta. */
-  ModeWatch(CheatLog log, Consumer<Player> beforeLeaving) {
+  ModeWatch(CheatLog log, Consumer<Player> beforeLeaving, IntSupplier currentTick) {
     this.log = log;
     this.beforeLeaving = beforeLeaving;
+    this.currentTick = currentTick;
+  }
+
+  void onConsole(ConsoleCommand used) {
+    fromConsole = used.command().name().equals("gamemode") ? used : null;
+    consoleTick = currentTick.getAsInt();
+  }
+
+  /** El cambio que venga después es por este comando, no por el de la consola. */
+  @EventHandler(priority = EventPriority.MONITOR)
+  void onCommand(PlayerCommandPreprocessEvent event) {
+    fromConsole = null;
   }
 
   /** Va último y solo si nadie lo canceló: lo que se anota es lo que pasó. */
@@ -65,8 +83,11 @@ final class ModeWatch implements Listener {
       detail.addProperty("from", nameOf(from));
       detail.addProperty("seconds", secondsSince(player));
     }
+    var console = consoleTick == currentTick.getAsInt() ? fromConsole : null;
+    if (console != null) console.explain(detail);
     log.note("mode", player.getName(), detail);
-    log.announce(player.getName() + (isCheat(to) ? " se pasó a " : " volvió a ") + inSpanish(to));
+    var how = !isCheat(to) ? " volvió a " : console == null ? " se pasó a " : " quedó en ";
+    log.announce(player.getName() + how + inSpanish(to) + (console == null ? "" : " desde la consola"));
 
     if (isCheat(to)) start(player, to);
     else forget(player);
