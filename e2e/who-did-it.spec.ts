@@ -34,3 +34,25 @@ test("lo que hacen dos cuentas aparece sin recargar en el Inicio y en la Bitáco
   server.crash();
   await expect(home.first()).toContainText("El server se cayó");
 });
+
+test("lo que una cuenta da desde la consola aparece en el historial de tramposos de los demás, y no parece un jugador", async ({ page, browser, panel, logIn }) => {
+  const member = await pageAs(browser, panel, DEMO_MEMBER);
+  await member.goto("/servers/1/tramposos");
+  await expect(rows(member).first()).toContainText("ElZorro sacó 10 bloques de diamante");
+
+  await logIn();
+  await page.goto("/servers/1/consola");
+  const field = page.getByRole("textbox", { name: "Comando" });
+  await field.fill("/give Lunita22 diamond 3");
+  await field.press("Enter");
+  await expect(rows(member).first()).toContainText("La cuenta MateAmargo usó /give para darle 3 diamantes a Lunita22, desde el panel");
+  await expect(rows(member).first().locator("strong")).toHaveCount(0);
+  await expect(rows(member).filter({ hasText: "MateAmargo usó /give para darle 3 diamantes a Lunita22" })).toHaveCount(1);
+  await field.fill("gamemode creative Lunita22");
+  await field.press("Enter");
+  await expect(rows(member).first()).toContainText("Lunita22 quedó en creativo por la cuenta MateAmargo, desde el panel");
+
+  // Se encuentra también por la cuenta.
+  await member.getByRole("combobox", { name: "Quién" }).selectOption("MateAmargo");
+  await expect(rows(member).first()).toContainText("Lunita22 quedó en creativo por la cuenta MateAmargo");
+});
