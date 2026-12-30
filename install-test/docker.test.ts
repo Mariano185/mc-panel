@@ -48,6 +48,9 @@ async function putServer() {
   rmSync(server, { recursive: true, force: true });
 }
 
+/** Lo que sabe Docker del contenedor del server: si está prendido, y desde cuándo. */
+const container = () => machine.run("DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker inspect --format '{{.State.Running}} {{.State.StartedAt}}' mc-panel-server", "minecraft");
+
 async function refuses(command: string, ...problems: RegExp[]) {
   const { code, output } = await machine.try(command);
   assert.equal(code, 1, output);
@@ -104,4 +107,14 @@ test("el panel no puede leer la carpeta del server ni hablarle a Docker", async 
   assert.match(await machine.run("cat /proc/$(systemctl show --property MainPID --value mc-panel-agent)/status"), /CapPrm:\s0+\nCapEff:\s0+\nCapBnd:\s0+\n/);
   assert.match((await inside("mc-panel-agent", `touch ${DIR}/nuevo`)).output, /Read-only file system/);
   assert.equal((await inside("mc-panel-agent", "ls -A /home /home/minecraft /root")).output, "/home:\nminecraft\n\n/home/minecraft:\nserver\n\n/root:\n");
+});
+
+test("actualizar el panel y volver atrás no reinicia el server", async () => {
+  const since = await container();
+  assert.match(since, /^true /);
+  await machine.run(`mc-panel update ${NEXT}`);
+  await panel.reaches("running");
+  await machine.run("mc-panel rollback");
+  await panel.reaches("running");
+  assert.equal(await container(), since);
 });
