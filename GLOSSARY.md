@@ -83,7 +83,7 @@ Una línea escrita para la consola de Minecraft.
 _Evitar_: acción, instrucción
 
 **Consola**:
-El lugar del panel donde se lee lo que dice el server y se le escriben comandos.
+El lugar donde se lee lo que dice el server y se le escriben comandos. El panel tiene la suya, y lo que se escribe ahí llega a la del server.
 _Evitar_: terminal, shell
 
 **Registro**:
@@ -111,11 +111,11 @@ Lo normal que pasa en un server: entradas, salidas, arranques, apagados y caída
 _Evitar_: actividad, eventos, historial
 
 **Trampa**:
-Algo que un jugador hizo con ayuda que los demás no tienen: ponerse en creativo o espectador, lo que sacó o construyó ahí, recibir o perder op, y los comandos que dan cosas, dan efectos o dejan volar. Ir de un lugar a otro con `/tp` no es trampa.
+Una ayuda que los demás no tienen: ponerse en creativo o espectador, lo que se sacó o construyó ahí, recibir o perder op, y los comandos que dan cosas, dan efectos o dejan volar. Cuenta igual si la hizo un jugador o si salió de la consola, también la del panel. Ir de un lugar a otro con `/tp` no es trampa.
 _Evitar_: infracción, abuso
 
 **Historial de tramposos**:
-Todas las trampas de un server, con quién las hizo y cuándo. Lo ven todos los que tienen acceso al server, nadie queda exceptuado y no se borra nunca.
+Todas las trampas de un server, con quién las hizo y cuándo: un jugador, una cuenta del panel o, si no se sabe más, la consola. Lo ven todos los que tienen acceso al server, nadie queda exceptuado y no se borra nunca.
 _Evitar_: bitácora, registro, denuncias
 
 **Historial de uso**:
