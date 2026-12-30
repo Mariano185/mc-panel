@@ -3,8 +3,8 @@ import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./contai
 import type { ContainerOptions } from "./container-template.ts";
 import { DockerDown } from "./docker.ts";
 import { inTurn } from "./in-turn.ts";
-import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS } from "./minecraft-server.ts";
-import { banCommands, kickCommand, unbanCommands } from "./player-commands.ts";
+import { type MinecraftServer, type Shutdown, SHUTDOWN_NOTICE_SECONDS, type Whitelist } from "./minecraft-server.ts";
+import { banCommands, kickCommand, listedAs, unbanCommands, whitelistAddCommand, whitelistRemoveCommand, whitelistSwitchCommand } from "./player-commands.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
 import type { Service } from "./service.ts";
 import type { ShutdownOrder, ShutdownOrderFile } from "./shutdown-order.ts";
@@ -38,7 +38,7 @@ interface Settings {
 }
 
 /** Escribe un comando del juego y espera a ver que haya tenido efecto. `what` es lo que tenía que pasar. */
-type Tell = (command: string, done: () => boolean, what: string) => Promise<void>;
+type Tell = (command: string, done: () => boolean | Promise<boolean>, what: string) => Promise<void>;
 
 /** Un server de verdad que además se puede manejar: el que corre en un contenedor. */
 export class ManagedServer extends WatchedServer implements MinecraftServer {
@@ -253,6 +253,26 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
       return {};
     });
 
+  /** A los que están jugando no los echa. */
+  setWhitelistEnabled = (enabled: boolean) =>
+    this.#changeWhitelist((list) => [whitelistSwitchCommand(list, enabled), (now) => now.enabled === enabled, `la lista blanca haya quedado ${enabled ? "prendida" : "apagada"}`]);
+
+  addToWhitelist = (name: string) =>
+    this.#changeWhitelist((list) => [whitelistAddCommand(list, name), (now) => listedAs(now, name) !== undefined, `${name} haya quedado en la lista blanca`]);
+
+  removeFromWhitelist = (name: string) =>
+    this.#changeWhitelist((list) => [whitelistRemoveCommand(list, name), (now) => listedAs(now, name) === undefined, `${name} haya salido de la lista blanca`]);
+
+  /** `change` dice qué comando va, cómo se ve que tuvo efecto y qué tenía que pasar. */
+  #changeWhitelist(change: (list: Whitelist) => [string, (now: Whitelist) => boolean, string]) {
+    return this.#withGame(async (tell) => {
+      const list = await this.whitelist();
+      if (!list) throw new ActionError("invalid_state", "El agente no puede leer la lista blanca, así que no la cambia. En su registro dice por qué.");
+      const [command, done, what] = change(list);
+      await tell(command, async () => done((await this.whitelist())!), what);
+    });
+  }
+
   #isBanned = (address: string) => this.bannedIps.some((ban) => ban.address === address);
 
   /** Hace algo con los comandos del juego, y no con sus archivos, que el server puede pisar. */
@@ -265,18 +285,13 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
         if (Date.now() > limit) throw new ActionError("invalid_state", "El server está tardando demasiado: no se hizo nada. Probá de nuevo en un momento.");
         // Con su nombre completo: así, si un plugin tiene uno que se llama igual, lo hace el juego.
         await this.sendCommand(`minecraft:${command}`);
-        for (await read(); !done(); await read()) {
+        for (await read(); !(await done()); await read()) {
           if (Date.now() > limit) throw new ActionError("invalid_state", `No se pudo confirmar que ${what}. Fijate en la consola qué contestó el server.`);
           await wait(CONFIRM_EVERY_MS);
         }
       });
     });
   }
-
-  // Lo que sigue todavía no se puede hacer bien.
-  setWhitelistEnabled = () => notYet("cambiar la lista blanca");
-  addToWhitelist = () => notYet("cambiar la lista blanca");
-  removeFromWhitelist = () => notYet("cambiar la lista blanca");
 }
 
 /** No lo cuenta como algo pendiente: si no queda nada más, el agente puede terminar. */
@@ -299,7 +314,3 @@ const problemOf = (work: Promise<void>) =>
     if (error instanceof ActionError) return error.message;
     throw error;
   });
-
-async function notYet(what: string): Promise<never> {
-  throw new ActionError("invalid_state", `Con este server todavía no se puede ${what} desde el panel.`);
-}

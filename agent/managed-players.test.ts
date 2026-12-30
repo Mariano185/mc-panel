@@ -9,18 +9,19 @@ import { ServerContainer } from "./container.ts";
 import type { GameStatus } from "./game-status.ts";
 import { LogFile } from "./log-file.ts";
 import { ManagedServer } from "./managed-server.ts";
-import type { Player } from "./minecraft-server.ts";
+import type { Player, Whitelist } from "./minecraft-server.ts";
 import { PlayerFiles } from "./player-files.ts";
 
 const S = 1000;
 const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 
 /** Un server en un Docker de mentira, con una copia de la carpeta inventada. Hace caso a los comandos como el verdadero: cambia sus archivos y su registro. */
-async function play(t: TestContext) {
+async function play(t: TestContext, files: Record<string, string> = {}) {
   const docker = await startFakeDocker(t);
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
   const { dir, write } = copySampleServer();
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [file, content] of Object.entries(files)) write(file, content);
   const log = (...messages: string[]) => {
     for (const message of messages) appendFileSync(join(dir, "latest.log"), `[${new Date().toTimeString().slice(0, 8)}] [Server thread/INFO]: ${message}\n`);
   };
@@ -40,16 +41,22 @@ async function play(t: TestContext) {
   };
   /** Una de las listas del server, que escribe entera cada vez que cambia. */
   const list = (file: string) => {
-    let entries: Record<string, string>[] = JSON.parse(readFileSync(join(dir, file), "utf8"));
-    const same = (key: string, value: string) => (entry: Record<string, string>) => entry[key]!.toLowerCase() === value.toLowerCase();
+    type Entry = Record<string, string>;
+    const read = (): Entry[] => JSON.parse(readFileSync(join(dir, file), "utf8"));
     return {
-      has: (key: string, value: string) => entries.some(same(key, value)),
-      add: (entry: Record<string, string>) => write(file, (entries = [...entries, { created: "2026-01-31 18:30:00 +0000", source: "Server", expires: "forever", ...entry }])),
-      remove: (key: string, value: string) => write(file, (entries = entries.filter((entry) => !same(key, value)(entry)))),
+      add: (entry: Entry) => write(file, [...read(), { created: "2026-01-31 18:30:00 +0000", source: "Server", expires: "forever", ...entry }]),
+      remove: (key: string, value: string) => write(file, read().filter((entry) => entry[key]!.toLowerCase() !== value.toLowerCase())),
     };
   };
   const names = list("banned-players.json");
   const addresses = list("banned-ips.json");
+  const listed = list("whitelist.json");
+  const whitelist: Record<string, (name: string) => void> = {
+    on: () => write("server.properties", "white-list=true\n"),
+    off: () => write("server.properties", "white-list=false\n"),
+    add: (name) => listed.add({ uuid: `id de ${name}`, name }),
+    remove: (name) => listed.remove("name", name),
+  };
   const commands: Record<string, (name: string, rest: string) => void> = {
     "minecraft:kick": (name, reason) => game.leave(name, reason || "Kicked by an operator"),
     "minecraft:ban": (name, reason) => {
@@ -57,6 +64,7 @@ async function play(t: TestContext) {
       game.leave(name, "You are banned from this server");
     },
     "minecraft:pardon": (name) => names.remove("name", name),
+    "minecraft:whitelist": (what, name) => whitelist[what]!(name),
     "minecraft:ban-ip": (ip, reason) => addresses.add({ ip, reason }),
     "minecraft:pardon-ip": (ip) => addresses.remove("ip", ip),
   };
@@ -101,6 +109,7 @@ async function play(t: TestContext) {
       return reply.error.message as string;
     },
     player: async (name: string) => (await ask(socketPath, "players.list")).data.find((player: Player) => player.name === name) as Player | undefined,
+    whitelist: async () => (await ask(socketPath, "whitelist.get")).data as Whitelist,
     activity: async () => (await ask(socketPath, "activity.list")).data.filter(({ by }: { by?: string }) => by).map(({ id: _, at: __, ...item }: any) => item),
   };
 }
@@ -233,4 +242,35 @@ test("la IP de alguien que entra desde afuera de la red de Docker se puede banea
   game.join("MateAmargo", "172.18.0.1");
   await read();
   assert.equal((await player("MateAmargo"))!.ipProblem, undefined);
+});
+
+test("la lista blanca se apaga, se prende y se edita, y queda anotado", async (t) => {
+  const { typed, done, refused, whitelist, activity } = await play(t);
+  await done("whitelist.disable");
+  assert.equal(await refused("whitelist.disable"), "La lista blanca ya está apagada.");
+  await done("whitelist.add", { name: "Nuevo_22" });
+  assert.equal(await refused("whitelist.add", { name: "nuevo_22" }), "Nuevo_22 ya está en la lista blanca.");
+  await done("whitelist.remove", { name: "mateamargo" });
+  await done("whitelist.enable");
+  assert.deepEqual(await whitelist(), { enabled: true, names: ["Lunita22", "Nuevo_22"] });
+  assert.deepEqual(typed(), ["off", "add Nuevo_22", "remove MateAmargo", "on"].map((command) => `minecraft:whitelist ${command}`));
+  assert.deepEqual((await activity()).map(({ kind }: { kind: string }) => kind), ["whitelist_off", "whitelist_add", "whitelist_remove", "whitelist_on"]);
+});
+
+test("si la lista blanca no cambia, dice que no lo pudo confirmar", async (t) => {
+  const { game, refused, activity } = await play(t);
+  game.obeys = false;
+  const console = "Fijate en la consola qué contestó el server.";
+  assert.equal(await refused("whitelist.disable"), `No se pudo confirmar que la lista blanca haya quedado apagada. ${console}`);
+  assert.equal(await refused("whitelist.add", { name: "Nuevo_22" }), `No se pudo confirmar que Nuevo_22 haya quedado en la lista blanca. ${console}`);
+  assert.equal(await refused("whitelist.remove", { name: "MateAmargo" }), `No se pudo confirmar que MateAmargo haya salido de la lista blanca. ${console}`);
+  assert.deepEqual(await activity(), []);
+});
+
+test("si no se sabe cómo está la lista blanca, no se la toca: prenderla podría dejar a todos afuera", async (t) => {
+  const { typed, refused } = await play(t, { "whitelist.json": "esto no es JSON" });
+  for (const [action, params] of [["whitelist.enable"], ["whitelist.disable"], ["whitelist.add", { name: "Nuevo_22" }], ["whitelist.remove", { name: "MateAmargo" }]] as const) {
+    assert.equal(await refused(action, params), "El agente no puede leer la lista blanca, así que no la cambia. En su registro dice por qué.", action);
+  }
+  assert.deepEqual(typed(), []);
 });
