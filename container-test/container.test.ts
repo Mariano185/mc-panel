@@ -1,7 +1,7 @@
 // Prueba el agente con un contenedor de verdad, donde corre un server de mentira. Hace falta un Docker sin root.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -9,9 +9,10 @@ import { promisify } from "node:util";
 import { ServerContainer } from "../agent/container.ts";
 import { JAVA_IMAGE } from "../agent/container-template.ts";
 import type { ActivityItem, ConsoleLine, Player, ServerStatus } from "../agent/minecraft-server.ts";
-import { DOCKER_ENV, DOCKER_SOCKET, MAVEN_IMAGE } from "../scripts/docker.ts";
+import { DOCKER_ENV, DOCKER_SOCKET } from "../scripts/docker.ts";
 import { freePort } from "../scripts/free-port.ts";
 import { ask, statusOf } from "../test/agent.ts";
+import { buildFakeServer } from "./fake-server.ts";
 
 const execute = promisify(execFile);
 const docker = async (...args: string[]) => (await execute("docker", args, { env: DOCKER_ENV })).stdout.trim();
@@ -29,9 +30,7 @@ async function startAgent(t: TestContext, { readOnly = true } = {}) {
     await docker("rm", "-f", "-v", name).catch(() => {});
     rmSync(root, { recursive: true, force: true });
   });
-  copyFileSync("container-test/FakeServer.java", join(dir, "FakeServer.java"));
-  // Se compila con la otra imagen: la de correr no trae el compilador.
-  await docker("run", "--rm", "-v", `${dir}:/w`, "-w", "/w", MAVEN_IMAGE, "sh", "-c", "javac FakeServer.java && jar cfe paper.jar FakeServer *.class");
+  await buildFakeServer(dir, docker);
   await docker("pull", "-q", JAVA_IMAGE);
   const [port, rconPort] = [await freePort(), await freePort()];
   writeFileSync(join(dir, "server.properties"), `server-port=${port}\nenable-rcon=true\nrcon.port=${rconPort}\nrcon.password=de-mentira\nmax-players=20\n`);

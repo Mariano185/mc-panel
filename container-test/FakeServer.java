@@ -30,7 +30,7 @@ public class FakeServer {
       sleep(3000);
       say("Listo, guardado");
     }));
-    for (var path : Files.readAllLines(Path.of("mirar.txt"))) say((Files.isReadable(Path.of(path)) ? "puede leer " : "no puede leer ") + path);
+    if (Files.exists(Path.of("mirar.txt"))) for (var path : Files.readAllLines(Path.of("mirar.txt"))) say((Files.isReadable(Path.of(path)) ? "puede leer " : "no puede leer ") + path);
     for (var line : Files.readAllLines(Path.of("/proc/self/status"))) if (line.matches("(CapEff|CapBnd|NoNewPrivs):.*")) say(line.replaceAll("\\s+", " "));
     say("Done (1.000s)! For help, type \"help\"");
     Thread.ofPlatform().daemon().start(FakeServer::readCommands);
