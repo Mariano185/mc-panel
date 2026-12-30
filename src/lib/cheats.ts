@@ -36,9 +36,11 @@ function describeBlocks({ placed, broken }: Extract<Cheat, { kind: "blocks" }>):
 
 function describeMode(cheat: Extract<Cheat, { kind: "mode" }>): string {
   const mode = MODE_NAMES[cheat.mode];
-  if (!("from" in cheat)) return cheat.joined ? `entró en ${mode}` : `se pasó a ${mode}`;
-  const verb = isCheatMode(cheat.mode) ? "se pasó" : "volvió";
-  return `${verb} a ${mode}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODE_NAMES[cheat.from]}`;
+  const how = !cheat.console ? "" : cheat.by ? ` por la cuenta ${cheat.by}, desde el panel` : " desde la consola";
+  if ("joined" in cheat) return `entró en ${mode}`;
+  const verb = !isCheatMode(cheat.mode) ? "volvió a" : cheat.console ? "quedó en" : "se pasó a";
+  if (!("from" in cheat)) return `${verb} ${mode}${how}`;
+  return `${verb} ${mode}${how}, después de ${formatDuration(cheat.seconds * 1000)} en ${MODE_NAMES[cheat.from]}`;
 }
 
 /** Sin un jugador adelante: una cuenta del panel no lo es, aunque se llame igual que uno. */
