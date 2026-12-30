@@ -44,7 +44,7 @@ jobs:
   # Arma los archivos de una versión y los prueba: instala, actualiza, vuelve atrás y desinstala en esta misma máquina.
   install:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       ASTRO_TELEMETRY_DISABLED: "1"
     steps:
@@ -60,6 +60,9 @@ jobs:
       # Los servicios buscan Node en las carpetas del sistema.
       - run: sudo ln -sf "$(which node)" /usr/local/bin/node
       - run: sudo /usr/local/bin/node --test install-test/install.test.ts
+      # Lo que Docker necesita de la máquina de afuera para correr sin root en las de prueba.
+      - run: sudo modprobe br_netfilter && sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm run test:machines
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release

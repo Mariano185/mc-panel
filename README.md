@@ -180,6 +180,7 @@ De las contraseñas se guarda solo un hash (scrypt), y de los enlaces y las sesi
 | `npm run demo:paper` | Levanta un Paper descartable en un contenedor, con el plugin, y el panel para manejarlo. Hace falta un Docker sin root. Al cortarlo no queda nada prendido ni guardado, salvo las imágenes de Docker que bajó. También aceptás el EULA para ese server |
 | `npm run package` | Compila y arma en `release/` los archivos de una versión |
 | `npm run test:install` | Instala, actualiza y desinstala de verdad los archivos de `release/`. Como root, y solo en una máquina descartable con systemd |
+| `npm run test:machines` | Lo mismo con el server en Docker, en máquinas recién hechas que se reinician. Son contenedores con todos los permisos: solo para la máquina de CI |
 | `npm run agent` y `npm start` | Corren por separado el agente y el panel compilado |
 
 ---

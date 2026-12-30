@@ -1,6 +1,6 @@
 # El agente: mira el server y le cuenta al panel. "mc-panel install" agrega al lado un archivo con la carpeta del server.
 [Unit]
-Description=Panel de Minecraft: agente, en solo lectura
+Description=Panel de Minecraft: agente
 Documentation=https://github.com/Mariano185/mc-panel
 After=network.target
 
@@ -15,7 +15,8 @@ RestartSec=5
 MemoryMax=512M
 TasksMax=64
 
-# Un usuario propio, que no puede manejar servicios. El grupo es el del panel, para que los dos lleguen al socket.
+# Un usuario propio, que no puede manejar servicios. Con el server en Docker, el instalador pone el usuario de ese Docker
+# y le saca también el permiso de leer. El grupo es el del panel, para que los dos lleguen al socket.
 User=mc-panel-agent
 Group=mc-panel
 UMask=0077
