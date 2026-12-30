@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Player } from "../agent/minecraft-server.ts";
-import { banText, emptyMessage, formatPlayed, playersSearch, playerStats, readAddress, statusText, unnamedWarning, visiblePlayers } from "../src/lib/players.ts";
+import { banText, emptyMessage, formatPlayed, playersSearch, playerStats, readAddress, statusText, unnamedWarning, visiblePlayers, whyNameOnly } from "../src/lib/players.ts";
 
 const H = 3_600_000;
 const NOW = 100 * H;
@@ -98,6 +98,15 @@ test("las estadísticas se leen en palabras, y si no hay, son ceros", () => {
   assert.equal(walked(999.7), "Distancia recorrida: 1 km");
   assert.equal(walked(8_460), "Distancia recorrida: 8,5 km");
   assert.equal(walked(1_250_300), "Distancia recorrida: 1.250 km");
+});
+
+test("dice por qué se banea solo el nombre, si no se puede banear también la IP", () => {
+  const known: Player = { ...player("a", "online", H), ipKnown: true };
+  assert.equal(whyNameOnly(known), null);
+  assert.equal(whyNameOnly({ ...known, ipKnown: false }), "No se conoce su IP");
+  assert.equal(whyNameOnly({ ...known, ipBan: "other" }), "Su IP ya está baneada por otro ban");
+  assert.equal(whyNameOnly({ ...known, ipProblem: "shared" }), "El server ve a todos con la misma IP, la de Docker, y banearla los dejaría afuera");
+  assert.equal(whyNameOnly({ ...known, ipProblem: "ipv6" }), "Su IP es IPv6, y Minecraft no deja banearla");
 });
 
 test("dice qué incluye el ban, sin mostrar nunca la IP", () => {

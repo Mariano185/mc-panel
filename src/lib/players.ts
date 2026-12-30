@@ -1,4 +1,4 @@
-import type { Player, ServerState, ServerStatus } from "../../agent/minecraft-server.ts";
+import { IP_PROBLEMS, type Player, type ServerState, type ServerStatus } from "../../agent/minecraft-server.ts";
 import { formatDuration } from "./format.ts";
 
 /** Cómo se pueden ordenar. "Estado" es el orden de entrada. */
@@ -166,6 +166,13 @@ export function banText({ status, ipBan, ipKnown }: Player): string | null {
   if (ipBan === "own") return "El ban también es por IP.";
   if (ipBan === "other") return "Su IP también está baneada, por otro ban.";
   return ipKnown ? "El ban es solo por el nombre." : "El ban es solo por el nombre: no se conoce su IP.";
+}
+
+/** Por qué se banea solo el nombre, sin la IP. null si se puede banear también la IP. */
+export function whyNameOnly({ ipKnown, ipBan, ipProblem }: Player): string | null {
+  if (!ipKnown) return "No se conoce su IP";
+  if (ipBan !== null) return "Su IP ya está baneada por otro ban";
+  return ipProblem ? IP_PROBLEMS[ipProblem] : null;
 }
 
 /** Por qué no se puede echar, banear ni sacar un ban en cada estado del server. Prendido, sí. */
