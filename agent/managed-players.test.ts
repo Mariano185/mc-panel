@@ -232,7 +232,7 @@ test("la IP que comparten todos, que es la de Docker, no se banea, y se explica 
 
 test("si no se sabe cuál es la red de Docker, cualquier IP puede ser la que comparten todos", async (t) => {
   const { docker, game, read, player } = await play(t);
-  docker.container = { ...docker.container!, NetworkSettings: { Networks: {} } };
+  docker.container = { ...docker.container!, NetworkSettings: { Networks: {}, Ports: {} } };
   game.join("MateAmargo", "203.0.113.7");
   await read();
   assert.equal((await player("MateAmargo"))!.ipProblem, "shared");

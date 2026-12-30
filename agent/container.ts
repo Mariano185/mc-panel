@@ -21,7 +21,7 @@ type Networks = Record<string, { Gateway?: string; IPPrefixLen?: number; IPv6Gat
 interface Inspected {
   Id: string;
   RestartCount: number;
-  NetworkSettings?: { Networks?: Networks };
+  NetworkSettings?: { Networks?: Networks; Ports?: Record<string, { HostPort: string }[] | null> };
   Config?: { OpenStdin?: boolean; StdinOnce?: boolean };
   State: { Status: string; ExitCode: number; Error?: string; OOMKilled: boolean; StartedAt: string; FinishedAt: string };
 }
@@ -74,6 +74,8 @@ export class ServerContainer {
   #toldMissing = false;
   /** Las direcciones de las redes de Docker en las que estaba la última vez que se lo vio prendido. null si no se sabe. */
   #networks: BlockList | null = null;
+  /** Los puertos de esta máquina que llevan al server. */
+  #ports: string[] = [];
 
   constructor({ socketPath, name, timeoutMs = TIMEOUT_MS, warn = console.error }: { socketPath: string; name: string; timeoutMs?: number; warn?: (message: string) => void }) {
     this.#docker = new Docker(socketPath, timeoutMs);
@@ -107,6 +109,11 @@ export class ServerContainer {
     return !this.#networks || this.#networks.check(address, isIPv6(address) ? "ipv6" : "ipv4");
   }
 
+  /** Si ese puerto de esta máquina lleva al server, y no a otro programa. */
+  opens(port: number): boolean {
+    return this.#ports.includes(String(port));
+  }
+
   async #look(): Promise<Service> {
     const found = await this.#docker.get(`${this.#path}/json`);
     if (found === null) {
@@ -116,6 +123,7 @@ export class ServerContainer {
     }
     this.#toldMissing = false;
     const { Id: id, RestartCount: restarts, State, NetworkSettings } = checked(found);
+    this.#ports = Object.values(NetworkSettings?.Ports ?? {}).flatMap((opened) => opened ?? []).map(({ HostPort }) => HostPort);
     if (State.Status === "running") this.#networks = networksOf(NetworkSettings?.Networks ?? {});
     const [startedAt, finishedAt] = [parseTime(State.StartedAt), parseTime(State.FinishedAt)];
     const service: Service = { ...OFF, restarts, startedAt, activeAt: startedAt, endedAt: finishedAt, offAt: finishedAt };

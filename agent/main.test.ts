@@ -303,6 +303,25 @@ async function startWithRcon(t: TestContext, password: string) {
   return { ...agent, socketPath: env.AGENT_SOCKET };
 }
 
+test("a un server en Docker le habla por RCON solo si ese puerto lo abre su contenedor, diga lo que diga su configuración", async (t) => {
+  const { env, docker, dir } = await dockerEnv(t);
+  const game = await startFakeGame(t, answerWell({ online: 1 }));
+  const rcon = await startFakeRcon(t, { password: "una-clave", answer: (_, reply) => reply(tpsReply("20.0")) });
+  const measured = async (ports: number[], address: string) => {
+    writeFileSync(join(dir, "server.properties"), `enable-rcon=true\nserver-ip=${address}\nrcon.port=${rcon.port}\nrcon.password=una-clave\n`);
+    docker.container = container("prendido", { startedAt: Date.now() - 60_000, ports });
+    const { stop } = await startMain(t, { ...env, MINECRAFT_PORT: String(game.port) });
+    await until(env.AGENT_SOCKET, "running");
+    for (let i = 0; i < 15 && rcon.commands.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    await stop();
+    return rcon.connections;
+  };
+  // Puede ser el de otro programa de esta máquina.
+  assert.equal(await measured([game.port], ""), 0);
+  // El suyo sí, y siempre en esta máquina.
+  assert.equal(await measured([game.port, rcon.port], "192.0.2.1"), 1);
+});
+
 test("con la clave de RCON mal dice qué pasa, sin mostrarla", async (t) => {
   const { stderr } = await startWithRcon(t, "la-de-antes-77");
   for (let i = 0; i < 50 && !/TPS/.test(stderr()); i++) await new Promise((resolve) => setTimeout(resolve, 100));

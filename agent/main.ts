@@ -53,6 +53,7 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
       service: () => showService(config.service),
       usage: (group: string) => readUsage(join(CGROUPS, group)),
       openFile: openAny,
+      rconSettings: () => readRconSettings(config.dir),
       manage: undefined,
     };
   }
@@ -66,6 +67,11 @@ function hostOf(config: Exclude<Config, { mode: "simulated" }>) {
     service: () => container.look(),
     usage: (id: string) => container.usage(id),
     openFile,
+    // La dirección la escribe el server. Si se le hiciera caso, podría mandar al agente a hablar con otro programa de esta máquina.
+    rconSettings: async () => {
+      const settings = await readRconSettings(dir, openFile);
+      return settings && container.opens(settings.port) ? { ...settings, host: "127.0.0.1" } : null;
+    },
     silentAs: "docker_silent" as const,
     isShared: (address: string) => container.isShared(address),
     // En solo lectura el server ni se entera de que hay algo para cambiarlo.
@@ -86,7 +92,6 @@ async function watch(config: Exclude<Config, { mode: "simulated" }>): Promise<Fo
     log: new LogFile(log, { openFile }),
     playerFiles: new PlayerFiles(dir, { warn: console.error, readText: (path) => readText(path, openFile) }),
     cheatFiles: new CheatFiles(join(dir, "plugins", "McPanel"), { warn: console.error, openFile }),
-    rconSettings: () => readRconSettings(dir, openFile),
     cpus: cpus().length,
   };
   const server = manage ? manage(sources) : new RealServer(sources);
