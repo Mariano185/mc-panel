@@ -13,7 +13,7 @@ const KILL = read("docker-kill.json");
 const STATS = read("docker-stats.json");
 
 /** La red que arma Docker: el contenedor ve a los que entran con la IP de la puerta de enlace. */
-const NETWORKS = { bridge: { Gateway: "172.17.0.1", IPAddress: "172.17.0.2", IPPrefixLen: 16, IPv6Gateway: "", GlobalIPv6Address: "", GlobalIPv6PrefixLen: 0 } };
+const NETWORKS: Record<string, object> = { bridge: { Gateway: "172.17.0.1", IPAddress: "172.17.0.2", IPPrefixLen: 16, IPv6Gateway: "", GlobalIPv6Address: "", GlobalIPv6PrefixLen: 0 } };
 
 const iso = (at: number) => new Date(at).toISOString();
 
