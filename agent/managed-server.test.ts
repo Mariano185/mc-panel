@@ -23,6 +23,18 @@ async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
     send: (command: string, account?: string) => ask(socketPath, "console.send", { command }, account),
     activity: async () => (await ask(socketPath, "activity.list", { commands: true })).data as { kind: string; by?: string; command?: string }[],
     ask: (action: string, params?: object) => ask(socketPath, action, params),
+    /** Lo que le pidieron a Docker que cambie. */
+    changes: () => docker.requests.filter((request) => /^POST .*(start|stop|restart|create)$/.test(request)).map((request) => request.split("/").at(-1)),
+    /** El agente mira cada tanto, hasta que esté así. */
+    until: async (state: string) => {
+      for (let i = 0; i < 200; i++) {
+        await server.look();
+        const status = await server.status();
+        if (status.state === state) return status;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.fail(`Nunca llegó a ${state}: ${JSON.stringify(await server.status())}`);
+    },
   };
 }
 
@@ -54,7 +66,7 @@ test("lo que todavía no se puede hacer bien se rechaza con una explicación, si
   }
   const player = { name: "Lunita22" };
   for (const [action, params] of [
-    ["server.start"], ["server.stop"], ["server.restart"], ["players.kick", player], ["players.ban", player], ["players.unban", player],
+    ["server.stop"], ["server.restart"], ["players.kick", player], ["players.ban", player], ["players.unban", player],
     ["whitelist.enable"], ["whitelist.disable"], ["whitelist.add", player], ["whitelist.remove", player],
   ] as const) {
     assert.match((await ask(action, params)).error.message, /todavía no se puede/, action);
@@ -89,13 +101,13 @@ test("si Docker no contesta el error lo dice enseguida, también para los que es
   assert.ok(Date.now() - started < 900, `tardó ${Date.now() - started} ms`);
   // El primero ya estaba escrito. A los otros se les vence el tiempo esperando, o apenas les toca.
   assert.match(replies[0].error.message, /No se sabe si el server lo recibió/);
-  for (const { error } of replies.slice(1)) assert.match(error.message, /no se mandó|No se sabe/);
+  for (const { error } of replies.slice(1)) assert.match(error.message, /no se hizo nada|No se sabe/);
 
   await docker.close();
-  assert.match((await send("say hola")).error.message, /Docker no contesta.*no se mandó/);
+  assert.match((await send("say hola")).error.message, /Docker no contesta.*no se hizo nada/);
   // También cuando ya hace rato que no contesta.
   world.late = 60 * S;
-  assert.match((await send("say hola")).error.message, /Docker no contesta.*no se mandó/);
+  assert.match((await send("say hola")).error.message, /Docker no contesta.*no se hizo nada/);
   world.late = 0;
   await docker.open();
   docker.inputDelayMs = 0;
@@ -124,4 +136,40 @@ test("si el contenedor no deja escribirle, el comando falla y lo dice", async (t
     assert.match((await send("say hola")).error?.message, /no deja escribirle/);
   }
   assert.equal(docker.input, "");
+});
+
+test("Prender lo prende, contesta enseguida y queda anotado con la cuenta", async (t) => {
+  const { docker, world, ask, until, activity, changes } = await manage(t);
+  assert.match((await ask("server.start")).error.message, /ya está prendido/);
+  docker.container = container("apagado pedido");
+  world.game = null;
+  assert.equal((await ask("server.start")).ok, true);
+  assert.equal((await ask("server.status")).data.state, "starting");
+  assert.match((await ask("server.start")).error.message, /está prendiendo/);
+  world.game = GAME;
+  await until("running");
+  assert.deepEqual(changes(), ["start"]);
+  assert.deepEqual((await activity()).map(({ kind, by }) => [kind, by]), [["stopped", undefined], ["start", "MateAmargo"], ["started", undefined]]);
+});
+
+test("dos pedidos de prender a la vez hacen una sola cosa", async (t) => {
+  const { docker, world, ask, changes } = await manage(t);
+  docker.container = container("apagado pedido");
+  world.game = null;
+  const replies = await Promise.all([ask("server.start"), ask("server.start")]);
+  assert.deepEqual(replies.map(({ ok }) => ok).sort(), [false, true]);
+  assert.deepEqual(changes(), ["start"]);
+});
+
+test("si Docker no lo puede prender queda con problemas, y se puede probar de nuevo", async (t) => {
+  const { docker, world, ask, until } = await manage(t);
+  docker.container = container("apagado pedido");
+  docker.startProblem = "driver failed: port is already allocated";
+  world.game = null;
+  t.mock.method(console, "error", () => {});
+  assert.equal((await ask("server.start")).ok, true);
+  assert.equal((await until("problem")).problem, "start_failed");
+  docker.startProblem = null;
+  assert.equal((await ask("server.start")).ok, true);
+  await until("starting");
 });

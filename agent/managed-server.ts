@@ -1,13 +1,18 @@
 import { ActionError, requireRunning, STATE_REASONS } from "./action-error.ts";
 import { NoInput, NotConfirmed, type ServerContainer, ServerOff } from "./container.ts";
 import { DockerDown } from "./docker.ts";
-import type { MinecraftServer } from "./minecraft-server.ts";
+import type { MinecraftServer, ServerStatus } from "./minecraft-server.ts";
 import { type Sources, WatchedServer } from "./real-server.ts";
+
+/** Lo que se espera para saber cómo está antes de cambiarlo. Menos de lo que el panel espera al agente. */
+const LOOK_LIMIT_MS = 3000;
 
 /** Un server de verdad que además se puede manejar: el que corre en un contenedor. */
 export class ManagedServer extends WatchedServer implements MinecraftServer {
   readonly readOnly = false;
   readonly #container: ServerContainer;
+  /** Si está haciendo un cambio. */
+  #changing = false;
 
   constructor(sources: Sources, container: ServerContainer) {
     super(sources);
@@ -25,8 +30,41 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
     }
   }
 
+  /** Contesta enseguida: cómo sigue lo cuenta el estado. */
+  start = () =>
+    this.#alone(async () => {
+      const { state, problem } = await this.#lookNow();
+      if (state !== "stopped" && problem !== "start_failed" && problem !== "stop_forced") throw new ActionError("invalid_state", STATE_REASONS[state]);
+      this.#followUp(this.#container.start(), "No se pudo prender el server.");
+      await this.look();
+    });
+
+  /** De a un cambio por vez: dos pedidos a la vez hacen una sola cosa. */
+  async #alone(change: () => Promise<void>) {
+    if (this.#changing) throw new ActionError("invalid_state", "Justo se le está pidiendo otra cosa al server. Probá de nuevo en un momento.");
+    this.#changing = true;
+    try {
+      await change();
+    } catch (error) {
+      throw explain(error);
+    } finally {
+      this.#changing = false;
+    }
+  }
+
+  /** Cómo está en este momento, y no la última vez que se miró. */
+  async #lookNow(): Promise<ServerStatus> {
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new DockerDown()), LOOK_LIMIT_MS).unref());
+    await Promise.race([this.look(), late]);
+    return this.status();
+  }
+
+  /** Espera a que termine algo que puede tardar, y mira cómo quedó. */
+  #followUp(work: Promise<void>, problem: string) {
+    void work.catch((error: Error) => console.error(`${problem} ${error.message}`)).then(() => this.look()).catch(() => {});
+  }
+
   // Lo que sigue todavía no se puede hacer bien. Escrito en la consola, un `stop` apagaría sin avisar y Docker lo volvería a prender.
-  start = () => notYet("prender");
   stop = () => notYet("apagar");
   restart = () => notYet("reiniciar");
   kick = () => notYet("echar");
@@ -41,7 +79,7 @@ export class ManagedServer extends WatchedServer implements MinecraftServer {
 function explain(error: unknown): unknown {
   if (error instanceof ServerOff) return new ActionError("invalid_state", STATE_REASONS.stopped);
   if (error instanceof NoInput) return new ActionError("invalid_state", "El contenedor de este server no deja escribirle en la consola. Hay que crearlo de nuevo.");
-  if (error instanceof DockerDown) return new ActionError("invalid_state", "Docker no contesta: el comando no se mandó.");
+  if (error instanceof DockerDown) return new ActionError("invalid_state", "Docker no contesta: no se hizo nada.");
   if (error instanceof NotConfirmed) return new ActionError("invalid_state", "No se sabe si el server lo recibió: fijate en la consola antes de mandarlo de nuevo.");
   return error;
 }

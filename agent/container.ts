@@ -54,6 +54,10 @@ export class ServerContainer {
   /** Termina cuando se escribió lo último que se mandó. */
   #typing: Promise<void> = Promise.resolve();
   readonly #warn: (message: string) => void;
+  /** Desde cuándo se lo está prendiendo, si se lo pidió el agente. */
+  #startingSince: number | null = null;
+  /** Cuándo no se lo pudo prender. */
+  #failedAt: number | null = null;
   /** Si ya avisó que no existe. */
   #toldMissing = false;
 
@@ -65,12 +69,21 @@ export class ServerContainer {
   }
 
   get #path() {
-    return `/containers/${encodeURIComponent(this.#name)}/json`;
+    return `/containers/${encodeURIComponent(this.#name)}`;
   }
 
   /** Cómo está. Ante algo que no se entiende falla: es preferible no saber a mostrar un estado inventado. */
   async look(): Promise<Service> {
-    const found = await this.#docker.get(this.#path);
+    const service = await this.#look();
+    if (service.state !== "inactive" && service.state !== "failed") return service;
+    // Docker todavía no lo prendió, o no pudo.
+    if (this.#startingSince !== null) return { ...service, state: "activating", startedAt: this.#startingSince };
+    if (this.#failedAt !== null) return { ...service, state: "failed", timedOut: false, offAt: this.#failedAt };
+    return service;
+  }
+
+  async #look(): Promise<Service> {
+    const found = await this.#docker.get(`${this.#path}/json`);
     if (found === null) {
       if (!this.#toldMissing) this.#warn(`El contenedor ${this.#name} no existe. Hasta que se cree, el server figura apagado.`);
       this.#toldMissing = true;
@@ -112,7 +125,21 @@ export class ServerContainer {
   async create(options: ContainerOptions): Promise<void> {
     const info = (await this.#docker.get("/info")) as { SecurityOptions?: string[] } | null;
     if (!info?.SecurityOptions?.includes("name=rootless")) throw new Error("Docker tiene que correr sin root.");
-    await this.#docker.post(`/containers/create?name=${encodeURIComponent(this.#name)}`, containerTemplate(options));
+    await this.#docker.post(`/containers/create?name=${encodeURIComponent(this.#name)}`, { body: containerTemplate(options) });
+  }
+
+  /** Lo prende. Termina cuando arrancó el proceso, no el juego: mientras tanto figura prendiendo, y si sale mal, que no pudo. */
+  async start(): Promise<void> {
+    this.#startingSince = Date.now();
+    this.#failedAt = null;
+    try {
+      if (!(await this.#docker.post(`${this.#path}/start`))) throw new Error(`El contenedor ${this.#name} no existe.`);
+    } catch (error) {
+      this.#failedAt = Date.now();
+      throw error;
+    } finally {
+      this.#startingSince = null;
+    }
   }
 
   /** Escribe una línea en la entrada del server, como si alguien la tipeara. De a una: así dos a la vez no se mezclan. */
@@ -144,7 +171,7 @@ export class ServerContainer {
 
   /** Desde cuándo está prendido, o null si no lo está. */
   async #runningSince(signal: AbortSignal): Promise<string | null> {
-    const found = await this.#docker.get(this.#path, signal);
+    const found = await this.#docker.get(`${this.#path}/json`, signal);
     if (found === null) return null;
     const { Config, State } = checked(found);
     if (!Config?.OpenStdin || Config.StdinOnce) throw new NoInput();
