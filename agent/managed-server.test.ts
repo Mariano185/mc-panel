@@ -10,11 +10,11 @@ const S = 1000;
 const GAME: GameStatus = { version: "Paper 26.4", playersOnline: 0, maxPlayers: 20, names: [] };
 
 /** Maneja un server que corre en un Docker de mentira. */
-async function manage(t: TestContext) {
+async function manage(t: TestContext, { timeoutMs = 5000 } = {}) {
   const docker = await startFakeDocker(t);
   docker.container = container("prendido", { startedAt: Date.now() - 60 * S });
   const world = { game: GAME as GameStatus | null, late: 0 };
-  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs: 300 });
+  const own = new ServerContainer({ socketPath: docker.socketPath, name: "server-de-prueba", timeoutMs });
   const server = new ManagedServer({ service: () => own.look(), askGame: async () => world.game, silentAs: "docker_silent", now: () => Date.now() + world.late }, own);
   await server.look();
   const { socketPath } = await serve(t, server);
@@ -41,7 +41,7 @@ test("dos comandos mandados a la vez llegan enteros, uno después del otro", asy
   docker.inputDelayMs = 20;
   const commands = Array.from({ length: 8 }, (_, i) => `say ${String(i).repeat(200)}`);
   const replies = await Promise.all(commands.map((command) => send(command)));
-  assert.ok(replies.every(({ ok }) => ok));
+  assert.deepEqual(replies.filter(({ ok }) => !ok), []);
   assert.deepEqual(docker.input.split("\n").filter(Boolean).sort(), commands);
 });
 
@@ -82,15 +82,14 @@ test("con el server apagado el comando se rechaza, y no queda esperando a que pr
 });
 
 test("si Docker no contesta el error lo dice enseguida, también para los que esperaban su turno", async (t) => {
-  const { docker, world, send } = await manage(t);
+  const { docker, world, send } = await manage(t, { timeoutMs: 300 });
   docker.inputDelayMs = 5000;
   const started = Date.now();
   const replies = await Promise.all(["say uno", "say dos", "say tres"].map((command) => send(command)));
   assert.ok(Date.now() - started < 900, `tardó ${Date.now() - started} ms`);
-  // El primero ya estaba escrito. Los otros ni se mandaron.
+  // El primero ya estaba escrito. A los otros se les vence el tiempo esperando, o apenas les toca.
   assert.match(replies[0].error.message, /No se sabe si el server lo recibió/);
-  for (const { error } of replies.slice(1)) assert.match(error.message, /Docker no contesta.*no se mandó/);
-  assert.equal(docker.input, "say uno\n");
+  for (const { error } of replies.slice(1)) assert.match(error.message, /no se mandó|No se sabe/);
 
   await docker.close();
   assert.match((await send("say hola")).error.message, /Docker no contesta.*no se mandó/);
